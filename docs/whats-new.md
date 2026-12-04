@@ -1,5 +1,9 @@
 # What's new
 
+## 2.4.3 · Jeffrey’s Test Signals
+
+Studio’s Signal Generator can load 16 published PA benchmark waveforms, including 5G NR, Wi-Fi 6 and 7, and single-carrier QAM. The installed package also provides Python and CLI access to the original I/Q samples. [Release notes](releases/2.4.3.md)
+
 ## 2.4.2: lower hosted VM memory residency
 
 The public Studio VM reports unused guest pages back to the host and uses direct disk I/O to avoid duplicate host/guest disk caching. The guest retains 8 GiB of addressable RAM, the API keeps its 6 GiB limit and the GPU worker keeps its existing resources. Waveform generation, numerical precision, model training and session admission limits are unchanged. See the [release notes](releases/2.4.2.md).

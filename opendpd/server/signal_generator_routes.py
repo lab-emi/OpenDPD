@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
 from opendpd.core.waveforms.generator_presets import presets
+from opendpd.schemas.pa_standard import PAStandardCatalog, PAStandardLoad
 from opendpd.schemas.signal_generator import (DatasetSampleCounts, GeneratedSignal, GeneratorConfig,
     GeneratorDatasetRequest, GeneratorDatasetResponse, GeneratorPreset, GeneratorBatchRequest, ImportSignalRequest)
 from opendpd.server.routes import require_csrf, require_session
@@ -87,6 +88,21 @@ def validate(body: GeneratorConfig):
 @router.get("/signal-generator/presets", response_model=list[GeneratorPreset], dependencies=[Depends(require_session)])
 def list_presets():
     return presets()
+
+
+@router.get("/signal-generator/pa-standard-signals", response_model=PAStandardCatalog, dependencies=[Depends(require_session)])
+def list_pa_standard_signals():
+    from opendpd.core.waveforms.pa_standard import catalog
+    return catalog()
+
+
+@router.post("/signal-generator/pa-standard-signals", response_model=PAInputDataset, status_code=201, dependencies=[Depends(require_csrf)])
+def load_pa_standard_signal(body: PAStandardLoad, request: Request):
+    from opendpd.services.pa_standard import load_input
+    try:
+        return load_input(request.app.state.ws, body)
+    except ValueError as exc:
+        raise _error(422, "invalid_signal", _message(exc)) from exc
 
 
 @router.get("/signal-generator/nr-test-models", response_model=NrTmCatalog, dependencies=[Depends(require_session)])

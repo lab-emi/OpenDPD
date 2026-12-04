@@ -37,6 +37,7 @@ import { analyzerLink } from '@/api/signalAnalyzer'
 import { useNrTestModelCatalog, type NrTmCatalog, type NrTmResolution } from '@/api/nrTestModels'
 import { isGeneratorConfig, useGenerateBatch, useGeneratedSignal, useGeneratorPresets, type GeneratedSignal, type GeneratorConfig, type GeneratorPreset } from '@/api/signalGenerator'
 import { SignalImport } from '@/components/SignalImport'
+import { PAStandardSignals } from '@/components/PAStandardSignals'
 import { useCustomDatasetImports } from '@/api/hooks'
 import { useStudioWorkflow } from '@/workflow/StudioWorkflow'
 import { useMatlinkGenerator } from '@/components/MatlinkGenerator'
@@ -50,7 +51,8 @@ import { BATCH_SAMPLE_LIMIT, explainGenerateError } from '@/utils/apiErrorText'
 import { describeNrTmError, isTestModel, MAX_SELECTED, mergeEditable, rekey, recipeOf, uniqueRecipeLabels } from '@/utils/nrTestModel'
 import { useNrTmEditor } from '@/components/useNrTmEditor'
 
-const FAMILIES = ['nr', 'wifi6', 'wifi7', 'custom'] as const
+const FAMILIES = ['nr', 'wifi6', 'wifi7', 'custom', 'paStandard'] as const
+type SignalFamily = typeof FAMILIES[number]
 const ORDERS = [2, 4, 16, 64, 256, 1024, 4096]
 const modulation = (m: number) => m === 2 ? 'BPSK' : m === 4 ? 'QPSK' : `${m}-QAM`
 function NumberField({ label, value, onChange, unit = '', help }: { label: MessageKey; value: number; onChange: (value: number) => void; unit?: string; help?: string }) {
@@ -81,7 +83,7 @@ export function SignalGeneratorPage() {
 function Generator({ presets, catalog, catalogProblem, saved }: { presets: GeneratorPreset[]; catalog?: NrTmCatalog; catalogProblem?: { fetching: boolean; retry: () => void }; saved?: GeneratedSignal }) {
   const importsAllowed = useCustomDatasetImports()
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const showPreview = pathname === '/signal-generator/preview'
   useEffect(() => {
     if (pathname.startsWith('/signal-generator')) window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
@@ -97,7 +99,23 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
   const [configs, setConfigs] = useState<Record<string, GeneratorConfig>>(() => Object.fromEntries(initial.map(c => [c.preset_id, c])))
   const [activeId, setActiveId] = useState(initial[0]!.preset_id)
   const config = configs[activeId] ?? initial[0]!
-  const [family, setFamily] = useState<GeneratorPreset['family']>(presets.find(p => p.preset_id === activeId)?.family ?? (config.nr_test_model ? 'nr' : 'custom'))
+  const [generatorFamily, setFamily] = useState<GeneratorPreset['family']>(presets.find(p => p.preset_id === activeId)?.family ?? (config.nr_test_model ? 'nr' : 'custom'))
+  const query = new URLSearchParams(search)
+  const showReference = !matlink.active && query.get('family') === 'pa-standard'
+  const family = showReference ? 'paStandard' : generatorFamily
+  const datasetParam = query.get('dataset')
+  const referenceDataset = datasetParam && /^sds-[a-f0-9]{64}$/.test(datasetParam) ? datasetParam : null
+  const chooseFamily = (next: SignalFamily) => {
+    if (next !== 'paStandard') setFamily(next)
+    const reference = next === 'paStandard'
+    if (showReference === reference) return
+    if (reference) query.set('family', 'pa-standard')
+    else {
+      query.delete('family')
+      query.delete('dataset')
+    }
+    navigate({ pathname, search: query.toString() }, { replace: true })
+  }
   // The preset matrix hides behind a button unless the selection already uses it (or there is no test-model catalogue).
   const [showMatrix, setShowMatrix] = useState(() => !catalog || initial.some(c => !c.nr_test_model && presets.some(p => p.preset_id === c.preset_id && p.family === 'nr')))
   // The numerology group of the matrix lives here, so that hiding the matrix does not forget it.
@@ -214,18 +232,21 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
   const download = (url: string) => { setDownloading(true); void downloadFile(url).catch(setError).finally(() => setDownloading(false)) }
   return <Stack spacing={2} sx={{ maxWidth: 1600, mx: 'auto' }} data-testid="generator-page" data-view={showPreview ? 'preview' : 'generate'}>
     <Stack direction="row" useFlexGap sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
-      <Box><Typography variant="h1">{t('generator.title')} · {t(showPreview ? 'generator.page.preview' : 'generator.page.generate')}</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: .75 }}>{t(showPreview ? 'generator.previewIntro' : 'generator.intro')}</Typography></Box>
-      {showPreview ? <Button component={RouterLink} to="/signal-generator" variant="outlined">{t('generator.editSetup')}</Button> : <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}><Button component="label" variant="outlined" size="small" startIcon={<UploadFileIcon />} disabled={working}>{t('generator.importConfig')}<input type="file" hidden accept=".json,application/json" data-testid="generator-config-upload" onChange={e => { const file = e.target.files?.[0]; if (file) void uploadConfig(file); e.target.value = '' }} /></Button><Tooltip title={saveBlocked ? t('nrtm.saveBlocked') : ''}><span><Button size="small" onClick={exportConfig} startIcon={<DownloadIcon />} disabled={saveBlocked} aria-describedby={saveBlocked ? 'generator-save-blocked' : undefined}>{t('generator.exportConfig')}</Button>{saveBlocked && <Box component="span" id="generator-save-blocked" hidden>{t('nrtm.saveBlocked')}</Box>}</span></Tooltip>{!matlink.active && !!Object.keys(generatedIds).length && <Button component={RouterLink} to="/signal-generator/preview" variant="outlined">{t('generator.openPreview')}</Button>}</Stack>}
+      <Box><Typography variant="h1">{t('generator.title')} · {t(showPreview ? 'generator.page.preview' : 'generator.page.generate')}</Typography>{!showReference && <Typography variant="body2" color="text.secondary" sx={{ mt: .75 }}>{t(showPreview ? 'generator.previewIntro' : 'generator.intro')}</Typography>}</Box>
+      {showPreview ? <Button component={RouterLink} to={showReference ? "/signal-generator" + search : "/signal-generator"} variant="outlined">{t('generator.editSetup')}</Button> : !showReference && <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}><Button component="label" variant="outlined" size="small" startIcon={<UploadFileIcon />} disabled={working}>{t('generator.importConfig')}<input type="file" hidden accept=".json,application/json" data-testid="generator-config-upload" onChange={e => { const file = e.target.files?.[0]; if (file) void uploadConfig(file); e.target.value = '' }} /></Button><Tooltip title={saveBlocked ? t('nrtm.saveBlocked') : ''}><span><Button size="small" onClick={exportConfig} startIcon={<DownloadIcon />} disabled={saveBlocked} aria-describedby={saveBlocked ? 'generator-save-blocked' : undefined}>{t('generator.exportConfig')}</Button>{saveBlocked && <Box component="span" id="generator-save-blocked" hidden>{t('nrtm.saveBlocked')}</Box>}</span></Tooltip>{!matlink.active && !!Object.keys(generatedIds).length && <Button component={RouterLink} to="/signal-generator/preview" variant="outlined">{t('generator.openPreview')}</Button>}</Stack>}
     </Stack>
     {matlink.panel}
-    {!showPreview ? <>
-    {importsAllowed && <SignalImport disabled={generate.isPending} />}
-    <Box component="nav" aria-label={t('generator.choose')} sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2,minmax(0,1fr))', sm: 'repeat(4,minmax(0,1fr))' }, gap: 1 }}>
-      {FAMILIES.map((key, index) => <ButtonBase key={key} onClick={() => setFamily(key)} disabled={working} aria-pressed={family === key} sx={{ textAlign: 'left', display: 'block', p: 1.5, border: 1, borderColor: family === key ? 'primary.main' : 'divider', borderRadius: 1.5, bgcolor: family === key ? colors.selected : 'background.paper', '&:hover': { borderColor: 'primary.main' }, '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
-        <Typography variant="caption" color="text.secondary">0{index+1} · {t(key === 'nr' && !catalog ? 'generator.familyHint.nrMatrix' : `generator.familyHint.${key}`)}</Typography>
+    {!showPreview && <>
+    {!showReference && importsAllowed && <SignalImport disabled={generate.isPending} />}
+    <Box component="nav" aria-label={t('generator.choose')} sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2,minmax(0,1fr))', sm: `repeat(${matlink.active ? 4 : 3},minmax(0,1fr))`, md: `repeat(${matlink.active ? 4 : 5},minmax(0,1fr))` }, gap: 1 }}>
+      {FAMILIES.filter(key => key !== 'paStandard' || !matlink.active).map((key, index) => <ButtonBase key={key} onClick={() => chooseFamily(key)} disabled={working} aria-pressed={family === key} sx={{ gridColumn: key === 'paStandard' ? { xs: '1 / -1', sm: 'auto' } : undefined, textAlign: 'left', display: 'block', p: 1.5, border: 1, borderColor: family === key ? 'primary.main' : 'divider', borderRadius: 1.5, bgcolor: family === key ? colors.selected : 'background.paper', '&:hover': { borderColor: 'primary.main' }, '&.Mui-focusVisible': { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
+        <Typography variant="caption" color="text.secondary">{key !== 'paStandard' && `0${index + 1} · `}{t(key === 'nr' && !catalog ? 'generator.familyHint.nrMatrix' : `generator.familyHint.${key}`)}</Typography>
         <Typography sx={{ fontWeight: 750, fontSize: 17 }}>{t(`generator.family.${key}`)}</Typography>
       </ButtonBase>)}
     </Box>
+    </>}
+    {showReference && <PAStandardSignals datasetId={referenceDataset} showPreview={showPreview} />}
+    {!showReference && (!showPreview ? <>
     <Paper data-testid="generator-setup" sx={{ p: { xs: 1.5, md: 2 } }}><Stack spacing={1.5}>
       <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
         <Button variant="contained" size="large" startIcon={<PlayArrowIcon />} disabled={working || tm.blocked || !matlink.canGenerate || !validName || !validNumbers || !validLengths || !selected.length || totalSamples > BATCH_SAMPLE_LIMIT} onClick={run}>{t(working ? 'generator.generating' : matlink.active ? 'matlink.generateExperiment' : 'generator.generate')}</Button>
@@ -366,6 +387,6 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
       </TextField>}
       {preview.isError ? <ErrorState error={preview.error} onRetry={() => void preview.refetch()} /> : result ? <SignalGeneratorPlots result={result} stale={stale} name={previewId && isTestModel(result.config) ? labelOf(previewId) : undefined} /> : preview.isFetching ? <LoadingState /> : <Paper sx={{ p: 4, minHeight: 260, textAlign: 'center' }}><GraphicEqIcon sx={{ fontSize: 48, color: 'primary.main', mb: 2 }} /><Typography variant="h2">{t('generator.firstPreview')}</Typography><Button component={RouterLink} to="/signal-generator" variant="contained" sx={{ mt: 2 }}>{t('generator.editSetup')}</Button></Paper>}
     </Stack>
-    </>}
+    </>)}
   </Stack>
 }

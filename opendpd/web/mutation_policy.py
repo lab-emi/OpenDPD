@@ -7,6 +7,7 @@ import logging
 import re
 
 from opendpd.schemas.nr_test_model import NrTestModelConfig
+from opendpd.schemas.pa_standard import PAStandardLoad
 from opendpd.schemas.signal_generator import GeneratorConfig, GeneratorBatchRequest, ImportSignalRequest
 from opendpd.schemas.virtual_pa import VirtualPARequest, VirtualPADatasetRequest
 from opendpd.schemas.dataset_catalog import SyntheticSuiteRequest, DatasetPublicationDraft
@@ -51,6 +52,7 @@ MUTATIONS = (
     MutationRule(r"/backbones/catalog/refresh", None, "backbone-catalog", 2, "none"),
 
     MutationRule(r"/signal-generator/import", ImportSignalRequest, "signal-import", 12, "signal_import"),
+    MutationRule(r"/signal-generator/pa-standard-signals", PAStandardLoad, "signal-import", 12, "pa_standard"),
     MutationRule(r"/signal-generator/batches", GeneratorBatchRequest, "signal-generator", 12, "generator_batch", recipe=True),
     # Stores nothing (policy.STATELESS_POSTS): the rule rate-limits every attempt (valid or not) and refuses an invalid recipe before any
     # waveform or NB-IoT frame is computed.
@@ -78,6 +80,13 @@ def estimate_storage(rule, payload, path, ws):
         if not (target / 'manifest.json').is_file() or (target / 'manifest.json').is_symlink():
             raise WorkspaceError("Upload this signal in the current workspace first.")
         return read_json(target / 'manifest.json')['info']['sample_count'] * 100 + 2_000_000
+    if rule.estimate == 'pa_standard':
+        from opendpd.core.waveforms.pa_standard import get_signal
+        try:
+            signal = get_signal(payload.signal_id)
+        except ValueError as exc:
+            reject(422, 'invalid_signal', str(exc))
+        return signal.n_samples * 100 + 2_000_000
     if rule.estimate == 'generator_batch':
         return sum(c.sample_count * 100 + 2_000_000 for c in payload.configs)
     if rule.estimate == 'pa_dataset':

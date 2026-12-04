@@ -6,6 +6,7 @@ from pydantic import Field, model_validator
 
 from .common import Sha256, Slug, StrictModel
 from .signal_dataset import PairedDatasetName
+from .signal_generator import PAInputOrigin
 
 
 class PALocalizedText(StrictModel):
@@ -46,7 +47,7 @@ class PAInputDataset(StrictModel):
     signal_id: str = Field(pattern=r"^sg-[a-f0-9]{64}$")
     kind: Literal["pa_input"] = "pa_input"
     name: str
-    origin: Literal["synthetic", "uploaded"] = "synthetic"
+    origin: PAInputOrigin = "synthetic"
     n_samples: int
     sample_rate_hz: float
     bandwidth_hz: float

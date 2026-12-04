@@ -110,6 +110,24 @@ def test_wheel_runs_headless_from_external_workspace(installed_python):
     assert not (site.parent / "save").exists() and not (work / "save").exists()
 
 
+def test_wheel_carries_original_pa_standard_signals(installed_python):
+    python, work, env = installed_python
+    check = """
+from hashlib import sha256
+import sys
+from opendpd.core.waveforms.pa_standard import ASSETS, LICENSE_PATH, catalog, load_signal
+
+assert str(ASSETS).startswith(sys.prefix)
+assert 'MIT License' in LICENSE_PATH.read_text()
+assert len(catalog().signals) == 16
+for entry in catalog().signals:
+    data, replay = load_signal(entry.signal_id, symbol_rate_hz=20e6 if entry.family == 'qam' else None)
+    assert data.shape == (entry.n_samples, 2)
+    assert sha256(data.astype('<f4', copy=False).tobytes()).hexdigest() == entry.source_sha256
+"""
+    _run([str(python), "-c", check], work, env)
+
+
 STATIC_INDEX = REPO_ROOT / "opendpd" / "studio" / "static" / "index.html"
 
 

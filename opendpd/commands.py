@@ -296,6 +296,37 @@ def cmd_waveforms(args) -> int:
     return 0 if digest == regenerated else 1
 
 
+def cmd_pa_standard_waveforms(args) -> int:
+    from opendpd.core.waveforms.pa_standard import catalog
+
+    if args.pa_standard_command == "list":
+        source = catalog()
+        if args.json:
+            _print_json(source.model_dump(mode="json"))
+        else:
+            for entry in source.signals:
+                print(f"{entry.signal_id:<25} {entry.label}")
+            print(f"Source  {source.repository_url}\nPaper  {source.paper_url}\nDataset  {source.dataset_url}")
+        return 0
+
+    from opendpd.schemas.pa_standard import PAStandardLoad
+    from opendpd.services.pa_standard import load_input
+    from opendpd.services.workspace import Workspace, WorkspaceError
+
+    try:
+        request = PAStandardLoad(signal_id=args.signal_id, symbol_rate_hz=args.symbol_rate_hz)
+        result = load_input(Workspace.open_or_create(Path(args.workspace)), request)
+    except (ValueError, OSError, WorkspaceError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        _print_json(result.model_dump(mode="json"))
+    else:
+        print(f"{result.dataset_name} ({result.dataset_id})")
+        print(f"{result.n_samples:,} complex samples at {result.sample_rate_hz / 1e6:g} MS/s")
+    return 0
+
+
 def cmd_measurements(args) -> int:
     """Import operator-provided captures of a physical PA driven by a run_dpd export and score them (S16)."""
     import contextlib
@@ -1080,7 +1111,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--workspace", required=True)
     p.set_defaults(func=cmd_datasets)
 
-    p = sub.add_parser("waveforms", help="reference waveforms with known symbols (plan S15): generate a package, inspect one")
+    p = sub.add_parser("waveforms", help="generate or inspect reference waveforms and load published PA benchmarks")
     wv = p.add_subparsers(dest="waveforms_command", required=True)
     q = wv.add_parser("generate", help="write a reference-waveform package (waveform.json, x.npy to play in a loop, symbols.npy)")
     q.add_argument("--seed", type=int, default=0)
@@ -1092,6 +1123,18 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("path", help="waveform.json or its directory")
     q.add_argument("--json", action="store_true")
     q.set_defaults(func=cmd_waveforms)
+
+    q = wv.add_parser("pa-standard", help="list or load published PA Standard Signal Library waveforms")
+    pa_standard = q.add_subparsers(dest="pa_standard_command", required=True)
+    q = pa_standard.add_parser("list", help="list the packaged benchmark signals")
+    q.add_argument("--json", action="store_true")
+    q.set_defaults(func=cmd_pa_standard_waveforms)
+    q = pa_standard.add_parser("load", help="save a published reference waveform as a PA input dataset")
+    q.add_argument("signal_id")
+    q.add_argument("--symbol-rate-hz", type=float, help="symbol rate in Hz (required for single-carrier QAM)")
+    q.add_argument("--workspace", required=True)
+    q.add_argument("--json", action="store_true")
+    q.set_defaults(func=cmd_pa_standard_waveforms)
 
     p = sub.add_parser("measurements", help="measured DPD evidence (plan S16): import captures of a physical PA driven by a run_dpd export")
     ms = p.add_subparsers(dest="measurements_command", required=True)

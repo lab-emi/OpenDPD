@@ -53,6 +53,8 @@ ROUTES["POST"] += [r"/signal-generator/import"]
 # NR FR1 standard test models (TS 38.141-1 4.9.2): a static catalogue and a pure function of the recipe.
 ROUTES["GET"] += [r"/signal-generator/nr-test-models"]
 ROUTES["POST"] += [r"/signal-generator/nr-test-models/resolve"]
+ROUTES["GET"] += [r"/signal-generator/pa-standard-signals"]
+ROUTES["POST"] += [r"/signal-generator/pa-standard-signals"]
 
 # POSTs that neither read nor write the workspace and finish in milliseconds. They take no mutation slot, no storage
 # reservation and no shared compute slot (a debounced form may call them several times a second), but remain subject to

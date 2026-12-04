@@ -127,8 +127,10 @@ def create_dataset(ws, identifier, request: PairedDatasetRequest, *, _created=No
             "pa_model": result.model.model_dump(mode="json"), "parameters": result.config.parameters,
             "waveform": signal.config.model_dump(mode="json"), "physical_measurement": False,
             "initial_state": "cold start", "split": {"ratios": ratios, "guard_samples": request.guard_samples}}
-        if signal.origin == "uploaded":
-            provenance["input_origin"] = "uploaded"
+        config = signal.config
+        imported = config.waveform == "imported"
+        if imported:
+            provenance["input_origin"] = signal.origin
             provenance["input_provenance"] = read_json(inputs.directory(ws, signal.signal_id) / "provenance.json")
         if (ws.dataset_dir(request.dataset_id) / "manifest.json").exists():
             existing = ws.get_dataset(request.dataset_id)
@@ -141,15 +143,14 @@ def create_dataset(ws, identifier, request: PairedDatasetRequest, *, _created=No
             return GeneratorDatasetResponse(dataset=existing, test_samples=bounds["test"][1]-bounds["test"][0])
         x = np.load(inputs.directory(ws, result.config.input_signal_id) / "iq.npy", allow_pickle=False)
         y = np.load(directory(ws, identifier) / "output.npy", allow_pickle=False)
-        config = signal.config
         manifest = import_arrays(ws, x, y, dataset_id=request.dataset_id, display_name=request.display_name,
             origin=DatasetOrigin.synthetic, guard_samples=request.guard_samples, ratios=ratios,
             signal=SignalSpec(sample_rate_hz=config.sample_rate_hz, bandwidth_hz=config.bandwidth_hz,
                 sub_channel_bandwidth_hz=config.bandwidth_hz, n_sub_ch=1,
-                nperseg=1024 if signal.origin == "uploaded" else min(4096, max(512, config.fft_size*config.oversampling)),
+                nperseg=1024 if imported else min(4096, max(512, config.fft_size*config.oversampling)),
                 modulation=f"{config.waveform.upper()} {signal.origin} PA input",
-                amplitude_units="unknown" if signal.origin == "uploaded" else "normalized"),
-            notes=("UPLOADED PA input x and SYNTHETIC virtual PA output y. " if signal.origin == "uploaded" else
+                amplitude_units="unknown" if imported else "normalized"),
+            notes=(f"{signal.origin.upper()} PA input x and SYNTHETIC virtual PA output y. " if imported else
                    "SYNTHETIC paired PA input x and virtual PA output y. ") + result.model.limitations.en + " " + " ".join(result.analysis.notes))
         if _created is not None:
             _created.append(request.dataset_id)

@@ -22,7 +22,7 @@ const result = {
 }
 
 /** `catalog: false` leaves the test-model endpoints unanswered (404), as on a server that predates them. */
-function setup({ catalog = true }: { catalog?: boolean } = {}) {
+function setup({ catalog = true }: { catalog?: boolean } = {}, extraRoutes: Parameters<typeof mockApi>[0] = {}) {
   const signals: Record<string, typeof result> = {}
   const routes: Parameters<typeof mockApi>[0] = {
     'GET /api/v1/signal-generator/presets': () => fixturePresets,
@@ -42,10 +42,61 @@ function setup({ catalog = true }: { catalog?: boolean } = {}) {
     const id = 'sg-' + letter.repeat(64)
     routes['GET /api/v1/signal-generator/signals/' + id] = () => signals[id]
   }
-  return mockApi(routes)
+  return mockApi({ ...routes, ...extraRoutes })
 }
 
 function Probe() { const location = useLocation(); return <output data-testid="location">{location.pathname}{location.search}</output> }
+
+test('Jeffrey’s Test Signals loads the selected capture and passes it to Virtual PA', async () => {
+  const endpoint = '/api/v1/signal-generator/pa-standard-signals'
+  const datasetId = 'sds-' + 'e'.repeat(64)
+  const qam = 'qam16-rrc035-10k-avg'
+  const repository = 'https://github.com/noyades/PA-standard-sig'
+  const { calls } = setup({}, {
+    ['GET ' + endpoint]: () => ({ repository_url: repository, paper_url: 'https://doi.org/10.1109/MSSC.2026.3724620',
+      dataset_url: 'https://doi.org/10.5281/zenodo.24826973', signals: [
+        { signal_id: 'nr-dl-20mhz', label: '5G NR downlink', family: 'nr', n_samples: 524288, sample_rate_hz: 61.44e6,
+          bandwidth_hz: 20e6, samples_per_symbol: null, rolloff: null, published_papr_db: 11.61 },
+        { signal_id: qam, label: '16-QAM · Average PAPR', family: 'qam', n_samples: 40000, sample_rate_hz: null,
+          bandwidth_hz: null, samples_per_symbol: 4, rolloff: .35, published_papr_db: 5.86 },
+      ] }),
+    ['POST ' + endpoint]: () => ({ signal_id: result.signal_id, dataset_id: datasetId, dataset_name: 'usr_pa_in_jeffrey_qam16_n1' }),
+    ['GET /api/v1/signal-generator/datasets/' + datasetId]: () => ({
+      dataset_id: datasetId, name: 'usr_pa_in_jeffrey_qam16_n1', kind: 'pa_input',
+      signals: [{ origin: 'reference', label: '16-QAM · Average PAPR', source: { kind: 'generated', source_id: result.signal_id } }],
+    }),
+    ['GET /api/v1/signal-generator/signals/' + result.signal_id]: () => ({
+      ...result, origin: 'reference', coverage: 'published_reference',
+      config: { waveform: 'imported', preset_id: qam, sample_rate_hz: 40e6, bandwidth_hz: 13.5e6 },
+      analysis: { ...result.analysis, allocation: [], evm_percent: null, notes: [] },
+    }),
+  })
+  const initial = renderWithProviders(<><SignalGeneratorPage /><Probe /></>, { route: '/signal-generator' })
+  await userEvent.click(await screen.findByRole('button', { name: /Jeffrey’s Test Signals/ }))
+  const waveform = await screen.findByRole('combobox', { name: 'PA benchmark waveform' })
+  expect(screen.getByRole('link', { name: 'PA Standard Signal Library' })).toHaveAttribute('href', repository)
+  expect(screen.getByText(/61.44 MS\/s · 20 MHz/)).toBeVisible()
+  expect(screen.queryByRole('spinbutton', { name: 'Symbol rate (MBd)' })).not.toBeInTheDocument()
+  await userEvent.click(waveform)
+  await userEvent.click(screen.getByRole('option', { name: '16-QAM · Average PAPR' }))
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Symbol rate (MBd)' }), { target: { value: '10' } })
+  expect(screen.getByText(/40 MS\/s · 13.5 MHz/)).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Load & preview' }))
+  expect(await screen.findByText('Published reference')).toBeVisible()
+  const query = '?family=pa-standard&dataset=' + datasetId
+  const previewRoute = '/signal-generator/preview' + query
+  expect(screen.getByTestId('location')).toHaveTextContent(previewRoute)
+  expect(screen.getByRole('link', { name: 'Edit signal setup' })).toHaveAttribute('href', '/signal-generator' + query)
+  expect(calls.find(c => c.method === 'POST' && c.path === endpoint)?.body).toEqual({ signal_id: qam, symbol_rate_hz: 10e6 })
+  expect(screen.getByRole('link', { name: 'Choose Virtual PA' })).toHaveAttribute('href', expect.stringContaining('dataset=' + datasetId))
+  expect(screen.getByRole('button', { name: 'Download dataset' })).toBeEnabled()
+  initial.unmount()
+  renderWithProviders(<SignalGeneratorPage />, { route: previewRoute })
+  expect(await screen.findByText('Published reference')).toBeVisible()
+  expect(calls.filter(c => c.method === 'POST' && c.path === endpoint)).toHaveLength(1)
+  await userEvent.click(screen.getByRole('link', { name: 'Edit signal setup' }))
+  expect(await screen.findByRole('spinbutton', { name: 'Symbol rate (MBd)' })).toHaveValue(10)
+})
 
 test('editable dataset name survives setup edits, validates its prefix, and is saved with the batch', async () => {
   const { calls } = setup()

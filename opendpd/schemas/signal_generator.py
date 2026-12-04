@@ -311,13 +311,16 @@ class ImportSignalRequest(StrictModel):
         return self
 
 
+PAInputOrigin = Literal["synthetic", "uploaded", "reference"]
+
+
 class GeneratedSignal(StrictModel):
     kind: Literal["pa_input"] = "pa_input"
     signal_id: str = Field(pattern=r"^sg-[a-f0-9]{64}$")
     config: GeneratorConfig | ImportedSignalConfig
-    origin: Literal["synthetic", "uploaded"] = "synthetic"
+    origin: PAInputOrigin = "synthetic"
     iq_sha256: Sha256
-    coverage: Literal["numerology", "experimental", "custom", "standard_test_model"]
+    coverage: Literal["numerology", "experimental", "custom", "standard_test_model", "published_reference"]
     analysis: GeneratorAnalysis
     download_url: str
 

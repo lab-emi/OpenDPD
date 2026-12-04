@@ -1917,6 +1917,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/signal-generator/pa-standard-signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pa Standard Signals */
+        get: operations["list_pa_standard_signals_api_v1_signal_generator_pa_standard_signals_get"];
+        put?: never;
+        /** Load Pa Standard Signal */
+        post: operations["load_pa_standard_signal_api_v1_signal_generator_pa_standard_signals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/signal-generator/presets": {
         parameters: {
             query?: never;
@@ -4774,7 +4792,7 @@ export interface components {
              * Coverage
              * @enum {string}
              */
-            coverage: "numerology" | "experimental" | "custom" | "standard_test_model";
+            coverage: "numerology" | "experimental" | "custom" | "standard_test_model" | "published_reference";
             /** Download Url */
             download_url: string;
             /** Iq Sha256 */
@@ -4790,7 +4808,7 @@ export interface components {
              * @default synthetic
              * @enum {string}
              */
-            origin: "synthetic" | "uploaded";
+            origin: "synthetic" | "uploaded" | "reference";
             /** Signal Id */
             signal_id: string;
         };
@@ -6757,7 +6775,7 @@ export interface components {
              * @default synthetic
              * @enum {string}
              */
-            origin: "synthetic" | "uploaded";
+            origin: "synthetic" | "uploaded" | "reference";
             /** Sample Rate Hz */
             sample_rate_hz: number;
             /** Signal Id */
@@ -6831,6 +6849,66 @@ export interface components {
              * @enum {string}
              */
             seed_policy: "match_legacy" | "fixed_surrogate";
+        };
+        /** PAStandardCatalog */
+        PAStandardCatalog: {
+            /** Dataset Url */
+            dataset_url: string;
+            /** Paper Url */
+            paper_url: string;
+            /** Repository Url */
+            repository_url: string;
+            /** Signals */
+            signals: components["schemas"]["PAStandardSignal"][];
+            /** Source Revision */
+            source_revision: string;
+        };
+        /** PAStandardLoad */
+        PAStandardLoad: {
+            /** Signal Id */
+            signal_id: string;
+            /**
+             * Symbol Rate Hz
+             * @description Required for single-carrier QAM. The published 5G NR and Wi-Fi waveforms carry their own sample rates.
+             */
+            symbol_rate_hz?: number | null;
+        };
+        /** PAStandardSignal */
+        PAStandardSignal: {
+            /**
+             * Bandwidth Hz
+             * @description Nominal channel bandwidth, or null if set by the QAM symbol rate.
+             */
+            bandwidth_hz: number | null;
+            /**
+             * Family
+             * @enum {string}
+             */
+            family: "nr" | "wifi" | "qam";
+            /** Label */
+            label: string;
+            /** N Samples */
+            n_samples: number;
+            /**
+             * Published Papr Db
+             * @description PAPR reported by the upstream signal library.
+             */
+            published_papr_db: number;
+            /** Rolloff */
+            rolloff: number | null;
+            /**
+             * Sample Rate Hz
+             * @description Fixed replay rate for 5G NR and Wi-Fi, or null for QAM.
+             */
+            sample_rate_hz: number | null;
+            /** Samples Per Symbol */
+            samples_per_symbol: number | null;
+            /** Signal Id */
+            signal_id: string;
+            /** Source Path */
+            source_path: string;
+            /** Source Sha256 */
+            source_sha256: string;
         };
         /** PackageDataset */
         PackageDataset: {
@@ -7590,7 +7668,7 @@ export interface components {
             csrf_token?: string | null;
             /**
              * Version
-             * @default 2.4.2
+             * @default 2.4.3
              */
             version: string;
         };
@@ -12052,6 +12130,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NrTmResolution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_pa_standard_signals_api_v1_signal_generator_pa_standard_signals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PAStandardCatalog"];
+                };
+            };
+        };
+    };
+    load_pa_standard_signal_api_v1_signal_generator_pa_standard_signals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PAStandardLoad"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PAInputDataset"];
                 };
             };
             /** @description Validation Error */

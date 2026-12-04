@@ -1,7 +1,7 @@
 # Studio Signal Generator
 
 Open **Signal Generator** in the sidebar, or choose **Get Started → Signal Generator**.
-The sidebar expands to **Generate** and **Preview** while Signal Generator is open. Generate is the default page. The first visit selects a private NR standard test model (NR-FR1-TM1.1, FDD, one 30 kHz carrier of 20 MHz); generation starts only when requested. Choose **5G NR**, **Wi-Fi 6**, **Wi-Fi 7** or **Custom**. The dataset name and **Generate & preview** action sit at the top of **Signal setup**.
+The sidebar expands to **Generate** and **Preview** while Signal Generator is open. Generate is the default page. The first visit selects a private NR standard test model (NR-FR1-TM1.1, FDD, one 30 kHz carrier of 20 MHz). Generation starts only when requested. The **5G NR**, **Wi-Fi 6**, **Wi-Fi 7**, and **Custom** families share the **Signal setup** form. **Jeffrey’s Test Signals** loads published PA benchmark inputs.
 
 **5G NR** opens on **Standard 5G NR test model** (3GPP TS 38.141-1, clause 4.9.2). Choose one of the eleven NR FR1 test models and set the duplex mode, carriers, bandwidths and the other parameters of the model that the standard leaves open and that a baseband stimulus can express; the [NR standard test models guide](nr-test-models.md) lists the parameters, what the standard fixes and [what Studio cannot set](nr-test-models.md#what-you-cannot-set). The text that the server writes for test models (descriptions, the table of fixed parameters, validation messages, warnings and notes) is English only in every interface language. The generic preset **matrix** of earlier releases is behind **Generic numerology matrix…** below the panel: select one or more compact cells, where bandwidth runs horizontally, QAM vertically, and each group has a different OFDMA channel count; its numerology buttons switch FR1/FR2 and subcarrier spacing. Wi-Fi 6 and Wi-Fi 7 show the matrix directly. Test models and matrix presets share one selection of up to 16 signals. Selected chips let you edit or preview each signal. Sample count, duration and the optional default filter apply to the highlighted matrix preset; a test model sets its own length (capture length and oversampling are in its panel). Press **Generate & preview** once for the whole selection.
 
@@ -14,6 +14,34 @@ datasets are the second choice, and CSV upload is third. PA and DPD each have on
 model workspace with Training and Testing tabs. Existing task URLs remain valid.
 Testing displays the selected dataset version's test split count and equivalent time,
 before any model warm-up or evaluation-edge exclusions.
+
+## Jeffrey’s Test Signals
+
+Select one of 16 bundled waveforms and choose **Load & preview**. Studio saves the full original capture as a named PA input and shows its PSD, time trace, CCDF and PAPR. **Download dataset** exports the I/Q as CSV with sampling metadata, the source file link and its SHA-256, the library revision, and the MIT license. **Open in Signal Analyzer** lets you inspect the capture, and **Choose Virtual PA** uses it as input to a simulation.
+
+| Family | Included waveforms | Replay clock |
+| --- | --- | --- |
+| 5G NR | 20 MHz downlink and uplink (CP-OFDM and DFT-s-OFDM), plus 400 MHz downlink | 61.44 MS/s at 20 MHz and 600 MS/s at 400 MHz |
+| Wi-Fi | Wi-Fi 6 and Wi-Fi 7 at 20 MHz, MCS 0 | 40 MS/s |
+| Single-carrier QAM | 16-, 64-, 256-, 1024- and 4096-QAM at RRC roll-off 0.35 and 10,000 symbols. Each order has the average and 1M-symbol target PAPR variants. | Set the symbol rate. The files have four samples per symbol, so the sample rate is 4 × the symbol rate and the nominal bandwidth is 1.35 × the symbol rate. |
+
+Studio preserves the original float32 sample values, sample order and length. It measures PAPR over the entire file. The upstream library excludes idle intervals when calculating its reported PAPR. Use the full upstream catalog to find other bandwidths, MCS values, roll-offs and sequence lengths. Please cite Walling et al. and the dataset when reporting results with these signals. [PA Standard Signal Library](https://github.com/noyades/PA-standard-sig) · [IEEE article](https://doi.org/10.1109/MSSC.2026.3724620) · [Zenodo dataset](https://doi.org/10.5281/zenodo.24826973)
+
+The same selection is available from the installed package and CLI:
+
+```bash
+opendpd waveforms pa-standard list
+opendpd waveforms pa-standard load nr-dl-20mhz --workspace ./my-workspace
+opendpd waveforms pa-standard load qam16-rrc035-10k-avg --symbol-rate-hz 20000000 --workspace ./my-workspace
+```
+
+```python
+from opendpd.core.waveforms.pa_standard import load_signal
+
+iq, replay = load_signal("nr-dl-20mhz")
+# iq has shape (524288, 2) with columns I and Q.
+# replay.sample_rate_hz is 61440000.
+```
 
 ## Import your own waveform
 
