@@ -100,7 +100,7 @@ jobs:
           python scripts/matlab_parity_v2.py --work "$RUNNER_TEMP/lte-parity-v2" --prepare-only
       - name: Measure registered LTE signals with MATLAB
         if: matrix.experimental == false
-        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
+        uses: matlab-actions/run-command@3a38b0a384acc7d5809d8ba153596caa17e91ae8 # v3
         env:
           MATLAB_PREFDIR: ${{ runner.temp }}/lte-parity-v2-prefs
         with:
@@ -128,11 +128,11 @@ jobs:
             ${{ runner.temp }}/lte-parity-v2/matlab.log
           if-no-files-found: error
       - name: Run MATLAB tests and build toolbox
-        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
+        uses: matlab-actions/run-command@3a38b0a384acc7d5809d8ba153596caa17e91ae8 # v3
         with:
           command: cd(fullfile('Matlab','toolbox')); buildtool package
       - name: Install package and run example in a fresh MATLAB session
-        uses: matlab-actions/run-command@bfa857648f4895aa98a446fe41c85e0788421ed5 # v3
+        uses: matlab-actions/run-command@3a38b0a384acc7d5809d8ba153596caa17e91ae8 # v3
         with:
           command: >-
             packages = dir(fullfile(pwd,'Matlab','toolbox','dist','*.mltbx'));
