@@ -1,6 +1,6 @@
 """Authenticated signal inspection and quarantined numeric CSV import."""
-from opendpd.server.uploads import consume_upload
-from fastapi import APIRouter, Depends, Request, UploadFile
+from opendpd.server.uploads import BinaryUpload, consume_upload
+from fastapi import APIRouter, Depends, Request
 from opendpd.schemas.signal_analyzer import AnalyzerRequest, AnalyzerSourceInfo, SignalAnalysis
 from opendpd.schemas.signal_dataset import AnalyzerDataset
 from opendpd.server.routes import require_csrf, require_session
@@ -27,7 +27,7 @@ def analyze(body: AnalyzerRequest, request: Request):
 
 
 @router.post("/signal-analyzer/upload", response_model=AnalyzerSourceInfo, status_code=201, dependencies=[Depends(require_csrf)])
-async def upload(request: Request, file: UploadFile):
+async def upload(request: Request, file: BinaryUpload):
     def receive(chunks):
         path = None
         try:

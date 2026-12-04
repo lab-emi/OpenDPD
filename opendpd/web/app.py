@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from starlette.responses import JSONResponse, Response
 
 from opendpd import __version__
+from opendpd.server import NO_FASTAPI_TELEMETRY
 from opendpd.server.security import CSRF_HEADER, SESSION_COOKIE
 from opendpd.web.policy import STATELESS_POSTS, WebConfig, allowed, check_body, check_query, expensive_request, reject
 from opendpd.web.runtime import TenantManager, directory_bytes
@@ -484,7 +485,8 @@ def create_web_app(config: WebConfig, *, now=None):
                 await maintenance
             await manager.stop()
 
-    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None,
+                  telemetry=NO_FASTAPI_TELEMETRY)
     app.state.manager = manager
     app.add_middleware(PublicBoundary, manager=manager)
     return app

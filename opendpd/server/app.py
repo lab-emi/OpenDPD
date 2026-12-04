@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from opendpd import __version__
 from opendpd.runtime.db import RunStore
 from opendpd.runtime.supervisor import Supervisor
+from opendpd.server import NO_FASTAPI_TELEMETRY
 from opendpd.server.security import (
     SESSION_COOKIE,
     SESSION_MAX_AGE,
@@ -105,7 +106,8 @@ def create_app(workspace_root: Path, *, bootstrap_token: Optional[str] = None, s
             await asyncio.to_thread(close_runtime)
 
     app = FastAPI(title="OpenDPD Studio API", version=__version__, lifespan=lifespan,
-                  docs_url=None, redoc_url=None, openapi_url=f"{API_PREFIX}/openapi.json")
+                  docs_url=None, redoc_url=None, openapi_url=f"{API_PREFIX}/openapi.json",
+                  telemetry=NO_FASTAPI_TELEMETRY)
     app.state.sessions = sessions
     app.state.static_dir = Path(static_dir)
     app.state.allow_custom_datasets = allow_custom_datasets
