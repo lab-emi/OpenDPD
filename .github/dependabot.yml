@@ -25,6 +25,10 @@ updates:
       # is installed as `@typescript/native` (see frontend/README.md).
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # Firefox r1572 crashes during cross-world ARIA reads in the axe suite.
+      # https://github.com/microsoft/playwright/issues/43967
+      - dependency-name: "@playwright/test"
+        versions: ["1.65.0", "1.65.1", "1.65.2"]
     groups:
       frontend-minor-patch:
         patterns: ["*"]
