@@ -13,36 +13,42 @@ import { useState } from 'react'
 import { Link as RouterLink, useNavigate } from 'react-router'
 import { downloadFile } from '@/api/client'
 import { analyzerLink } from '@/api/signalAnalyzer'
-import { useGeneratedSignal, useLoadPAStandardSignal, usePAStandardCatalog } from '@/api/signalGenerator'
+import { useGeneratedSignal, useLoadPAStandardSignal, usePAStandardCatalog, useSignalDataset } from '@/api/signalGenerator'
 import { formatNumber, t } from '@/i18n'
 import { SignalGeneratorPlots } from './SignalGeneratorPlots'
 import { ErrorState, LoadingState } from './StateBlock'
 
 const GROUPS = { nr: '5G NR', wifi: 'Wi-Fi', qam: 'SC-QAM' } as const
 
-export function PAStandardSignals({ active, showPreview }: { active: boolean; showPreview: boolean }) {
+export function PAStandardSignals({ datasetId, showPreview }: { datasetId: string | null; showPreview: boolean }) {
   const navigate = useNavigate()
-  const catalog = usePAStandardCatalog(active)
+  const catalog = usePAStandardCatalog()
   const load = useLoadPAStandardSignal()
-  const [selected, setSelected] = useState('')
-  const [rate, setRate] = useState('20')
+  const saved = useSignalDataset(datasetId)
+  const dataset = saved.data
+  const source = dataset?.signals.length === 1 && dataset.signals[0]?.origin === 'reference' ? dataset.signals[0] : undefined
+  const preview = useGeneratedSignal(source?.source.source_id ?? null)
+  const [selected, setSelected] = useState<string>()
+  const [rateInput, setRate] = useState<string>()
   const [downloadError, setDownloadError] = useState<unknown>(null)
   const [downloading, setDownloading] = useState(false)
-  const signal = catalog.data?.signals.find(entry => entry.signal_id === selected) ?? catalog.data?.signals[0]
+  const previous = preview.data?.config
+  const signal = catalog.data?.signals.find(entry => entry.signal_id === (selected ?? previous?.preset_id)) ?? catalog.data?.signals[0]
   const samplesPerSymbol = signal?.samples_per_symbol
+  const savedRate = previous && previous.preset_id === signal?.signal_id && samplesPerSymbol
+    ? String(previous.sample_rate_hz / samplesPerSymbol / 1e6) : '20'
+  const rate = rateInput ?? savedRate
   const symbolRateHz = samplesPerSymbol ? Number(rate) * 1e6 : undefined
   const validRate = symbolRateHz === undefined || (Number.isFinite(symbolRateHz) && symbolRateHz >= 1 && symbolRateHz <= 500e6)
-  const loaded = load.variables?.signal_id === signal?.signal_id && load.variables?.symbol_rate_hz === symbolRateHz ? load.data : undefined
-  const preview = useGeneratedSignal(active && showPreview && loaded ? loaded.signal_id : null)
 
-  if (!active) return null
   if (catalog.isError) return <ErrorState error={catalog.error} onRetry={() => void catalog.refetch()} />
   if (!catalog.data || !signal) return <LoadingState />
+  if (showPreview && saved.isError) return <ErrorState error={saved.error} onRetry={() => void saved.refetch()} />
+  if ((datasetId && saved.isPending) || (source && preview.isPending)) return <LoadingState />
 
   const { repository_url, paper_url, dataset_url, signals } = catalog.data
   const sampleRateHz = symbolRateHz != null && samplesPerSymbol != null ? symbolRateHz * samplesPerSymbol : signal.sample_rate_hz
   const bandwidthHz = symbolRateHz != null && signal.rolloff != null ? symbolRateHz * (1 + signal.rolloff) : signal.bandwidth_hz
-  const datasetId = loaded?.dataset_id
   const download = (id: string) => {
     setDownloadError(null)
     setDownloading(true)
@@ -77,31 +83,31 @@ export function PAStandardSignals({ active, showPreview }: { active: boolean; sh
       <Button variant="contained" endIcon={<ArrowForwardIcon />} sx={{ alignSelf: 'start' }} disabled={load.isPending || !validRate}
         onClick={() => {
           setDownloadError(null)
-          load.mutate({ signal_id: signal.signal_id, symbol_rate_hz: symbolRateHz })
-          navigate('/signal-generator/preview?family=pa-standard')
+          load.mutate({ signal_id: signal.signal_id, symbol_rate_hz: symbolRateHz }, { onSuccess: result => {
+            if (result.dataset_id) navigate('/signal-generator/preview?' + new URLSearchParams({ family: 'pa-standard', dataset: result.dataset_id }))
+          } })
         }}>
         {t('paStandard.load')}
       </Button>
     </Stack></Paper>}
-    {showPreview && !loaded && !load.isPending && !load.isError && <Paper sx={{ p: 2 }}>
-      <Typography variant="h2">{t('generator.firstPreview')}</Typography>
+    {showPreview && !source && <Paper sx={{ p: 2 }}>
+      <Typography>{t('paStandard.intro')}</Typography>
     </Paper>}
     {load.isPending && <LinearProgress aria-label={t('paStandard.load')} />}
     {load.isError && <ErrorState error={load.error} />}
-    {preview.isError && <ErrorState error={preview.error} onRetry={() => void preview.refetch()} />}
-    {loaded && preview.isFetching && !preview.data && <LoadingState />}
-    {showPreview && loaded && preview.data && <>
+    {showPreview && preview.isError && <ErrorState error={preview.error} onRetry={() => void preview.refetch()} />}
+    {showPreview && dataset && source && preview.data && <>
       <Paper sx={{ p: { xs: 1.5, md: 2 } }}><Stack spacing={1.5}>
-        <Typography variant="h2" sx={{ overflowWrap: 'anywhere' }}>{t('generator.useDataset', { name: loaded.dataset_name ?? loaded.name })}</Typography>
+        <Typography variant="h2" sx={{ overflowWrap: 'anywhere' }}>{t('generator.useDataset', { name: dataset.name })}</Typography>
         <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
           <Button variant="contained" endIcon={<ArrowForwardIcon />} component={RouterLink}
-            to={'/pa-library?' + new URLSearchParams({ input: loaded.signal_id, ...(datasetId ? { dataset: datasetId } : {}) })}>{t('paInput.next')}</Button>
-          <Button variant="outlined" component={RouterLink} to={analyzerLink('generated', loaded.signal_id, 'input', 'raw-v1', datasetId ?? undefined)}>{t('analyzer.open')}</Button>
-          {datasetId && <Button startIcon={<DownloadIcon />} disabled={downloading} onClick={() => download(datasetId)}>{t('generator.downloadDataset')}</Button>}
+            to={'/pa-library?' + new URLSearchParams({ input: preview.data.signal_id, dataset: dataset.dataset_id })}>{t('paInput.next')}</Button>
+          <Button variant="outlined" component={RouterLink} to={analyzerLink('generated', preview.data.signal_id, 'input', 'raw-v1', dataset.dataset_id)}>{t('analyzer.open')}</Button>
+          <Button startIcon={<DownloadIcon />} disabled={downloading} onClick={() => download(dataset.dataset_id)}>{t('generator.downloadDataset')}</Button>
         </Stack>
         {!!downloadError && <ErrorState error={downloadError} />}
       </Stack></Paper>
-      <SignalGeneratorPlots result={preview.data} stale={false} name={signal.label} />
+      <SignalGeneratorPlots result={preview.data} stale={false} name={source.label} />
     </>}
   </Stack>
 }

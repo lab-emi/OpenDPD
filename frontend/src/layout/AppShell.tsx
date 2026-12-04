@@ -81,6 +81,7 @@ export function AppShell() {
   const datasetDetail = pathname.startsWith('/datasets/')
   const generatorActive = pathname === '/signal-generator' || pathname.startsWith('/signal-generator/')
   const generatorPreview = pathname === '/signal-generator/preview'
+  const generatorReferenceSearch = generatorActive && new URLSearchParams(search).get('family') === 'pa-standard' ? search : ''
   const arenaActive = pathname === '/arena' || pathname.startsWith('/arena/')
   const arenaBoard = arenaActive ? new URLSearchParams(search).get('board') : null
   const resultDetail = pathname.startsWith('/results/')
@@ -141,7 +142,7 @@ export function AppShell() {
               {[
                 { path: '/signal-generator', label: 'generator.page.generate' as const, ChildIcon: PlayArrowIcon, selected: !generatorPreview },
                 { path: '/signal-generator/preview', label: 'generator.page.preview' as const, ChildIcon: PreviewIcon, selected: generatorPreview },
-              ].map(({ path, label, ChildIcon, selected }) => <ListItemButton key={path} component={Link} to={path} selected={selected} aria-current={selected ? 'page' : undefined} aria-label={t(label)}
+              ].map(({ path, label, ChildIcon, selected }) => <ListItemButton key={path} component={Link} to={path + generatorReferenceSearch} selected={selected} aria-current={selected ? 'page' : undefined} aria-label={t(label)}
                 sx={{ minHeight: 44, px: { xs: .25, md: 1.25 }, py: .75, mb: .5, borderRadius: 1, flexDirection: { xs: 'column', md: 'row' }, gap: { xs: .25, md: 1 }, color: selected ? 'primary.main' : 'inherit', '&.Mui-selected': { bgcolor: colors.selected }, '&:hover': { bgcolor: colors.surfaceMuted } }}>
                 <ChildIcon sx={{ fontSize: 18 }} />
                 <Typography component="span" sx={{ fontSize: { xs: 9, md: 13 }, lineHeight: 1.4, fontWeight: selected ? 650 : 450 }}>{t(label)}</Typography>

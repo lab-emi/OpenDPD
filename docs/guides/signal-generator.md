@@ -17,7 +17,7 @@ before any model warm-up or evaluation-edge exclusions.
 
 ## Jeffrey’s Test Signals
 
-Select one of 16 bundled waveforms and choose **Load & preview**. Studio saves the full original capture as a named PA input and shows its PSD, time trace, CCDF and PAPR. **Download dataset** exports the I/Q as CSV with sampling metadata, the source file and its SHA-256, the library revision, and the MIT license. **Open in Signal Analyzer** lets you inspect the capture, and **Choose Virtual PA** uses it as input to a simulation.
+Select one of 16 bundled waveforms and choose **Load & preview**. Studio saves the full original capture as a named PA input and shows its PSD, time trace, CCDF and PAPR. **Download dataset** exports the I/Q as CSV with sampling metadata, the source file link and its SHA-256, the library revision, and the MIT license. **Open in Signal Analyzer** lets you inspect the capture, and **Choose Virtual PA** uses it as input to a simulation.
 
 | Family | Included waveforms | Replay clock |
 | --- | --- | --- |

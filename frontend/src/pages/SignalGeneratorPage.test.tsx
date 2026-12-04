@@ -61,13 +61,17 @@ test('Jeffrey’s Test Signals loads the selected capture and passes it to Virtu
           bandwidth_hz: null, samples_per_symbol: 4, rolloff: .35, published_papr_db: 5.86 },
       ] }),
     ['POST ' + endpoint]: () => ({ signal_id: result.signal_id, dataset_id: datasetId, dataset_name: 'usr_pa_in_jeffrey_qam16_n1' }),
+    ['GET /api/v1/signal-generator/datasets/' + datasetId]: () => ({
+      dataset_id: datasetId, name: 'usr_pa_in_jeffrey_qam16_n1', kind: 'pa_input',
+      signals: [{ origin: 'reference', label: '16-QAM · Average PAPR', source: { kind: 'generated', source_id: result.signal_id } }],
+    }),
     ['GET /api/v1/signal-generator/signals/' + result.signal_id]: () => ({
       ...result, origin: 'reference', coverage: 'published_reference',
       config: { waveform: 'imported', preset_id: qam, sample_rate_hz: 40e6, bandwidth_hz: 13.5e6 },
       analysis: { ...result.analysis, allocation: [], evm_percent: null, notes: [] },
     }),
   })
-  renderWithProviders(<SignalGeneratorPage />, { route: '/signal-generator' })
+  const initial = renderWithProviders(<><SignalGeneratorPage /><Probe /></>, { route: '/signal-generator' })
   await userEvent.click(await screen.findByRole('button', { name: /Jeffrey’s Test Signals/ }))
   const waveform = await screen.findByRole('combobox', { name: 'PA benchmark waveform' })
   expect(screen.getByRole('link', { name: 'PA Standard Signal Library' })).toHaveAttribute('href', repository)
@@ -79,10 +83,19 @@ test('Jeffrey’s Test Signals loads the selected capture and passes it to Virtu
   expect(screen.getByText(/40 MS\/s · 13.5 MHz/)).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Load & preview' }))
   expect(await screen.findByText('Published reference')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Edit signal setup' })).toHaveAttribute('href', '/signal-generator?family=pa-standard')
+  const query = '?family=pa-standard&dataset=' + datasetId
+  const previewRoute = '/signal-generator/preview' + query
+  expect(screen.getByTestId('location')).toHaveTextContent(previewRoute)
+  expect(screen.getByRole('link', { name: 'Edit signal setup' })).toHaveAttribute('href', '/signal-generator' + query)
   expect(calls.find(c => c.method === 'POST' && c.path === endpoint)?.body).toEqual({ signal_id: qam, symbol_rate_hz: 10e6 })
   expect(screen.getByRole('link', { name: 'Choose Virtual PA' })).toHaveAttribute('href', expect.stringContaining('dataset=' + datasetId))
   expect(screen.getByRole('button', { name: 'Download dataset' })).toBeEnabled()
+  initial.unmount()
+  renderWithProviders(<SignalGeneratorPage />, { route: previewRoute })
+  expect(await screen.findByText('Published reference')).toBeVisible()
+  expect(calls.filter(c => c.method === 'POST' && c.path === endpoint)).toHaveLength(1)
+  await userEvent.click(screen.getByRole('link', { name: 'Edit signal setup' }))
+  expect(await screen.findByRole('spinbutton', { name: 'Symbol rate (MBd)' })).toHaveValue(10)
 })
 
 test('editable dataset name survives setup edits, validates its prefix, and is saved with the batch', async () => {

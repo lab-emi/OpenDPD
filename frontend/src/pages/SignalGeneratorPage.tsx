@@ -99,16 +99,21 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
   const [configs, setConfigs] = useState<Record<string, GeneratorConfig>>(() => Object.fromEntries(initial.map(c => [c.preset_id, c])))
   const [activeId, setActiveId] = useState(initial[0]!.preset_id)
   const config = configs[activeId] ?? initial[0]!
-  const [family, setFamily] = useState<SignalFamily>(() => !matlink.active && new URLSearchParams(search).get('family') === 'pa-standard'
-    ? 'paStandard' : presets.find(p => p.preset_id === activeId)?.family ?? (config.nr_test_model ? 'nr' : 'custom'))
-  const showReference = family === 'paStandard' && !matlink.active
+  const [generatorFamily, setFamily] = useState<GeneratorPreset['family']>(presets.find(p => p.preset_id === activeId)?.family ?? (config.nr_test_model ? 'nr' : 'custom'))
+  const query = new URLSearchParams(search)
+  const showReference = !matlink.active && query.get('family') === 'pa-standard'
+  const family = showReference ? 'paStandard' : generatorFamily
+  const datasetParam = query.get('dataset')
+  const referenceDataset = datasetParam && /^sds-[a-f0-9]{64}$/.test(datasetParam) ? datasetParam : null
   const chooseFamily = (next: SignalFamily) => {
-    setFamily(next)
-    const query = new URLSearchParams(search)
+    if (next !== 'paStandard') setFamily(next)
     const reference = next === 'paStandard'
-    if ((query.get('family') === 'pa-standard') === reference) return
+    if (showReference === reference) return
     if (reference) query.set('family', 'pa-standard')
-    else query.delete('family')
+    else {
+      query.delete('family')
+      query.delete('dataset')
+    }
     navigate({ pathname, search: query.toString() }, { replace: true })
   }
   // The preset matrix hides behind a button unless the selection already uses it (or there is no test-model catalogue).
@@ -228,7 +233,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
   return <Stack spacing={2} sx={{ maxWidth: 1600, mx: 'auto' }} data-testid="generator-page" data-view={showPreview ? 'preview' : 'generate'}>
     <Stack direction="row" useFlexGap sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }}>
       <Box><Typography variant="h1">{t('generator.title')} · {t(showPreview ? 'generator.page.preview' : 'generator.page.generate')}</Typography>{!showReference && <Typography variant="body2" color="text.secondary" sx={{ mt: .75 }}>{t(showPreview ? 'generator.previewIntro' : 'generator.intro')}</Typography>}</Box>
-      {showPreview ? <Button component={RouterLink} to={showReference ? "/signal-generator?family=pa-standard" : "/signal-generator"} variant="outlined">{t('generator.editSetup')}</Button> : !showReference && <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}><Button component="label" variant="outlined" size="small" startIcon={<UploadFileIcon />} disabled={working}>{t('generator.importConfig')}<input type="file" hidden accept=".json,application/json" data-testid="generator-config-upload" onChange={e => { const file = e.target.files?.[0]; if (file) void uploadConfig(file); e.target.value = '' }} /></Button><Tooltip title={saveBlocked ? t('nrtm.saveBlocked') : ''}><span><Button size="small" onClick={exportConfig} startIcon={<DownloadIcon />} disabled={saveBlocked} aria-describedby={saveBlocked ? 'generator-save-blocked' : undefined}>{t('generator.exportConfig')}</Button>{saveBlocked && <Box component="span" id="generator-save-blocked" hidden>{t('nrtm.saveBlocked')}</Box>}</span></Tooltip>{!matlink.active && !!Object.keys(generatedIds).length && <Button component={RouterLink} to="/signal-generator/preview" variant="outlined">{t('generator.openPreview')}</Button>}</Stack>}
+      {showPreview ? <Button component={RouterLink} to={showReference ? "/signal-generator" + search : "/signal-generator"} variant="outlined">{t('generator.editSetup')}</Button> : !showReference && <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}><Button component="label" variant="outlined" size="small" startIcon={<UploadFileIcon />} disabled={working}>{t('generator.importConfig')}<input type="file" hidden accept=".json,application/json" data-testid="generator-config-upload" onChange={e => { const file = e.target.files?.[0]; if (file) void uploadConfig(file); e.target.value = '' }} /></Button><Tooltip title={saveBlocked ? t('nrtm.saveBlocked') : ''}><span><Button size="small" onClick={exportConfig} startIcon={<DownloadIcon />} disabled={saveBlocked} aria-describedby={saveBlocked ? 'generator-save-blocked' : undefined}>{t('generator.exportConfig')}</Button>{saveBlocked && <Box component="span" id="generator-save-blocked" hidden>{t('nrtm.saveBlocked')}</Box>}</span></Tooltip>{!matlink.active && !!Object.keys(generatedIds).length && <Button component={RouterLink} to="/signal-generator/preview" variant="outlined">{t('generator.openPreview')}</Button>}</Stack>}
     </Stack>
     {matlink.panel}
     {!showPreview && <>
@@ -240,7 +245,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
       </ButtonBase>)}
     </Box>
     </>}
-    <PAStandardSignals active={showReference} showPreview={showPreview} />
+    {showReference && <PAStandardSignals datasetId={referenceDataset} showPreview={showPreview} />}
     {!showReference && (!showPreview ? <>
     <Paper data-testid="generator-setup" sx={{ p: { xs: 1.5, md: 2 } }}><Stack spacing={1.5}>
       <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>

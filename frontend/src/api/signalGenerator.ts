@@ -11,8 +11,10 @@ export const isGeneratorConfig = (config: PAInputConfig): config is GeneratorCon
 export const useGeneratorPresets = () => useQuery({ queryKey: ['signal-generator-presets'],
   queryFn: ({ signal }: { signal: AbortSignal }) => api.get<GeneratorPreset[]>('/signal-generator/presets', signal), staleTime: Infinity })
 const paStandardPath = '/signal-generator/pa-standard-signals'
-export const usePAStandardCatalog = (enabled: boolean) => useQuery({ queryKey: ['pa-standard-signals'],
-  queryFn: ({ signal }) => api.get<Schemas['PAStandardCatalog']>(paStandardPath, signal), enabled, staleTime: Infinity, retry: false })
+export const usePAStandardCatalog = () => useQuery({ queryKey: ['pa-standard-signals'],
+  queryFn: ({ signal }) => api.get<Schemas['PAStandardCatalog']>(paStandardPath, signal), staleTime: Infinity, retry: false })
+export const useSignalDataset = (id: string | null) => useQuery({ queryKey: ['signal-dataset', id], enabled: !!id, retry: false,
+  queryFn: ({ signal }) => api.get<Schemas['SignalDataset']>('/signal-generator/datasets/' + encodeURIComponent(id!), signal) })
 export function useLoadPAStandardSignal() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (request: Schemas['PAStandardLoad']) => api.post<Schemas['PAInputDataset']>(paStandardPath, request),

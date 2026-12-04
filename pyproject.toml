@@ -8,8 +8,8 @@ version = "2.4.3"
 description = "An end-to-end learning framework for modeling power amplifiers and digital pre-distortion"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+license = "Apache-2.0 AND MIT"
+license-files = ["LICENSE", "opendpd/core/waveforms/pa_standard_assets/LICENSE.txt"]
 authors = [
     {name = "Chang Gao", email = "chang.gao@tudelft.nl"},
     {name = "Yizhuo Wu", email = "yizhuo.wu@tudelft.nl"},
