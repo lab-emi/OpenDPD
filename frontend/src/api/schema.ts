@@ -3309,22 +3309,34 @@ export interface components {
         BetterDirection: "lower" | "higher";
         /** Body_dataset_upload_api_v1_datasets_upload_post */
         Body_dataset_upload_api_v1_datasets_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_imports_create_api_v1_imports_post */
         Body_imports_create_api_v1_imports_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_api_v1_hardware_reports_upload_post */
         Body_upload_api_v1_hardware_reports_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_api_v1_signal_analyzer_upload_post */
         Body_upload_api_v1_signal_analyzer_upload_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BootstrapRequest */

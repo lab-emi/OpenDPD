@@ -1,6 +1,6 @@
 """Qualified implementation cost evidence; local Studio only."""
-from opendpd.server.uploads import consume_upload
-from fastapi import APIRouter, Depends, Request, UploadFile
+from opendpd.server.uploads import BinaryUpload, consume_upload
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 
 from opendpd.schemas.hardware import CostAttachment, HardwareCostDraft, HardwareCostEntry, HardwareCostReport
@@ -24,7 +24,7 @@ def costs(request: Request, runs: str, profile: str = 'general-spectral-v1'):
 
 
 @router.post('/hardware/reports/upload', response_model=CostAttachment, dependencies=[Depends(require_csrf)])
-async def upload(request: Request, file: UploadFile):
+async def upload(request: Request, file: BinaryUpload):
     def receive(chunks):
         data = bytearray()
         for chunk in chunks:

@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterator
-from typing import TypeVar
+from typing import Annotated, TypeVar
 
-from fastapi import UploadFile
+from fastapi import File, UploadFile
+
+# FastAPI versions differ in whether UploadFile implies this OpenAPI format.
+BinaryUpload = Annotated[UploadFile, File(json_schema_extra={"format": "binary"})]
 
 T = TypeVar('T')
 

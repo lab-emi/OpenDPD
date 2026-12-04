@@ -77,6 +77,13 @@ New upstream versions can still appear after publication; the same workflow
 handles those updates for the next release. Dependabot security updates remain
 enabled.
 
+The frontend test lock retains Playwright 1.64.1. Playwright 1.65.0 through
+1.65.2 bundle Firefox r1572, which can crash the accessibility tests when axe
+and Playwright locators read the same ARIA references. Upgrade when a stable
+release includes Firefox r1575 or newer and passes all browser checks.
+[Playwright regression](https://github.com/microsoft/playwright/issues/43967) ·
+[Firefox r1575 fix](https://github.com/microsoft/playwright/pull/43982)
+
 ## Operator checks
 
 For a read-only gate, use a GitHub token with repository contents, Actions and PR
