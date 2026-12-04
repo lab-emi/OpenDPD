@@ -37,6 +37,8 @@ OpenDPD is a PyTorch framework for power amplifier (PA) modeling and digital pre
 ## What's new
 
 <!-- --8<-- [start:studio-features] -->
+**OpenDPD 2.4.3** adds **Jeffrey’s Test Signals** to the Signal Generator. Load and preview 16 published 5G NR, Wi-Fi and single-carrier QAM reference waveforms, download the input dataset, or use it in Virtual PA. See the [signal generator guide](https://lab-emi.github.io/OpenDPD/guides/signal-generator/#jeffreys-test-signals) and [2.4.3 release notes](https://lab-emi.github.io/OpenDPD/releases/2.4.3/).
+
 **OpenDPD 2.4.2** reduces hosted VM memory residency while retaining the same 8 GiB guest capacity, compute limits and numerical behavior. See the [2.4.2 release notes](https://lab-emi.github.io/OpenDPD/releases/2.4.2/).
 
 **OpenDPD 2.4.1** adds the NR FR1 standard test models of 3GPP TS 38.141-1 to the Signal Generator: NR-FR1-TM1.1, 1.2, 2, 2a, 2b, 3.1, 3.1a, 3.1b, 3.2, 3.3 and NR-N-TM, as FDD or TDD baseband signals of 15/30/60 kHz and 3–100 MHz with one to sixteen carriers. The **5G NR** tab opens on the model picker and lists what the standard fixes; the generic preset matrix is behind a button. With the data convention set to MATLAB's, the resource grids agree with MATLAB R2026a's 5G Toolbox in all 438 compared configurations (414 bit-identical, the rest within 3.2e-16); the default convention follows the standard's text and differs from MATLAB's random bits for TDD, TM2/2a/2b and captures longer than one frame. The signals are uncoded baseband stimuli (PDCCH, PDSCH and DM-RS); at default settings 35 of the 80 combinations of duplex mode, subcarrier spacing and bandwidth (10 of 40 FDD, 25 of 40 TDD) of a single carrier are shorter than the standard's 10 or 20 ms, because a capture holds at most 1,000,000 samples; the EVM shown is a known-grid diagnostic, not a conformance claim.
@@ -74,7 +76,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 mkdir opendpd-lab
 cd opendpd-lab
 uv venv --python 3.12
-uv pip install --python .venv "opendpd==2.4.2" --torch-backend=auto
+uv pip install --python .venv "opendpd==2.4.3" --torch-backend=auto
 uv run --no-project --python .venv opendpd gui
 ```
 
@@ -136,3 +138,7 @@ Contributions of models, tests and documentation are welcome. Start with [CONTRI
 If you use OpenDPD in research, cite the [OpenDPD paper](https://doi.org/10.1109/ISCAS58744.2024.10558162). [BibTeX and related papers](docs/community/citation.md) · [CITATION.cff](CITATION.cff)
 
 **Chang Gao — Project Leader · Yizhuo Wu — Leading Developer.** [Meet the team](docs/about.md) · [EMI Lab](https://www.tudemi.com/)
+
+## Acknowledgments
+
+We thank Jeffrey S. Walling, Giacomo Venturini, and their coauthors and contributors for publishing the reference waveforms used in **Jeffrey’s Test Signals**. When using these signals, please cite the article *Leveling the Peak: Standard Waveforms for Consistent PA Benchmarking* and the archived dataset. [PA Standard Signal Library on GitHub](https://github.com/noyades/PA-standard-sig) · [IEEE article](https://doi.org/10.1109/MSSC.2026.3724620) · [Zenodo dataset](https://doi.org/10.5281/zenodo.24826973)

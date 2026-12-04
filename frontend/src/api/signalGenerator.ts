@@ -10,6 +10,14 @@ export type PAInputConfig = GeneratorConfig | Required<Schemas['ImportedSignalCo
 export const isGeneratorConfig = (config: PAInputConfig): config is GeneratorConfig => config.waveform !== 'imported'
 export const useGeneratorPresets = () => useQuery({ queryKey: ['signal-generator-presets'],
   queryFn: ({ signal }: { signal: AbortSignal }) => api.get<GeneratorPreset[]>('/signal-generator/presets', signal), staleTime: Infinity })
+const paStandardPath = '/signal-generator/pa-standard-signals'
+export const usePAStandardCatalog = (enabled: boolean) => useQuery({ queryKey: ['pa-standard-signals'],
+  queryFn: ({ signal }) => api.get<Schemas['PAStandardCatalog']>(paStandardPath, signal), enabled, staleTime: Infinity, retry: false })
+export function useLoadPAStandardSignal() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: (request: Schemas['PAStandardLoad']) => api.post<Schemas['PAInputDataset']>(paStandardPath, request),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['pa-inputs'] }); void qc.invalidateQueries({ queryKey: ['analyzer-datasets'] }); void qc.invalidateQueries({ queryKey: ['analyzer-sources'] }) } })
+}
 export const useGeneratedSignal = (id: string | null) => useQuery({ queryKey: ['generated-signal', id],
   queryFn: ({ signal }: { signal: AbortSignal }) => api.get<GeneratedSignal>('/signal-generator/signals/' + encodeURIComponent(id!), signal), enabled: !!id, retry: false })
 export const useGeneratedSignals = (ids: string[]) => useQueries({ queries: ids.map(id => ({ queryKey: ['generated-signal', id],

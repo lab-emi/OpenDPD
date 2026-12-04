@@ -6860,7 +6860,8 @@
               "numerology",
               "experimental",
               "custom",
-              "standard_test_model"
+              "standard_test_model",
+              "published_reference"
             ],
             "title": "Coverage",
             "type": "string"
@@ -6884,7 +6885,8 @@
             "default": "synthetic",
             "enum": [
               "synthetic",
-              "uploaded"
+              "uploaded",
+              "reference"
             ],
             "title": "Origin",
             "type": "string"
@@ -12129,7 +12131,8 @@
             "default": "synthetic",
             "enum": [
               "synthetic",
-              "uploaded"
+              "uploaded",
+              "reference"
             ],
             "title": "Origin",
             "type": "string"
@@ -12311,6 +12314,176 @@
           "run_id"
         ],
         "title": "PAReference",
+        "type": "object"
+      },
+      "PAStandardCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_url": {
+            "title": "Dataset Url",
+            "type": "string"
+          },
+          "paper_url": {
+            "title": "Paper Url",
+            "type": "string"
+          },
+          "repository_url": {
+            "title": "Repository Url",
+            "type": "string"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/PAStandardSignal"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "source_revision": {
+            "title": "Source Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository_url",
+          "paper_url",
+          "dataset_url",
+          "source_revision",
+          "signals"
+        ],
+        "title": "PAStandardCatalog",
+        "type": "object"
+      },
+      "PAStandardLoad": {
+        "additionalProperties": false,
+        "properties": {
+          "signal_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Signal Id",
+            "type": "string"
+          },
+          "symbol_rate_hz": {
+            "anyOf": [
+              {
+                "maximum": 500000000.0,
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for single-carrier QAM. The published 5G NR and Wi-Fi waveforms carry their own sample rates.",
+            "title": "Symbol Rate Hz"
+          }
+        },
+        "required": [
+          "signal_id"
+        ],
+        "title": "PAStandardLoad",
+        "type": "object"
+      },
+      "PAStandardSignal": {
+        "additionalProperties": false,
+        "properties": {
+          "bandwidth_hz": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nominal channel bandwidth, or null if set by the QAM symbol rate.",
+            "title": "Bandwidth Hz"
+          },
+          "family": {
+            "enum": [
+              "nr",
+              "wifi",
+              "qam"
+            ],
+            "title": "Family",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "n_samples": {
+            "maximum": 1000000.0,
+            "minimum": 256.0,
+            "title": "N Samples",
+            "type": "integer"
+          },
+          "published_papr_db": {
+            "description": "PAPR reported by the upstream signal library.",
+            "title": "Published Papr Db",
+            "type": "number"
+          },
+          "rolloff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rolloff"
+          },
+          "sample_rate_hz": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fixed replay rate for 5G NR and Wi-Fi, or null for QAM.",
+            "title": "Sample Rate Hz"
+          },
+          "samples_per_symbol": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samples Per Symbol"
+          },
+          "signal_id": {
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "title": "Signal Id",
+            "type": "string"
+          },
+          "source_path": {
+            "title": "Source Path",
+            "type": "string"
+          },
+          "source_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signal_id",
+          "label",
+          "family",
+          "n_samples",
+          "sample_rate_hz",
+          "bandwidth_hz",
+          "samples_per_symbol",
+          "rolloff",
+          "published_papr_db",
+          "source_path",
+          "source_sha256"
+        ],
+        "title": "PAStandardSignal",
         "type": "object"
       },
       "PackageDataset": {
@@ -14499,7 +14672,7 @@
             "title": "Csrf Token"
           },
           "version": {
-            "default": "2.4.2",
+            "default": "2.4.3",
             "title": "Version",
             "type": "string"
           }
@@ -17104,7 +17277,7 @@
   },
   "info": {
     "title": "OpenDPD Studio API",
-    "version": "2.4.2"
+    "version": "2.4.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -22083,6 +22256,66 @@
           }
         },
         "summary": "Resolve Nr Test Model",
+        "tags": [
+          "signal generator"
+        ]
+      }
+    },
+    "/api/v1/signal-generator/pa-standard-signals": {
+      "get": {
+        "operationId": "list_pa_standard_signals_api_v1_signal_generator_pa_standard_signals_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PAStandardCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Pa Standard Signals",
+        "tags": [
+          "signal generator"
+        ]
+      },
+      "post": {
+        "operationId": "load_pa_standard_signal_api_v1_signal_generator_pa_standard_signals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PAStandardLoad"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PAInputDataset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load Pa Standard Signal",
         "tags": [
           "signal generator"
         ]

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opendpd"
-version = "2.4.2"
+version = "2.4.3"
 description = "An end-to-end learning framework for modeling power amplifiers and digital pre-distortion"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -108,6 +108,7 @@ include = [
 [tool.setuptools.package-data]
 opendpd = ["arena_assets/calibration-v6-apa-b.json", "arena_assets/reference-results-v6-apa-b.json", "arena_assets/apa-200mhz-b-data-v3.npz", "arena_assets/apa-200mhz-b-measured-v4.npz", "arena_assets/apa-200mhz-b-pa-v6.npz"]
 "opendpd.arena_assets" = ["calibration-v6-apa-b.json", "reference-results-v6-apa-b.json", "apa-200mhz-b-data-v3.npz", "apa-200mhz-b-measured-v4.npz", "apa-200mhz-b-pa-v6.npz"]
+"opendpd.core.waveforms" = ["pa_standard_assets/*.bin", "pa_standard_assets/catalog.json", "pa_standard_assets/LICENSE.txt"]
 backbones = ["user_uploaded/*/*.py", "user_uploaded/*/manifest.json", "user_uploaded/README.md"]
 datasets = ["*/spec.json", "*/*.csv"]
 dataset = ["**/*.json", "**/*.csv", "**/*.md", "README.md"]

@@ -102,18 +102,19 @@ def export_input(ws, identifier, kind):
             return csv_path if kind == "csv" else metadata_path
         raw = np.load(target / "iq.npy", allow_pickle=False)
         temporary = target / "pa-input.csv.tmp"
-        np.savetxt(temporary, raw, delimiter=",", fmt="%.17g" if result.origin == "uploaded" else "%.9g", header="I,Q", comments="")
+        imported = result.config.waveform == "imported"
+        np.savetxt(temporary, raw, delimiter=",", fmt="%.17g" if imported else "%.9g", header="I,Q", comments="")
         temporary.replace(csv_path)
         metadata = {
             "schema": "pa-input-dataset-v1", "dataset_kind": "pa_input", "signal_role": "pa_input",
             "signal_id": identifier, "has_pa_output": False, "origin": result.origin,
             "n_samples": result.analysis.sample_count, "sample_rate_hz": result.config.sample_rate_hz,
             "bandwidth_hz": result.config.bandwidth_hz, "carrier_frequency_hz": result.config.carrier_frequency_hz,
-            "amplitude_units": "sample units" if result.origin == "uploaded" else "normalized", "columns": ["I", "Q"],
+            "amplitude_units": "sample units" if imported else "normalized", "columns": ["I", "Q"],
             "sample_format": f"{raw.dtype} complex I/Q pairs",
             "iq_npy_sha256": result.iq_sha256, "csv_sha256": sha256_file(csv_path),
-            "generator_config": result.config.model_dump(mode="json") if result.origin == "synthetic" else None,
-            "import_config": result.config.model_dump(mode="json") if result.origin == "uploaded" else None,
+            "generator_config": None if imported else result.config.model_dump(mode="json"),
+            "import_config": result.config.model_dump(mode="json") if imported else None,
             "provenance": read_json(target / "provenance.json"),
             "pairing": "A training dataset requires both PA input x and PA output y with matching sample rate, count and alignment. Obtain y from Virtual PA simulation or a real PA capture.",
         }
@@ -189,18 +190,22 @@ def export_signal(ws, identifier):
             return output
         iq = np.load(target / "iq.npy", allow_pickle=False)
         csv = io.StringIO()
-        np.savetxt(csv, iq, delimiter=",", fmt="%.17g" if result.origin == "uploaded" else "%.9g", header="I,Q", comments="")
+        imported = result.config.waveform == "imported"
+        np.savetxt(csv, iq, delimiter=",", fmt="%.17g" if imported else "%.9g", header="I,Q", comments="")
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(target / "iq.npy", "iq.npy")
             archive.write(target / "manifest.json", "manifest.json")
             archive.write(target / "provenance.json", "provenance.json")
             archive.writestr("iq.csv", csv.getvalue())
             archive.writestr("config.json", result.config.model_dump_json(indent=2))
+            if result.origin == "reference":
+                from opendpd.core.waveforms.pa_standard import LICENSE_PATH
+                archive.write(LICENSE_PATH, "PA-Standard-Signal-Library-LICENSE.txt")
             archive.writestr("README.txt", result.origin.upper() + " complex-baseband stimulus\n\n" + _test_model_heading(result.config)
                 + "\n".join(result.analysis.notes)
                 + f"\n\nSamples: {result.analysis.sample_count}\nSample rate: {result.config.sample_rate_hz} Hz\n"
                 + f"RF carrier metadata: {result.config.carrier_frequency_hz} Hz\nIQ NPY SHA256: {result.iq_sha256}\n"
-                + ("\nReimport iq.csv with the sampling metadata in config.json; uploaded samples cannot be regenerated from a generator recipe.\n" if result.origin == "uploaded" else
+                + (f"\nReimport iq.csv with the sampling metadata in config.json; {result.origin} samples cannot be regenerated from a generator recipe.\n" if imported else
                    "\nLoad config.json in Studio Signal Generator to regenerate. The same generator implementation and NumPy version are required for byte reproduction.\n")
                 + "The CSV contains a stimulus only; it has no measured PA response. Create a synthetic PA dataset in Studio or capture a real response for training.\n")
         return output
@@ -209,8 +214,8 @@ def export_signal(ws, identifier):
 def create_dataset(ws, identifier, request: GeneratorDatasetRequest) -> GeneratorDatasetResponse:
     with workspace_lock(ws):
         result = read_signal(ws, identifier)
-        if result.origin == "uploaded":
-            raise WorkspaceError("Use PA Library to simulate an uploaded signal and create its paired dataset.")
+        if result.config.waveform == "imported":
+            raise WorkspaceError("Use PA Library to simulate this PA input and create its paired dataset.")
         if result.analysis.sample_count < 8192:
             raise WorkspaceError("Generate at least 8,192 samples before creating a PA training dataset.")
         try:

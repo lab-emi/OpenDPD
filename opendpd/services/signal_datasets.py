@@ -74,6 +74,9 @@ def export_dataset(ws, identifier):
         filename = re.sub(r"[^A-Za-z0-9_.-]", "-", dataset.name)
         path = temporary / f"{filename}.zip"
         with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+            if any(member.origin == "reference" for member in dataset.signals):
+                from opendpd.core.waveforms.pa_standard import LICENSE_PATH
+                archive.write(LICENSE_PATH, "PA-Standard-Signal-Library-LICENSE.txt")
             for index, member in enumerate(dataset.signals, 1):
                 exporter = signal_generator.export_input if member.source.kind == "generated" else virtual_pa.export
                 kind = "csv" if member.source.kind == "generated" else "output"
