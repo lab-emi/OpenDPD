@@ -8,7 +8,7 @@ import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 import { useCustomDatasetImports, useImportPackage, useRunCount, useRuns } from '@/api/hooks'
 import { WEB_MODE } from '@/api/client'
@@ -79,8 +79,9 @@ export function ExperimentsPage() {
   const page = Math.max(0, Number(params.get('page') ?? 0) || 0)
   const sizeParam = Number(params.get('size') ?? 50)
   const size = PAGE_SIZES.includes(sizeParam) ? sizeParam : 50
-  const [draft, setDraft] = useState(q)
-  useEffect(() => setDraft(q), [q])
+  const [search, setSearch] = useState({ query: q, draft: q })
+  if (search.query !== q) setSearch({ query: q, draft: q })
+  const { draft } = search
   const update = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patch)) {
@@ -89,13 +90,13 @@ export function ExperimentsPage() {
     }
     setParams(next)
   }
+  const updateSearch = useEffectEvent((value: string) => update({ q: value, page: null }))
   // the search is server side; typing is debounced so a 1000-run history is not queried per keystroke
   useEffect(() => {
     if (draft === q) return
-    const timer = window.setTimeout(() => update({ q: draft, page: null }), 300)
+    const timer = window.setTimeout(() => updateSearch(draft), 300)
     return () => window.clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft])
+  }, [draft, q])
   const status = filter === 'all' ? undefined : filter
   const runs = useRuns(status, { q: q || undefined, limit: size, offset: page * size })
   const count = useRunCount(status, q || undefined)
@@ -124,7 +125,7 @@ export function ExperimentsPage() {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
-        <TextField size="small" label={t('experiments.search')} value={draft} onChange={(e) => setDraft(e.target.value)} slotProps={{ htmlInput: { 'aria-label': t('experiments.search') } }} sx={{ width: 260, maxWidth: '100%' }} />
+        <TextField size="small" label={t('experiments.search')} value={draft} onChange={(e) => setSearch({ query: q, draft: e.target.value })} slotProps={{ htmlInput: { 'aria-label': t('experiments.search') } }} sx={{ width: 260, maxWidth: '100%' }} />
       </Stack>
       {runs.isPending ? (
         <LoadingState />

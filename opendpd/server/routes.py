@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from opendpd.server.uploads import consume_upload
+from opendpd.server.uploads import BinaryUpload, consume_upload
 
 import asyncio
 import json
@@ -12,7 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -286,7 +286,7 @@ def dataset_import(body: ImportRequest, request: Request):
 
 @router.post("/datasets/upload", response_model=UploadResult, status_code=201, tags=["datasets"],
              dependencies=[Depends(require_csrf)])
-async def dataset_upload(request: Request, file: UploadFile):
+async def dataset_upload(request: Request, file: BinaryUpload):
     """Validate the entire CSV in quarantine before publishing an import reference."""
     from opendpd.services.csv_upload import CsvUploadRejected
     ws = _ws(request)
@@ -791,7 +791,7 @@ def exports_download(export_id: str, request: Request):
 
 @router.post("/imports", response_model=ImportReport, status_code=201, tags=["exports"],
              dependencies=[Depends(require_csrf)])
-async def imports_create(request: Request, file: UploadFile):
+async def imports_create(request: Request, file: BinaryUpload):
     """Upload an experiment package and import it; every hash is verified before anything is written."""
     ws = _ws(request)
 

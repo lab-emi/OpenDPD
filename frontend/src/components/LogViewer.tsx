@@ -5,7 +5,7 @@ import Stack from '@mui/material/Stack'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { fetchLogPage } from '@/api/hooks'
 import { ApiError, WEB_MODE } from '@/api/client'
 import { message, t } from '@/i18n'
@@ -78,11 +78,12 @@ function LogContent({ runId, live, height = 420, tail = false }: { runId: string
     }
   }, [runId, offset, eof])
 
+  const loadInitialPage = useEffectEvent(loadMore)
   useEffect(() => {
-    void loadMore()
-    // initial page only; later pages are explicit or timer driven
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, live])
+    // Load once per mount or liveness change. Later pages are explicit or timer driven.
+    const timer = window.setTimeout(() => void loadInitialPage(), 0)
+    return () => window.clearTimeout(timer)
+  }, [live])
 
   useEffect(() => {
     const refresh = () => {

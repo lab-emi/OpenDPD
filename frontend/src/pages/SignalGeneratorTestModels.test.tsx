@@ -714,8 +714,8 @@ test('an entry whose edits the server is still checking is named as such, and th
   renderWithProviders(<SignalGeneratorPage />, { route: '/signal-generator' })
   await ready()
   fireEvent.change(carrier().getByLabelText('Cell ID'), { target: { value: '1000' } })
-  // Within the debounce: the edit is still a draft that no request has been sent for.
-  await userEvent.click(screen.getByRole('button', { name: /02 ·.*Wi-Fi 6/ }))
+  // Switch tabs in the same event-loop turn so the debounce cannot finish before this assertion.
+  fireEvent.click(screen.getByRole('button', { name: /02 ·.*Wi-Fi 6/ }))
   const line = screen.getByTestId('generator-blocked-entry')
   expect(line).toHaveAttribute('data-cause', 'pending')
   expect(line).toHaveTextContent('“TM1.1 · 20 MHz · 30 kHz · FDD” is still being checked by the server, so Generate is off for the moment.')
