@@ -50,14 +50,15 @@ def net_train(log: Dict[str, Any],
         for parameter in group['params']
         if parameter.requires_grad
     )
+    use_closure = isinstance(optimizer, torch.optim.LBFGS)
     non_blocking = device.type == 'cuda'
     fast_step = None
-    if non_blocking and not cuda_graph_training:
+    if non_blocking and not cuda_graph_training and not use_closure:
         from modules.cuda_fast_training import make_fast_step
         if not hasattr(optimizer, '_opendpd_fast_step'):
             optimizer._opendpd_fast_step = make_fast_step(net, criterion, trainable_params, grad_clip_val)
         fast_step = optimizer._opendpd_fast_step
-    if cuda_graph_training:
+    if cuda_graph_training and not use_closure:
         from modules.cuda_graph_training import (
             force_clean_eager_tres,
             try_cuda_graph_training_step,
@@ -67,6 +68,19 @@ def net_train(log: Dict[str, Any],
         # Move features and targets to the proper device
         features = features.to(device, non_blocking=non_blocking)
         targets = targets.to(device, non_blocking=non_blocking)
+        if use_closure:
+            def closure():
+                optimizer.zero_grad()
+                out = net(features)
+                closure_loss = criterion(out, targets)
+                closure_loss.backward()
+                if grad_clip_val != 0:
+                    nn.utils.clip_grad_norm_(trainable_params, grad_clip_val)
+                return closure_loss
+
+            loss = optimizer.step(closure)
+            losses.append(loss.detach())
+            continue
         fast_loss = fast_step(features, targets) if fast_step is not None else None
         if fast_loss is not None:
             optimizer.step()

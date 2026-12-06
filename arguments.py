@@ -35,7 +35,16 @@ def build_parser():
     # General Hyperparameters
     parser.add_argument('--seed', default=0, type=int, help='Global random number seed.')
     parser.add_argument('--loss_type', default='l2', choices=['l1', 'l2'], help='Type of loss function.')
-    parser.add_argument('--opt_type', default='adamw', choices=['sgd', 'adam', 'adamw', 'adabound', 'rmsprop'], help='Type of optimizer.')
+    parser.add_argument(
+        '--opt_type',
+        default='adamw',
+        choices=[
+            'sgd', 'adam', 'adamw', 'adabound', 'rmsprop',
+            'adadelta', 'adafactor', 'adagrad', 'adamax',
+            'asgd', 'lbfgs', 'nadam', 'radam', 'rprop',
+        ],
+        help='Type of optimizer.',
+    )
     parser.add_argument('--batch_size', default=16, type=int, help='Batch size for training.')
     parser.add_argument('--batch_size_eval', default=16, type=int, help='Batch size for evaluation.')
     parser.add_argument('--metric_profile', default='legacy-opendpd-v1',

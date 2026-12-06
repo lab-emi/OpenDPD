@@ -292,6 +292,24 @@ class Project:
         elif self.opt_type == 'adabound':
             import adabound  # Run pip install adabound (https://github.com/Luolc/AdaBound)
             optimizer = adabound.AdaBound(trainable_params, lr=self.lr, final_lr=0.1)
+        elif self.opt_type == 'adadelta':
+            optimizer = optim.Adadelta(trainable_params, lr=self.lr)
+        elif self.opt_type == 'adafactor':
+            optimizer = optim.Adafactor(trainable_params, lr=self.lr)
+        elif self.opt_type == 'adagrad':
+            optimizer = optim.Adagrad(trainable_params, lr=self.lr)
+        elif self.opt_type == 'adamax':
+            optimizer = optim.Adamax(trainable_params, lr=self.lr)
+        elif self.opt_type == 'asgd':
+            optimizer = optim.ASGD(trainable_params, lr=self.lr)
+        elif self.opt_type == 'lbfgs':
+            optimizer = optim.LBFGS(trainable_params, lr=self.lr)
+        elif self.opt_type == 'nadam':
+            optimizer = optim.NAdam(trainable_params, lr=self.lr)
+        elif self.opt_type == 'radam':
+            optimizer = optim.RAdam(trainable_params, lr=self.lr)
+        elif self.opt_type == 'rprop':
+            optimizer = optim.Rprop(trainable_params, lr=self.lr)
         else:
             raise RuntimeError('Please use a valid optimizer.')
 
