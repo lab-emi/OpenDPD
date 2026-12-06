@@ -231,3 +231,6 @@ AGENTS.md
 .codex/
 .claude/
 frontend/.cache/
+
+# Local security audit reports: they describe exploitable details of the live service; never commit.
+/SECURITY_AUDIT*.md
