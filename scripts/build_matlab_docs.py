@@ -25,6 +25,7 @@ class PageLinks(HTMLParser):
         super().__init__()
         self.ids = set()
         self.links = []
+        self.asset_loads = []
         self.feed(source)
 
     def handle_starttag(self, tag, attrs):
@@ -34,12 +35,22 @@ class PageLinks(HTMLParser):
         for attribute in ("href", "src"):
             if values.get(attribute):
                 self.links.append(values[attribute])
+        if values.get("src"):
+            self.asset_loads.append(values["src"])
+        if tag == "link" and values.get("href") and "stylesheet" in values.get("rel", "").lower():
+            self.asset_loads.append(values["href"])
 
 
 def validate_links(pages):
     parsed = {path: PageLinks(source) for path, source in pages.items()}
     failures = []
     for source_path, source in parsed.items():
+        for asset in source.asset_loads:
+            url = urlsplit(asset)
+            if url.scheme or url.netloc:
+                failures.append(f"{source_path.name}: external offline-guide asset {asset}")
+        if re.search(r"@import\s+(?:url\()?[\"']?https?://", pages[source_path], re.I):
+            failures.append(f"{source_path.name}: external CSS @import in offline guide")
         for link in source.links:
             url = urlsplit(link)
             if url.scheme or url.netloc:

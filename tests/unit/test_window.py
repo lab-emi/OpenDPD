@@ -154,3 +154,35 @@ def test_window_geometry_fits_logical_display_without_double_retina_scaling(widt
     assert minimum[0] <= size[0] and minimum[1] <= size[1]
     assert size[0] <= window.DEFAULT_SIZE[0] and size[1] <= window.DEFAULT_SIZE[1]
     assert window.window_geometry(SimpleNamespace(width=width, height=height, scale=1))[0] == size
+
+
+def test_run_window_enforces_isolation_and_no_js_api(monkeypatch):
+    """ADR-0002: display surface only — no js_api bridge, private storage, downloads/external links enabled."""
+    create_calls = []
+    start_calls = []
+
+    class ClosingEvent:
+        def __iadd__(self, callback):
+            return self
+
+    fake_window = SimpleNamespace(events=SimpleNamespace(closing=ClosingEvent()),
+                                  create_confirmation_dialog=lambda *a: True)
+
+    def create_window(*args, **kwargs):
+        create_calls.append((args, kwargs))
+        return fake_window
+
+    def start(**kwargs):
+        start_calls.append(kwargs)
+
+    fake_webview = SimpleNamespace(settings={}, create_window=create_window, start=start)
+    monkeypatch.setitem(sys.modules, "webview", fake_webview)
+    monkeypatch.setattr(window.sys, "platform", "linux")
+    monkeypatch.setattr(window, "_name_the_application", lambda title: None)
+
+    window.run_window("http://127.0.0.1:8797/", active_runs=lambda: 0, strings=lambda: ENGLISH)
+
+    assert fake_webview.settings["ALLOW_DOWNLOADS"] is True
+    assert fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] is True
+    assert len(create_calls) == 1 and "js_api" not in create_calls[0][1]
+    assert len(start_calls) == 1 and start_calls[0].get("private_mode") is True

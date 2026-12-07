@@ -31,7 +31,7 @@ Synthetic captures and software checks do not replace physical repeats, independ
 
 ## Validation
 
-Release validation covers the Python and frontend suites, API contract, package contents, browser journeys and the deployed web session. The [implementation ledger](../design/studio-next-implementation.md) records the detailed software evidence and outstanding physical validation. Existing experiment task identifiers and saved links remain compatible.
+Release validation covers the Python and frontend suites, API contract, package contents, browser journeys and the deployed web session. The 2.2.3 implementation ledger recorded the detailed software evidence and outstanding physical validation. Existing experiment task identifiers and saved links remain compatible.
 
 ## Web follow-up fix
 

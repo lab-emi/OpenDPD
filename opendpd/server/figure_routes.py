@@ -1,6 +1,7 @@
 """Publication authoring and private, combined metric/view reproduction."""
 from fastapi import APIRouter, Depends, Request
 
+from opendpd.schemas.common import Slug
 from opendpd.schemas.review import FigurePreview, FigureSources, FigureSourcesRequest, FigureSpec
 from opendpd.server.routes import require_csrf, require_session
 from opendpd.services import figures
@@ -19,7 +20,7 @@ def preview(request: Request, body: FigureSpec):
 
 
 @router.get('/figures/{figure_id}/reproduction', dependencies=[Depends(require_session)])
-def reproduction(request: Request, figure_id: str):
+def reproduction(request: Request, figure_id: Slug):
     import shutil
     import tempfile
     from pathlib import Path

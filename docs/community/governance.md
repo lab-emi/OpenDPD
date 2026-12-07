@@ -16,7 +16,8 @@ tooling is `opendpd leaderboard …` (`docs/tutorials/leaderboard-submission.md`
   the protocol, and this requirement is open until such a person is named
   (`docs/releases/studio-progress.md`, S20).
 - **Maintainers**: keep the boards, publish versions, and decide protocol
-  changes under the rules of `AGENTS.md` §3 (a protected-path change is a
+  changes under the protected-path rules in `CONTRIBUTING.md` and
+  `docs/architecture/review-policy.md` (a protected-path change is a
   separate, science-reviewed change that never relaxes a threshold or edits an
   expected value).
 
@@ -115,7 +116,7 @@ back; a new submission is the way forward.
 ## 7. Protocol changes
 
 Metric definitions, splits, evaluation ranges, normalisation, checkpoint
-selection and seed sets are protected (`AGENTS.md` §3, plan §10). A change
+selection and seed sets are protected (`CONTRIBUTING.md`, `docs/architecture/review-policy.md`). A change
 is a new profile or protocol version with a science review; it never
 rewrites the numbers of an existing board version. Results under different
 protocol versions are different comparability groups.

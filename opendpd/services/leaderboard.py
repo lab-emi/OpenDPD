@@ -312,6 +312,8 @@ def _transition(entry: BoardEntry, status: str) -> None:
 def review_entry(board: Leaderboard, entry_id: str, review: Review) -> Leaderboard:
     """Append the review; a decision moves the status. Acceptance never rests on a failed recomputation."""
     entry = board.entry(entry_id)
+    if review.reviewer.strip().lower() == entry.submission.submitter.name.strip().lower():
+        raise ValueError("a submitter cannot review their own submission")
     status = {"accepted": "accepted", "rejected": "rejected", "needs_changes": "under_review"}[review.decision]
     _transition(entry, status)
     if review.decision == "accepted" and review.recomputation is not None and not review.recomputation.within_tolerance:

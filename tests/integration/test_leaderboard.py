@@ -130,7 +130,11 @@ def test_review_correction_and_retraction_keep_history_and_the_bar_counts_extern
     assert board.entry("ext-0").evidence_grade == "reviewed" and board.label == "reference benchmark"
     board = lb.review_entry(board, "ext-1", Review(reviewer="Independent Reviewer", kind="external", decision="accepted",
                                                    notes="recomputed", recomputation=ok))
-    board = lb.review_entry(board, "ext-2", Review(reviewer="Group 2", kind="external", decision="accepted", notes="self",
+    with pytest.raises(ValueError, match="cannot review their own submission"):
+        lb.review_entry(board, "ext-2", Review(reviewer="Group 2", kind="external", decision="accepted", notes="self",
+                                               recomputation=ok.model_copy(update={"by": "Group 2"})))
+    board = lb.review_entry(board, "ext-2", Review(reviewer="Maintainer", kind="maintainer", decision="accepted",
+                                                   notes="checklist only; submitter recomputed",
                                                    recomputation=ok.model_copy(update={"by": "Group 2"})))
     assert board.entry("ext-1").evidence_grade == "independently_recomputed"
     assert board.entry("ext-2").evidence_grade == "reviewed", "a recomputation by the submitter is not independent"

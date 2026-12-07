@@ -9,7 +9,7 @@ import { useMetricProfiles, useRuns } from '@/api/hooks'
 import { DownloadLink } from '@/components/DownloadLink'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
 import { PlotlyChart, seriesSymbol } from '@/components/PlotlyChart'
-import { message, t, type MessageKey } from '@/i18n'
+import { formatNumber, message, t, type MessageKey } from '@/i18n'
 
 type Report = components['schemas']['HardwareCostReport']
 type Entry = components['schemas']['HardwareCostEntry']
@@ -28,7 +28,7 @@ const sources: Draft['source_kind'][] = ['operation_count', 'cpu_reference_timin
 const label = (key: string) => t(`hardware.${key}` as MessageKey)
 const axisLabel = (axis: typeof axes[number]) => `${label(axis.key)} (${axis.unit})`
 const palette = ['#2c639b', '#b95422', '#298157', '#8047a6', '#a34672', '#487a88']
-const numeric = (n: number) => Number.isFinite(n) ? n.toLocaleString(undefined, { maximumSignificantDigits: 6 }) : t('common.na')
+const numeric = (n: number) => Number.isFinite(n) ? formatNumber(n, { maximumSignificantDigits: 6 }) : t('common.na')
 
 export function HardwareCostsPage() {
   const [params, setParams] = useSearchParams()

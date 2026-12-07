@@ -7,7 +7,7 @@ CHECK = """
 import sys
 import opendpd, opendpd.schemas, opendpd.core.registry, opendpd.services.config, opendpd.services.workspace
 import opendpd.services.recipes, opendpd.commands
-heavy = [m for m in ("torch", "fastapi", "uvicorn", "matplotlib", "pandas") if m in sys.modules]
+heavy = [m for m in ("torch", "fastapi", "uvicorn", "matplotlib", "pandas", "webview") if m in sys.modules]
 assert not heavy, heavy
 assert opendpd.__version__
 print("light")
