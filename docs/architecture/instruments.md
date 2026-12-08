@@ -35,7 +35,7 @@ disarmed ──arm(operator)──▶ armed ──play/capture──▶ active �
 - **Real output needs the environment gate**: an adapter with
   `rf_output_capable = True` arms only when `OPENDPD_ALLOW_RF_OUTPUT=1` is set
   in the process environment. Continuous integration never sets it, and
-  AGENTS.md forbids agents from setting it. The mock follows the same arming
+  CONTRIBUTING.md forbids agents from setting it. The mock follows the same arming
   rule without the gate, so the whole procedure is exercised in CI.
 - **Limits are checked before anything is sent**: peak |signal| against
   `max_peak_abs`, the requested output power against `max_output_power_dbm`,

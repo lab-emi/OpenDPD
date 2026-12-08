@@ -19444,6 +19444,7 @@
             "name": "figure_id",
             "required": true,
             "schema": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
               "title": "Figure Id",
               "type": "string"
             }

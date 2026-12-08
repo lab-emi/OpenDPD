@@ -88,3 +88,19 @@ def test_lookahead_is_declared_or_explicitly_unknown():
     assert get_model("tres_deltagru").lookahead_samples == 16
     assert get_model("tcn").lookahead_samples == 30
     assert get_model("gru").lookahead_samples == 0
+
+
+def test_streaming_variant_of_is_strictly_offline_to_streaming():
+    """Every streaming variant resolves from its offline parent, never recursively from itself."""
+    from opendpd.core.registry import STREAMING, streaming_variant_of
+
+    streaming = [m for m in list_models() if m.execution_semantics == STREAMING]
+    assert streaming
+    for variant in streaming:
+        assert variant.weights_from is not None, variant.key
+        parent = get_model(variant.weights_from)
+        assert parent.execution_semantics == "offline_segmented", variant.key
+        resolved = streaming_variant_of(parent.key)
+        assert resolved is not None and resolved.key == variant.key
+        assert streaming_variant_of(variant.key) is None, (
+            f"streaming variant '{variant.key}' must not report a further streaming variant")

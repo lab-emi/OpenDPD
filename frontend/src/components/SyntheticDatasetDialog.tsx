@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, WEB_MODE } from '@/api/client'
 import { keys } from '@/api/hooks'
 import type { components } from '@/api/schema'
-import { t } from '@/i18n'
+import { formatNumber, t } from '@/i18n'
 import { ErrorState } from './StateBlock'
 
 export function SyntheticDatasetDialog({ onClose }: { onClose: () => void }) {
@@ -24,7 +24,7 @@ export function SyntheticDatasetDialog({ onClose }: { onClose: () => void }) {
       {!generate.data && <>
         <TextField size="small" label={t('datasetResearch.prefix')} value={prefix} disabled={generate.isPending} onChange={e => setPrefix(e.target.value)} />
         <TextField size="small" label={t('sweep.seed')} value={seed} disabled={generate.isPending} onChange={e => setSeed(e.target.value)} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
-        <TextField select size="small" label={t('datasetResearch.samples')} value={samples} disabled={generate.isPending} onChange={e => setSamples(Number(e.target.value))}>{[8192, 16384, 32768, 65536, 131072].map(n => <MenuItem key={n} value={n}>{n.toLocaleString()}</MenuItem>)}</TextField>
+        <TextField select size="small" label={t('datasetResearch.samples')} value={samples} disabled={generate.isPending} onChange={e => setSamples(Number(e.target.value))}>{[8192, 16384, 32768, 65536, 131072].map(n => <MenuItem key={n} value={n}>{formatNumber(n)}</MenuItem>)}</TextField>
         <TextField select size="small" label={t('datasetResearch.repeats')} value={repeats} disabled={generate.isPending} onChange={e => setRepeats(Number(e.target.value))}>{[1, 2, 3, 4].map(n => <MenuItem key={n} value={n}>{n}</MenuItem>)}</TextField>
       </>}
       {generate.data && <>

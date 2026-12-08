@@ -5,7 +5,7 @@ The public Studio is a static build at `https://opendpd.com/studio/`. It calls
 preprocessing and CPU execution run inside the dedicated local QEMU VM.
 CUDA training and inference run in a restricted host container pulled by a
 private agent; the VM remains the only public API and owns every session. GitHub Pages serves JavaScript, styles and images only.
-This deployment replaces the earlier [cloud pull proposal](cloud-pull-deployment-plan.md).
+This deployment replaces the earlier cloud pull proposal.
 
 ```text
 Browser ──HTTPS──> GitHub Pages: opendpd.com/studio/

@@ -234,3 +234,45 @@ def test_the_fixed_point_reader_is_documented_and_its_kernel_is_plain_matlab():
     # the verdict and the arguments of the entry points name the new class
     for name in ("load", "verify", "apply"):
         assert "FixedModel" in _text("+opendpd", f"{name}.m"), name
+
+
+def test_matlab_bridge_has_no_arbitrary_eval_and_matches_capabilities():
+    """Migrated from Matlab/toolbox/docs/architecture.md & matlink-studio.md."""
+    bridge = _text("+opendpd", "MATLABBridge.m")
+    # Strip full-line MATLAB comments before scanning.
+    code = "\n".join(line for line in bridge.splitlines() if not line.lstrip().startswith("%"))
+    assert not re.search(r"(?<![A-Za-z0-9_.])(eval|evalc|feval|str2func)\s*\(", code)
+    # Every evalin call must either query 'who'/'whos' or read a variable verified against workspace membership.
+    evalin_calls = re.findall(r"evalin\s*\([^)]+\)", code)
+    assert evalin_calls
+    for call in evalin_calls:
+        assert (
+            "'who'" in call
+            or "'whos'" in call
+            or "obj.Imported(" in call
+            or "evalin('base', name)" in call
+        ), f"unexpected evalin call in MATLABBridge.m: {call}"
+    assert "ismember(name, evalin('base', 'who'))" in code
+
+    # Capabilities advertised by MATLABBridge.m must match the features checked by opendpd/services/matlink.py.
+    matlink_py = (ROOT / "opendpd" / "services" / "matlink.py").read_text(encoding="utf-8")
+    bridge_caps = set(re.findall(r"'(dataset_export|result_bundle)'", bridge))
+    service_caps = set(re.findall(r'"(dataset_export|result_bundle)"', matlink_py))
+    assert bridge_caps == service_caps == {"dataset_export", "result_bundle"}
+
+
+def test_offline_matlab_docs_refuse_external_loads(tmp_path):
+    """Offline toolbox HTML guides must never load remote stylesheets, scripts, or images."""
+    pytest.importorskip("markdown")
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_matlab_docs", ROOT / "scripts" / "build_matlab_docs.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for page, bad_html in [
+        ("img.html", '<img src="https://example.com/a.png">'),
+        ("css.html", '<link rel="stylesheet" href="https://cdn.example.com/a.css">'),
+        ("imp.html", '<style>@import url("https://cdn.example.com/a.css");</style>'),
+    ]:
+        with pytest.raises(SystemExit):
+            module.validate_links({tmp_path / page: bad_html})

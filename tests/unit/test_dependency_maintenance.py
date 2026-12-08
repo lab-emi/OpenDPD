@@ -526,3 +526,53 @@ def test_fork_validation_must_match_the_actual_pr_head_repository():
         run['head_repository']['full_name'] = 'contributor/OpenDPD'
     assert maintenance.validation(api, HEAD)[0] == 'waiting'
     assert maintenance.validation(api, HEAD, head_repository='contributor/OpenDPD')[0] == 'passed'
+
+
+def test_required_workflows_match_ci_matrix_and_run_on_every_pr():
+    """scripts/maintain_dependencies.py::WORKFLOWS must stay synced with .github/workflows/*.yml."""
+    import re
+
+    workflows_dir = SCRIPTS.parent / ".github" / "workflows"
+    for filename, expected_jobs in maintenance.WORKFLOWS.items():
+        text = (workflows_dir / filename).read_text(encoding="utf-8")
+        # None of the required workflows may restrict pull_request with paths filters,
+        # or PRs outside those paths will stall waiting for required status checks.
+        on_match = re.search(r"(?ms)^on:\n(.*?)^(?=\S)", text)
+        assert on_match is not None, filename
+        pr_match = re.search(r"(?ms)^  pull_request:(.*?)(?:^  \S|\Z)", on_match.group(1))
+        assert pr_match is not None, f"{filename} missing pull_request trigger"
+        assert not re.search(r"(?m)^\s+paths(?:-ignore)?:", pr_match.group(1)), (
+            f"{filename} must run on every PR (no paths filter on pull_request)")
+
+        # Collect static job names, job IDs, and expanded matrix job names.
+        jobs_section = re.search(r"(?ms)^jobs:\n(.*)\Z", text)
+        assert jobs_section is not None, filename
+        body = jobs_section.group(1)
+        blocks = re.split(r"(?m)^(?=  [A-Za-z0-9_-]+:\s*$)", body)
+        actual_jobs = set()
+        for block in blocks:
+            hdr = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", block.splitlines()[0]) if block.strip() else None
+            if not hdr:
+                continue
+            job_id = hdr.group(1)
+            name_m = re.search(r"(?m)^    name:\s*(.+)$", block)
+            raw_name = name_m.group(1).strip().strip("\"'") if name_m else job_id
+            if "${{" not in raw_name:
+                actual_jobs.add(raw_name)
+                continue
+            # Expand simple list matrices (e.g. python-version, os) and include matrices (matlab-toolbox).
+            m_list = re.search(r"matrix\.([A-Za-z0-9_-]+)", raw_name)
+            if not m_list:
+                continue
+            key = m_list.group(1)
+            inline = re.search(rf"(?m)^\s+{re.escape(key)}:\s*\[([^\]]+)\]", block)
+            if inline:
+                for val in [v.strip().strip("\"'") for v in inline.group(1).split(",") if v.strip()]:
+                    actual_jobs.add(re.sub(r"\$\{\{\s*matrix\." + re.escape(key) + r"\s*\}\}", val, raw_name))
+            else:
+                for val in re.findall(rf"(?m)^\s+-?\s*{re.escape(key)}:\s*([^\s#]+)", block):
+                    expanded = re.sub(r"\$\{\{\s*matrix\." + re.escape(key) + r"\s*\}\}", val.strip("\"'"), raw_name)
+                    expanded = re.sub(r"\$\{\{\s*inputs\.release\s*\|\|\s*'([^']+)'\s*\}\}", r"\1", expanded)
+                    actual_jobs.add(expanded)
+        missing = expected_jobs - actual_jobs
+        assert not missing, f"{filename}: WORKFLOWS names jobs absent from workflow YAML: {sorted(missing)} (found: {sorted(actual_jobs)})"

@@ -1,6 +1,6 @@
 """Local access boundary: loopback-only sessions, CSRF, Host/Origin checks.
 
-Threat model (docs/architecture/threat-model.md): the server listens on
+Threat model (enforced by tests/integration/test_hardening.py): the server listens on
 127.0.0.1, but any web page the user visits can still send requests to
 ``http://127.0.0.1:<port>``. Defences, in order:
 

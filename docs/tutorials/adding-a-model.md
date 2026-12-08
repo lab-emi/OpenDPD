@@ -70,7 +70,7 @@ runs, refusals as surrogate and under quantisation).
 ## 3. What you must not do in the same change
 
 Metric definitions, data splits, golden references, acceptance thresholds and
-the benchmark protocol are protected paths (`AGENTS.md` §3): a new model
+the benchmark protocol are protected paths (`CONTRIBUTING.md`): a new model
 never edits them. If a model needs a new evaluation, add a metric *profile*
 in a separate, science-reviewed change (`docs/protocols/metric-profiles.md`).
 
