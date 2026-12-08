@@ -125,3 +125,31 @@ def test_active_docs_have_no_broken_agents_md_links():
         if re.search(r"AGENTS\.md(?:\s*§\d+|\))", text):
             offenders.append(str(p.relative_to(ROOT)))
     assert not offenders, f"active docs reference deleted AGENTS.md: {offenders}"
+
+
+def test_non_mkdocs_readmes_have_no_broken_relative_links():
+    """Relative Markdown links outside docs/ (not checked by mkdocs --strict) must resolve to existing files."""
+    readmes = [
+        ROOT / "README.md",
+        ROOT / "CONTRIBUTING.md",
+        ROOT / "backbones" / "user_uploaded" / "README.md",
+        ROOT / "datasets" / "README.md",
+        ROOT / "examples" / "README.md",
+        ROOT / "tests" / "golden" / "README.md",
+    ]
+    broken = []
+    for src in readmes:
+        if not src.is_file():
+            continue
+        text = src.read_text(encoding="utf-8")
+        for match in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", text):
+            raw_target = match.group(1).strip()
+            if raw_target.startswith(("http://", "https://", "mailto:", "#")):
+                continue
+            rel_path = raw_target.split("#", 1)[0]
+            if not rel_path:
+                continue
+            target = (src.parent / rel_path).resolve()
+            if not target.exists():
+                broken.append(f"{src.relative_to(ROOT)} -> {raw_target}")
+    assert not broken, f"broken relative Markdown links outside docs/: {broken}"
