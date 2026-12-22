@@ -127,6 +127,25 @@ def test_chunked_bodies_without_content_length_are_capped(client):
     assert r.status_code == 413 and r.json()["error"]["code"] == "payload_too_large", r.text
 
 
+def test_nested_json_is_refused_at_an_explicit_depth_for_every_way_a_body_can_arrive(client):
+    """The answer must not depend on how deep the interpreter's own parser reads (Python 3.15 reads 100,000 levels)."""
+    deep = b'{"parameters":' + b"[" * 600 + b"]" * 600 + b"}"
+
+    def chunks():
+        yield deep[:300]
+        yield deep[300:]
+    for content, media in ((deep, "application/json"), (deep, "Application/JSON; charset=utf-8"), (deep, "application/merge-patch+json"),
+                           (chunks(), "application/json"), (deep.decode().encode("utf-16"), "application/json")):
+        r = client.post("/api/v1/experiments/validate", content=content, headers={"content-type": media})
+        assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_json", (media, r.text[:200])
+        assert "content-security-policy" in r.headers
+    allowed = b'{"parameters":' + b"[" * 500 + b"]" * 500 + b"}"
+    assert client.post("/api/v1/experiments/validate", content=allowed, headers={"content-type": "application/json"}).status_code == 422
+    # A file is not JSON text: its bytes are not looked at here.
+    r = client.post("/api/v1/hardware/reports/upload", files={"file": ("notes.txt", b"[" * 5000, "application/json")})
+    assert r.status_code == 200, r.text
+
+
 def test_oversized_uploads_are_413_and_leave_no_file(client, ws, share_package, monkeypatch):
     monkeypatch.setattr(routes_module, "UPLOAD_MAX_BODY", 1024)
     big_csv = b"I_in,Q_in,I_out,Q_out\n" + b"0.1,0.2,0.3,0.4\n" * 400
@@ -392,7 +411,7 @@ def test_network_clients_are_centralized_without_telemetry():
     for path in (root / "opendpd").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         relative = path.relative_to(root).as_posix()
-        for needle in ("urlopen(", "requests.get(", "requests.post(", "httpx.", "http.client.", "create_connection("):
+        for needle in ("urlopen(", "requests.get(", "requests.post(", "httpx.", "httpx2", "http.client.", "create_connection("):
             if needle in text and needle not in allowed.get(relative, set()):
                 offenders.append(f"{path.relative_to(root)}: {needle}")
     for path in FRONTEND_SRC.rglob("*.ts*"):
