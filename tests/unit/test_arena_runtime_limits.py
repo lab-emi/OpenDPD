@@ -536,7 +536,6 @@ def test_unit_held_by_another_live_launcher_is_postponed_and_trained_once_it_is_
     assert launcher.leftover() == []
 
 
-@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
 def test_foreign_worker_recognizes_exactly_the_same_sweep_unit():
     from benchmark.run_arena_baselines import foreign_worker
     unit = ("gru", "500", "a-condition-only-this-test-uses")
