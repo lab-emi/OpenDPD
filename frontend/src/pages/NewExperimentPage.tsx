@@ -189,7 +189,17 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
   // user chooses one; later refetches must never overwrite that explicit choice.
   const devices = deviceOptions(caps.data?.devices ?? [{ device: 'cpu', detected: true, count: 1, tested_models: [], instances: [] }])
   const defaultDevice = ['cuda', 'mps', 'cpu'].map(device => devices.find(d => d.device === device && d.detected)?.value).find(Boolean) ?? 'cpu'
-  const form: FormState = { ...edits, paRunId: edits.paRunId || params.get('paRun') || '', device: edits.device || defaultDevice, recipeId: edits.recipeId || taskRecipes[0]?.recipe_id || '', datasetId, dataVersion: versions.includes(requestedVersion) ? requestedVersion : '' }
+  const paRunId = edits.paRunId || params.get('paRun') || ''
+  // Full training takes hours on a CPU, so without CUDA the quick trial of the same model comes first; the user can choose either. A DPD run must
+  // have the frame length of its PA run, so a PA model from full training keeps full training here.
+  const paTraining = useRunConfig(paRunId, task === 'train_dpd' && !!paRunId).data?.training
+  const noCuda = !!caps.data && !devices.some(d => d.device === 'cuda' && d.detected)
+  const quickOf = (entry?: RecipeInfo) => entry?.purpose === 'research' ? taskRecipes.find(r => r.purpose === 'smoke' && r.model.key === entry.model.key) : undefined
+  const startWith = (entry?: RecipeInfo) => {
+    const quick = noCuda ? quickOf(entry) : undefined
+    return quick && (!paTraining || paTraining.frame_length === quick.training.frame_length) ? quick : entry
+  }
+  const form: FormState = { ...edits, paRunId, device: edits.device || defaultDevice, recipeId: edits.recipeId || startWith(taskRecipes[0])?.recipe_id || '', datasetId, dataVersion: versions.includes(requestedVersion) ? requestedVersion : '' }
   const baseRecipe = taskRecipes.find((r) => r.recipe_id === form.recipeId) ?? null
   const recipe = baseRecipe?.model.key === 'user_template' && selectedBackbone ? { ...baseRecipe, model: selectedBackbone.model } : baseRecipe
 
@@ -202,6 +212,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
   if (polynomialPA) form.device = 'cpu'
   const architectureRecipes = task === 'train_pa' ? taskRecipes.filter(r =>
     (models.data?.find(m => m.key === r.model.key)?.training_method === 'least_squares') === !!leastSquares) : taskRecipes
+  const fullRecipe = taskRecipes.find(r => quickOf(r)?.recipe_id === recipe?.recipe_id)
   const streaming = model?.execution_semantics === 'streaming_stateful'
   const specs = model?.params.filter(spec => model.key !== 'user_template' || spec.name !== 'definition') ?? []
   // An imported configuration (file or `?from=<run>`) is derived during render, never copied into form state.
@@ -334,7 +345,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
         </Typography>
       </Stack>
       {modelKey === 'ilc_dpd' && <Alert severity="info"><Typography>{t('ilc.help')}</Typography><Typography variant="body2" sx={{ mt: 1 }}>{t('ilc.defaults')}</Typography></Alert>}
-      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{t('form.smokeBanner')}</Alert>}
+      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe ? t('form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
       {jsonOpen && <JsonConfigDialog config={config} onClose={() => setJsonOpen(false)} onApply={(edited, label) => { setImportedFile({ config: edited, source: label }); setJsonOpen(false); setStep(0); setConfirmed({}) }} />}
       {imported && (
         <Alert severity="info" action={<Button color="inherit" size="small" onClick={discardImport}>{t('form.import.discard')}</Button>} data-testid="imported-banner">
@@ -373,7 +384,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
                 const polynomial = event.target.value === 'polynomial'
                 const entry = taskRecipes.find(r => r.recipe_id === (polynomial ? 'pa-mp-studio-v1' : 'pa-tres_gru-research-v1'))
                   ?? taskRecipes.find(r => (models.data.find(m => m.key === r.model.key)?.training_method === 'least_squares') === polynomial)
-                if (entry) { setSelectedBackbone(null); selectStartingPoint(entry) }
+                if (entry) { setSelectedBackbone(null); selectStartingPoint(startWith(entry)!) }
               }} helperText={t(leastSquares ? 'paMethod.polynomialHelp' : 'paMethod.neuralHelp')}>
                 <MenuItem value="neural">{t('paMethod.neural')}</MenuItem>
                 <MenuItem value="polynomial" disabled={!taskRecipes.some(r => models.data.find(m => m.key === r.model.key)?.training_method === 'least_squares')}>{t('paMethod.polynomial')}</MenuItem>

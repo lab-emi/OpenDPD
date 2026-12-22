@@ -1933,5 +1933,6 @@
   "live.leftAtLeast": "Almeno {time} di addestramento rimanenti. Il tempo di validazione viene aggiunto al termine della prima epoca.",
   "live.speed": "{rate} batch/s",
   "live.epochTime": "{time} per epoca",
-  "live.measuring": "Il tempo rimanente appare dopo aver misurato alcuni batch di questa esecuzione."
+  "live.measuring": "Il tempo rimanente appare dopo aver misurato alcuni batch di questa esecuzione.",
+  "form.quickFirst": "Nessuna GPU CUDA rilevata: l’addestramento completo ({full} epoche) può richiedere ore. Per questo è selezionata prima la prova rapida ({quick} epoche): mostra che l’intero flusso funziona, ma i risultati non sono un benchmark. Puoi scegliere l’addestramento completo nelle impostazioni iniziali in qualsiasi momento."
 }

@@ -139,6 +139,59 @@ test('prefers detected CUDA for a new experiment and keeps an explicit CPU choic
   await waitFor(() => expect(calls.find((c) => c.path === '/api/v1/runs' && c.method === 'POST')?.body).toMatchObject({ config: { execution: { device: 'cpu' } } }))
 })
 
+const fullRecipe = { ...recipe, recipe_id: 'pa-gru-research-v1', title: 'PA model · GRU · research', purpose: 'research', training: { ...recipe.training, epochs: 150, frame_length: 200 } }
+
+test('without CUDA the quick trial comes first, says why, and full training is one choice away', async () => {
+  const { calls } = mockApi({
+    'GET /api/v1/recipes': () => [fullRecipe, recipe],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => caps,
+    'GET /api/v1/runs': () => [],
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new', path: '/experiments/new' })
+  const why = await screen.findByText(/^No CUDA GPU was detected, so Full training \(150 epochs\) may take hours here\. Quick trial \(3 epochs\) is selected first/)
+  const starting = screen.getByRole('combobox', { name: 'Starting settings' })
+  expect(starting).toHaveTextContent('Quick trial')
+  await userEvent.click(starting)
+  await userEvent.click(screen.getByRole('option', { name: 'Full training' }))
+  expect(why).not.toBeInTheDocument()
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body).toMatchObject({ config: { recipe_id: 'pa-gru-research-v1', training: { epochs: 150 } } }))
+})
+
+test('with CUDA full training stays first', async () => {
+  mockApi({
+    'GET /api/v1/recipes': () => [fullRecipe, recipe],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => ({ ...caps, devices: caps.devices.map((d) => ({ ...d, detected: true, count: 1 })) }),
+    'GET /api/v1/runs': () => [],
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new', path: '/experiments/new' })
+  await screen.findByText('Configuration is valid')
+  expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent('Full training')
+  expect(screen.queryByText(/No CUDA GPU was detected/)).not.toBeInTheDocument()
+})
+
+test.each([[50, 'Quick trial'], [200, 'Full training']])('without CUDA a DPD starts with the settings that fit a PA model of frame length %i', async (frame_length, expected) => {
+  const [full, quick] = [fullRecipe, recipe].map((r) => ({ ...r, task: 'train_dpd', recipe_id: r.recipe_id.replace('pa-', 'dpd-') }))
+  mockApi({
+    'GET /api/v1/recipes': () => [full, quick],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => caps,
+    'GET /api/v1/runs': () => [{ ...runQueued.data, run_id: 'pa-ready', name: 'Ready PA', task: 'train_pa', status: 'succeeded', dataset_id: datasetMock.data.dataset_id }],
+    'GET /api/v1/runs/pa-ready/config': () => ({ task: 'train_pa', model: recipe.model, dataset: { id: datasetMock.data.dataset_id }, training: { ...recipe.training, frame_length }, execution: { device: 'cpu' } }),
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new?task=train_dpd&paRun=pa-ready', path: '/experiments/new' })
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent(expected))
+  await screen.findByText('Configuration is valid')
+  expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent(expected)
+})
+
 const multiGpuCaps = { ...caps, devices: [caps.devices[0]!, {
   device: 'cuda', detected: true, count: 3, tested_models: ['gru'],
   instances: [{ index: 0, name: 'RTX 4090' }, { index: 1, name: 'RTX 3090' }, { index: 2, name: 'RTX 4090' }],

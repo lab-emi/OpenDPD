@@ -1933,5 +1933,6 @@
   "live.leftAtLeast": "Nog minstens {time} training. De validatietijd komt erbij zodra de eerste epoch klaar is.",
   "live.speed": "{rate} batches/s",
   "live.epochTime": "{time} per epoch",
-  "live.measuring": "De resterende tijd verschijnt zodra enkele batches van deze run gemeten zijn."
+  "live.measuring": "De resterende tijd verschijnt zodra enkele batches van deze run gemeten zijn.",
+  "form.quickFirst": "Er is geen CUDA-GPU gevonden, dus volledige training ({full} epochs) kan hier uren duren. Daarom is eerst de snelle proef ({quick} epochs) gekozen: die laat zien dat de hele workflow werkt, maar de resultaten zijn geen benchmark. U kunt op elk moment volledige training kiezen bij Begininstellingen."
 }

@@ -1933,5 +1933,6 @@
   "live.leftAtLeast": "Quedan al menos {time} de entrenamiento. El tiempo de validación se añade al terminar la primera época.",
   "live.speed": "{rate} lotes/s",
   "live.epochTime": "{time} por época",
-  "live.measuring": "El tiempo restante aparece tras medir algunos lotes de esta ejecución."
+  "live.measuring": "El tiempo restante aparece tras medir algunos lotes de esta ejecución.",
+  "form.quickFirst": "No se detectó ninguna GPU CUDA, por lo que el entrenamiento completo ({full} épocas) puede tardar horas aquí. Por eso se selecciona primero la prueba rápida ({quick} épocas): muestra que todo el flujo funciona, pero sus resultados no son un benchmark. Puede elegir el entrenamiento completo en los ajustes iniciales en cualquier momento."
 }

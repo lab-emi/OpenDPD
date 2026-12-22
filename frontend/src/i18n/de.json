@@ -1933,5 +1933,6 @@
   "live.leftAtLeast": "Noch mindestens {time} Training. Die Validierungszeit kommt hinzu, sobald die erste Epoche abgeschlossen ist.",
   "live.speed": "{rate} Batches/s",
   "live.epochTime": "{time} pro Epoche",
-  "live.measuring": "Die Restzeit erscheint, sobald einige Batches dieses Laufs gemessen sind."
+  "live.measuring": "Die Restzeit erscheint, sobald einige Batches dieses Laufs gemessen sind.",
+  "form.quickFirst": "Es wurde keine CUDA-GPU gefunden. Das vollständige Training ({full} Epochen) kann hier Stunden dauern. Deshalb ist zuerst „Schneller Probelauf“ ({quick} Epochen) gewählt: Er zeigt, dass der gesamte Ablauf funktioniert, seine Ergebnisse sind aber kein Benchmark. Das vollständige Training ist jederzeit unter den Starteinstellungen wählbar."
 }

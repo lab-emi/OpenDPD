@@ -1933,5 +1933,6 @@
   "live.leftAtLeast": "训练至少还需 {time}。第一个 epoch 完成后会计入验证时间。",
   "live.speed": "{rate} 批次/秒",
   "live.epochTime": "每个 epoch {time}",
-  "live.measuring": "测得若干批次后将显示剩余时间。"
+  "live.measuring": "测得若干批次后将显示剩余时间。",
+  "form.quickFirst": "未检测到 CUDA GPU，完整训练（{full} 个 epoch）在此可能需要数小时。因此先选择快速试跑（{quick} 个 epoch）：它用于确认整个流程可以运行，结果不用于基准比较。您可以随时在“起始配置”中选择完整训练。"
 }

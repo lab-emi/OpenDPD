@@ -20,7 +20,7 @@ Use **Get Started → Upload CSV** to upload your own I/Q data. Studio validates
 
 ## 2. Train and test a PA model
 
-In **PA Model Training**, choose the dataset and model architecture. Under **Starting settings**, choose **Quick trial** for a short pipeline check (a smoke recipe) or **Full training** for a longer budget. Pick an available device and review the configuration. Continue through the review steps, optionally name the run, then click **Start run**.
+In **PA Model Training**, choose the dataset and model architecture. Under **Starting settings**, choose **Quick trial** for a short pipeline check (a smoke recipe) or **Full training** for a longer budget. Without a CUDA GPU, Studio selects Quick trial first, because full training can take hours on a CPU; you can switch to Full training at any time. Pick an available device and review the configuration. Continue through the review steps, optionally name the run, then click **Start run**.
 
 The experiment form offers models from the shared registry. Advanced parameters come from that registry too; the server validates them before a run can start. Use the PA test step after a successful PA run to inspect predictions on held-out data.
 

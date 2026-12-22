@@ -1933,5 +1933,6 @@
   "live.leftAtLeast": "At least {time} of training left. Validation time is added once the first epoch is complete.",
   "live.speed": "{rate} batches/s",
   "live.epochTime": "{time} per epoch",
-  "live.measuring": "The remaining time appears once this run has been measured for a few batches."
+  "live.measuring": "The remaining time appears once this run has been measured for a few batches.",
+  "form.quickFirst": "No CUDA GPU was detected, so Full training ({full} epochs) may take hours here. Quick trial ({quick} epochs) is selected first: it shows that the whole workflow runs, but its results are not a benchmark. You can choose Full training under Starting settings at any time."
 }
