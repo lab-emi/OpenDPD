@@ -1,5 +1,6 @@
 """`opendpd gui` launch logic without a real browser or uvicorn (L0)."""
 
+import errno
 import json
 import os
 import socket
@@ -47,6 +48,23 @@ def test_sdk_listener_stays_reserved_while_its_lock_is_published(tmp_path, monke
         assert launcher.launch(tmp_path, mode="none", serve=serve, out=StringIO(),
                                reserved_listener=listener) == 0
         assert not (tmp_path / launcher.LOCK_FILE).exists()
+
+
+@pytest.mark.parametrize("answer, accepted", [(1, True), (0, False), (errno.ENOPROTOOPT, True), (errno.EBADF, None)])
+def test_reserved_listener_check_survives_platforms_that_cannot_report_it(answer, accepted):
+    """Darwin raises ENOPROTOOPT for SO_ACCEPTCONN; that must not stop the SDK and MATLINK service."""
+    class Listener:
+        def getsockopt(self, level, option):
+            assert (level, option) == (socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+            if answer in (0, 1):
+                return answer
+            raise OSError(answer, "getsockopt")
+
+    if accepted is None:
+        with pytest.raises(OSError):
+            launcher._is_listening(Listener())
+    else:
+        assert launcher._is_listening(Listener()) is accepted
 
 
 def test_browser_opens_only_after_health_check_with_bootstrap_url(tmp_path, monkeypatch, capsys):

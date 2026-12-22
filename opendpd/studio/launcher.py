@@ -281,6 +281,17 @@ def _block_until_interrupted() -> None:
         pass
 
 
+def _is_listening(listener: socket.socket) -> bool:
+    """Whether the socket accepts connections. Darwin defines SO_ACCEPTCONN but answers ENOPROTOOPT when
+    it is read, so there the caller's word is taken; the port itself is still reserved by the bind."""
+    try:
+        return bool(listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN))
+    except OSError as err:
+        if err.errno != errno.ENOPROTOOPT:
+            raise
+        return True
+
+
 def launch(workspace: Path, *, port: Optional[int] = None, mode: Mode = "auto", out=None, serve=None,
            opener: Callable[[str], bool] = webbrowser.open, window_runner=None, background_server=None,
            availability=None, reserved_listener: Optional[socket.socket] = None) -> int:
@@ -296,8 +307,7 @@ def launch(workspace: Path, *, port: Optional[int] = None, mode: Mode = "auto", 
         if mode != "none" or serve is None:
             raise ValueError("A reserved listener requires mode='none' and an injected server")
         address, reserved_port = reserved_listener.getsockname()
-        if (address != HOST or not reserved_listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
-                or port not in (None, reserved_port)):
+        if address != HOST or not _is_listening(reserved_listener) or port not in (None, reserved_port):
             raise ValueError("Reserve a listening loopback socket on the requested port")
     out = out or sys.stdout
     workspace = workspace.expanduser().resolve()
