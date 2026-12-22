@@ -62,7 +62,7 @@
   "datasets.detail.signal": "Signal",
   "datasets.detail.split": "Aufteilung",
   "datasets.detail.files": "Dateien",
-  "datasets.detail.missing": "Fehlende Metadaten blockieren die formale Auswertung: {fields}",
+  "datasets.detail.missing": "Diesem Datensatz fehlen: {fields}. Bis zur Ergänzung sind das Training von PA- und DPD-Modellen und die formale Auswertung (ACLR, EVM) deaktiviert. Ansehen, Herunterladen und Vorverarbeiten sind weiterhin möglich.",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "Experimente",
   "experiments.new": "Neues Experiment",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "Unten mindestens ein {family}-Signal auswählen, um es zu erzeugen.",
   "generator.familyUnselected": "Es ist kein {family}-Signal ausgewählt, daher ist Erzeugen deaktiviert. Unten eines auswählen oder die Karte der bereits ausgewählten Signale öffnen: {names}.",
   "analyzer.result": "Analyseergebnis",
-  "sweep.previewResult": "Planvorschau"
+  "sweep.previewResult": "Planvorschau",
+  "datasets.detail.complete": "Metadaten ergänzen",
+  "datasets.detail.needed": "Für Training und Auswertung erforderlich",
+  "datasets.detail.blocked": "Training und formale Auswertung sind deaktiviert, weil Dataset Doctor Folgendes gefunden hat: {items}.",
+  "datasets.detail.openDoctor": "Dataset Doctor öffnen"
 }

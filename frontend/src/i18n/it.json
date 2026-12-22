@@ -62,7 +62,7 @@
   "datasets.detail.signal": "Segnale",
   "datasets.detail.split": "Suddivisione",
   "datasets.detail.files": "File",
-  "datasets.detail.missing": "I metadati mancanti impediscono la valutazione formale: {fields}",
+  "datasets.detail.missing": "A questo dataset mancano: {fields}. Finché non sono inseriti, l’addestramento dei modelli PA e DPD e la valutazione formale (ACLR, EVM) sono disattivati. Ispezione, download e pre-elaborazione restano disponibili.",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "Esperimenti",
   "experiments.new": "Nuovo esperimento",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "Seleziona qui sotto almeno un segnale {family} per generarlo.",
   "generator.familyUnselected": "Nessun segnale {family} selezionato: Genera è disattivato. Selezionane uno qui sotto o apri la scheda dei segnali già selezionati: {names}.",
   "analyzer.result": "Risultato dell’analisi",
-  "sweep.previewResult": "Anteprima del piano"
+  "sweep.previewResult": "Anteprima del piano",
+  "datasets.detail.complete": "Completa i metadati",
+  "datasets.detail.needed": "Necessario per addestramento e valutazione",
+  "datasets.detail.blocked": "Addestramento e valutazione formale sono disattivati perché Dataset Doctor ha trovato: {items}.",
+  "datasets.detail.openDoctor": "Apri Dataset Doctor"
 }

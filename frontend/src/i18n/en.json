@@ -62,7 +62,7 @@
   "datasets.detail.signal": "Signal",
   "datasets.detail.split": "Split",
   "datasets.detail.files": "Files",
-  "datasets.detail.missing": "Missing metadata blocks formal evaluation: {fields}",
+  "datasets.detail.missing": "This dataset has no value for: {fields}. Until they are filled in, training PA and DPD models and formal evaluation (ACLR, EVM) are off. Inspecting, downloading and preprocessing the data still work.",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "Experiments",
   "experiments.new": "New experiment",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "Select at least one {family} signal below to generate it.",
   "generator.familyUnselected": "No {family} signal is selected, so Generate is off. Select one below, or open the card of the signals that are already selected: {names}.",
   "analyzer.result": "Analysis result",
-  "sweep.previewResult": "Plan preview"
+  "sweep.previewResult": "Plan preview",
+  "datasets.detail.complete": "Complete metadata",
+  "datasets.detail.needed": "Needed for training and evaluation",
+  "datasets.detail.blocked": "Training and formal evaluation are off because Dataset Doctor found: {items}.",
+  "datasets.detail.openDoctor": "Open Dataset Doctor"
 }

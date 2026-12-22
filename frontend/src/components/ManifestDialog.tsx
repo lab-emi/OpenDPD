@@ -43,7 +43,7 @@ export function ManifestDialog({ dataset, onClose }: { dataset: DatasetManifest;
               </TextField>
             </Grid>
           </Grid>
-          <SignalFields value={signal} onChange={setSignal} />
+          <SignalFields value={signal} onChange={setSignal} explain />
           <TextField fullWidth multiline minRows={2} size="small" label={t('datasets.detail.notes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
           {update.isError && <ErrorState error={update.error} />}
         </Stack>

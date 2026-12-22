@@ -62,7 +62,7 @@
   "datasets.detail.signal": "信号",
   "datasets.detail.split": "划分",
   "datasets.detail.files": "文件",
-  "datasets.detail.missing": "缺少元数据，正式评估被阻止：{fields}",
+  "datasets.detail.missing": "此数据集缺少：{fields}。补全之前，无法训练 PA 和 DPD 模型，也无法进行正式评估（ACLR、EVM）。查看、下载和预处理数据不受影响。",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "实验",
   "experiments.new": "新建实验",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "请先在下方选择至少一个 {family} 信号，再生成。",
   "generator.familyUnselected": "尚未选择任何 {family} 信号，因此无法生成。请在下方选择一个，或打开已选信号所属的卡片：{names}。",
   "analyzer.result": "分析结果",
-  "sweep.previewResult": "计划预览"
+  "sweep.previewResult": "计划预览",
+  "datasets.detail.complete": "补全元数据",
+  "datasets.detail.needed": "训练和评估需要此项",
+  "datasets.detail.blocked": "由于 Dataset Doctor 发现以下问题，无法训练和正式评估：{items}。",
+  "datasets.detail.openDoctor": "打开 Dataset Doctor"
 }

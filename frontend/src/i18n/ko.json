@@ -62,7 +62,7 @@
   "datasets.detail.signal": "신호",
   "datasets.detail.split": "분할",
   "datasets.detail.files": "파일",
-  "datasets.detail.missing": "누락된 메타데이터로 인해 정식 평가가 차단됩니다: {fields}",
+  "datasets.detail.missing": "이 데이터셋에는 다음 값이 없습니다: {fields}. 입력하기 전에는 PA 및 DPD 모델 학습과 정식 평가(ACLR, EVM)를 사용할 수 없습니다. 데이터 확인, 다운로드, 전처리는 가능합니다.",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "실험",
   "experiments.new": "새 실험",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "생성하려면 아래에서 {family} 신호를 하나 이상 선택하세요.",
   "generator.familyUnselected": "선택한 {family} 신호가 없어 생성할 수 없습니다. 아래에서 하나를 선택하거나 이미 선택한 신호의 카드를 여세요: {names}.",
   "analyzer.result": "분석 결과",
-  "sweep.previewResult": "계획 미리보기"
+  "sweep.previewResult": "계획 미리보기",
+  "datasets.detail.complete": "메타데이터 입력",
+  "datasets.detail.needed": "학습과 평가에 필요합니다",
+  "datasets.detail.blocked": "Dataset Doctor가 다음 문제를 발견하여 학습과 정식 평가를 사용할 수 없습니다: {items}.",
+  "datasets.detail.openDoctor": "Dataset Doctor 열기"
 }

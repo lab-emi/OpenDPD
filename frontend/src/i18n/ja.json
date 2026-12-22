@@ -62,7 +62,7 @@
   "datasets.detail.signal": "信号",
   "datasets.detail.split": "分割",
   "datasets.detail.files": "ファイル",
-  "datasets.detail.missing": "メタデータの不足により正式な評価がブロックされています：{fields}",
+  "datasets.detail.missing": "このデータセットには次の値がありません：{fields}。入力されるまで、PA・DPD モデルの学習と正式な評価（ACLR、EVM）は行えません。データの確認、ダウンロード、前処理は利用できます。",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "実験",
   "experiments.new": "新しい実験",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "生成するには、下で {family} の信号を1つ以上選択してください。",
   "generator.familyUnselected": "{family} の信号が選択されていないため、生成できません。下で選択するか、選択済みの信号のカードを開いてください：{names}。",
   "analyzer.result": "解析結果",
-  "sweep.previewResult": "計画のプレビュー"
+  "sweep.previewResult": "計画のプレビュー",
+  "datasets.detail.complete": "メタデータを入力",
+  "datasets.detail.needed": "学習と評価に必要です",
+  "datasets.detail.blocked": "Dataset Doctor が次の問題を検出したため、学習と正式な評価は行えません：{items}。",
+  "datasets.detail.openDoctor": "Dataset Doctor を開く"
 }

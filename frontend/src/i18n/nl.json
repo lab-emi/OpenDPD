@@ -62,7 +62,7 @@
   "datasets.detail.signal": "Signaal",
   "datasets.detail.split": "Verdeling",
   "datasets.detail.files": "Bestanden",
-  "datasets.detail.missing": "Ontbrekende metadata blokkeren formele evaluatie: {fields}",
+  "datasets.detail.missing": "Deze dataset heeft geen waarde voor: {fields}. Zolang die ontbreken, zijn het trainen van PA- en DPD-modellen en formele evaluatie (ACLR, EVM) uitgeschakeld. Bekijken, downloaden en voorbewerken werken wel.",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "Experimenten",
   "experiments.new": "Nieuw experiment",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "Selecteer hieronder minstens één {family}-signaal om het te genereren.",
   "generator.familyUnselected": "Er is geen {family}-signaal geselecteerd, dus Genereren is uitgeschakeld. Selecteer er hieronder een, of open de kaart van de signalen die al geselecteerd zijn: {names}.",
   "analyzer.result": "Analyseresultaat",
-  "sweep.previewResult": "Voorbeeld van het plan"
+  "sweep.previewResult": "Voorbeeld van het plan",
+  "datasets.detail.complete": "Metadata aanvullen",
+  "datasets.detail.needed": "Nodig voor training en evaluatie",
+  "datasets.detail.blocked": "Training en formele evaluatie zijn uitgeschakeld omdat Dataset Doctor dit vond: {items}.",
+  "datasets.detail.openDoctor": "Dataset Doctor openen"
 }

@@ -62,7 +62,7 @@
   "datasets.detail.signal": "Señal",
   "datasets.detail.split": "Partición",
   "datasets.detail.files": "Archivos",
-  "datasets.detail.missing": "Los metadatos que faltan bloquean la evaluación formal: {fields}",
+  "datasets.detail.missing": "A este conjunto de datos le faltan: {fields}. Hasta que se completen, el entrenamiento de modelos PA y DPD y la evaluación formal (ACLR, EVM) están desactivados. Inspeccionar, descargar y preprocesar siguen disponibles.",
   "datasets.detail.doctor": "Dataset Doctor",
   "experiments.title": "Experimentos",
   "experiments.new": "Nuevo experimento",
@@ -1924,5 +1924,9 @@
   "generator.familyChoose": "Seleccione abajo al menos una señal {family} para generarla.",
   "generator.familyUnselected": "No hay ninguna señal {family} seleccionada, por lo que Generar está desactivado. Seleccione una abajo o abra la tarjeta de las señales ya seleccionadas: {names}.",
   "analyzer.result": "Resultado del análisis",
-  "sweep.previewResult": "Vista previa del plan"
+  "sweep.previewResult": "Vista previa del plan",
+  "datasets.detail.complete": "Completar metadatos",
+  "datasets.detail.needed": "Necesario para el entrenamiento y la evaluación",
+  "datasets.detail.blocked": "El entrenamiento y la evaluación formal están desactivados porque Dataset Doctor encontró: {items}.",
+  "datasets.detail.openDoctor": "Abrir Dataset Doctor"
 }
