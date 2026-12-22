@@ -35,6 +35,17 @@ def canonical_sha256(payload: object) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")).hexdigest()
 
 
+def seal_holds(model: StrictModel, seal: str, *unsealed: str) -> bool:
+    """Whether the hash in field ``seal`` covers the content (everything but ``seal`` and ``unsealed``).
+
+    A field the schema gained after the hash was taken is absent from the sealed text, so it is unset in ``model`` and is not an
+    edit; whatever the text states is set and always counts. Such a field therefore needs a default that means what the older
+    release did. New hashes cover every field, set or not."""
+    sealed = getattr(model, seal)
+    return sealed is not None and any(
+        sealed == canonical_sha256(model.model_dump(mode="json", exclude={seal, *unsealed}, exclude_unset=unset)) for unset in (False, True))
+
+
 class BenchmarkEntry(StrictModel):
     """One model under a fixed budget; the plan's seeds replace ``training.seed``."""
 
@@ -90,6 +101,10 @@ class BenchmarkPlan(StrictModel):
 
     def compute_sha256(self) -> str:
         return canonical_sha256(self.registered_content())
+
+    @property
+    def intact(self) -> bool:
+        return seal_holds(self, "plan_sha256", "created_at")
 
 
 class MetricStats(StrictModel):
@@ -169,7 +184,7 @@ class BenchmarkReport(StrictModel):
 
     @property
     def intact(self) -> bool:
-        return self.report_sha256 is not None and self.report_sha256 == self.content_sha256()
+        return seal_holds(self, "report_sha256")
 
 
 class BaselineBand(StrictModel):

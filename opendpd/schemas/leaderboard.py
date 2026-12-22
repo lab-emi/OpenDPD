@@ -15,7 +15,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import Field, model_validator
 
-from .benchmark import MetricStats, SeedScore, canonical_sha256
+from .benchmark import MetricStats, SeedScore, canonical_sha256, seal_holds
 from .common import SCHEMA_VERSION, EvidenceType, Sha256, Slug, StrictModel, utcnow
 
 PROTOCOL_ID = "leaderboard-v1"
@@ -274,7 +274,7 @@ class Leaderboard(StrictModel):
 
     @property
     def intact(self) -> bool:
-        return self.board_sha256 is not None and self.board_sha256 == self.content_sha256()
+        return seal_holds(self, "board_sha256")
 
 
 class CheckItem(StrictModel):
