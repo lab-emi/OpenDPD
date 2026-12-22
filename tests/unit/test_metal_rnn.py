@@ -1,0 +1,176 @@
+"""Fused Metal GRU and DeltaGRU against the eager cells in float64 on the CPU (needs an Apple GPU)."""
+
+import copy
+
+import pytest
+import torch
+
+from backbones import deltagru, metal_gru, tres_deltagru
+from opendpd.runtime.device_adapters import adapt
+
+pytestmark = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs an Apple GPU")
+STATISTICS = ("num_dx_zeros", "num_dx_numel", "num_dh_zeros", "num_dh_numel")
+
+
+@pytest.fixture(autouse=True)
+def seeded():
+    torch.manual_seed(0)
+
+
+def run(net, inputs, cotangents, dtype, device):
+    """Outputs, then the gradients of the inputs, then those of the parameters."""
+    leaves = [t.to(dtype).to(device).detach().clone().requires_grad_() for t in inputs]
+    out = net(*leaves)
+    outs = list(out) if isinstance(out, tuple) else [out]
+    sum((o * c.to(dtype).to(device)).sum() for o, c in zip(outs, cotangents)).backward()
+    return outs + [t.grad for t in leaves] + [p.grad for p in net.parameters()]
+
+
+def assert_close(actual, expected, tolerance=5e-6):
+    assert len(actual) == len(expected)
+    for a, e in zip(actual, expected):
+        assert (a is None) == (e is None)
+        if e is not None:
+            a, e = a.detach().cpu().double(), e.detach().double()
+            assert a.shape == e.shape
+            assert (a - e).norm() <= tolerance * e.norm().clamp_min(1e-12)
+
+
+def operations(fn):
+    """How many PyTorch operations ``fn`` issues."""
+    with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as profile:
+        fn()
+    return sum(e.count for e in profile.key_averages() if e.key.startswith("aten::"))
+
+
+def fused_calls(monkeypatch):
+    calls, original = [], metal_gru.dispatch
+    record = lambda *args: (calls.append(args[1:4]), original(*args))[1]        # noqa: E731
+    monkeypatch.setattr(metal_gru, "dispatch", record)
+    monkeypatch.setattr("backbones.metal_deltagru.dispatch", record)
+    return calls
+
+
+@pytest.mark.parametrize("batch, steps, inputs, hidden, layers, bias", [
+    (16, 200, 6, 16, 1, False), (5, 37, 6, 3, 1, True), (4, 50, 6, 4, 2, True), (3, 64, 2, 1, 1, True),
+    (1, 3000, 4, 23, 1, True), (2, 40, 6, 128, 1, True)])
+def test_gru_outputs_and_gradients(monkeypatch, batch, steps, inputs, hidden, layers, bias):
+    reference = torch.nn.GRU(inputs, hidden, layers, batch_first=True, bias=bias).double()
+    fused = adapt(copy.deepcopy(reference).float().to("mps"), "mps")
+    calls = fused_calls(monkeypatch)
+    state = torch.randn(layers, batch, hidden)
+    data = [torch.randn(batch, steps, inputs), state], [torch.randn(batch, steps, hidden), torch.randn_like(state)]
+    assert_close(run(fused, *data, torch.float32, "mps"), run(reference, *data, torch.float64, "cpu"))
+    assert len(calls) == 2 * layers                       # one dispatch forward and one back for every layer
+
+
+def delta_layer(kind, inputs, hidden, thresholds):
+    layer = {"tres": tres_deltagru, "delta": deltagru}[kind].DeltaGRULayer(inputs, hidden, 1, *thresholds)
+    if kind == "delta":
+        layer.reset_parameters()
+        for name, p in layer.named_parameters():
+            if "bias" in name:
+                torch.nn.init.normal_(p, 0, 0.3)
+    layer.debug, layer.statistics = 1, dict.fromkeys(STATISTICS, 0)
+    return layer
+
+
+@pytest.mark.parametrize("with_states", [False, True])
+@pytest.mark.parametrize("hidden, thresholds", [(16, (0, 0)), (3, (0.05, 0.02)), (15, (0.1, 0.05))])
+@pytest.mark.parametrize("kind", ["tres", "delta"])
+def test_deltagru_outputs_gradients_and_sparsity(monkeypatch, kind, hidden, thresholds, with_states):
+    reference = delta_layer(kind, 6, hidden, thresholds).double()
+    fused = adapt(copy.deepcopy(reference).float().to("mps"), "mps")
+    calls = fused_calls(monkeypatch)
+    inputs = [torch.cumsum(0.05 * torch.randn(4, 120, 6), 1)]
+    if with_states:
+        inputs += [0.3 * torch.randn(1, 4, width) for width in (max(6, hidden), hidden, hidden, hidden, 3 * hidden)]
+    cotangent = [torch.randn(4, 120, hidden)]
+    assert_close(run(fused, inputs, cotangent, torch.float32, "mps"), run(reference, inputs, cotangent, torch.float64, "cpu"))
+    assert {k: int(v) for k, v in fused.statistics.items()} == {k: int(v) for k, v in reference.statistics.items()}
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("kind", ["gru", "tres", "delta"])
+def test_long_inference_carries_its_state_between_dispatches(monkeypatch, kind):
+    layer = torch.nn.GRU(6, 8, batch_first=True) if kind == "gru" else delta_layer(kind, 6, 8, (0.05, 0.02))
+    fused = adapt(layer.to("mps"), "mps")
+    x = torch.cumsum(0.05 * torch.randn(2, 250, 6, device="mps"), 1)
+    first = lambda out: out[0] if isinstance(out, tuple) else out               # noqa: E731
+    with torch.no_grad():
+        whole = first(fused(x))
+        for module in ("metal_gru", "metal_deltagru"):
+            monkeypatch.setattr(f"backbones.{module}.MAX_STEPS", 100)
+        calls = fused_calls(monkeypatch)
+        assert torch.equal(first(fused(x)), whole)
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize("kind", ["gru", "tres", "delta"])
+def test_nan_reaches_every_later_output(kind):
+    layer = torch.nn.GRU(6, 8, batch_first=True) if kind == "gru" else delta_layer(kind, 6, 8, (0.05, 0.02))
+    fused = adapt(layer.to("mps"), "mps")
+    x = torch.randn(1, 20, 6)
+    x[0, 5, 2] = float("nan")
+    out = fused(x.to("mps"))
+    out = out[0] if isinstance(out, tuple) else out
+    assert torch.isfinite(out[0, :5]).all() and torch.isnan(out[0, 5:]).all()
+
+
+def test_frozen_weights_and_plain_inputs_get_no_gradient():
+    net = adapt(torch.nn.GRU(6, 8, batch_first=True).to("mps"), "mps")
+    x = torch.randn(2, 30, 6, device="mps")
+    net(x)[0].sum().backward()
+    assert x.grad is None and all(p.grad is not None for p in net.parameters())
+    frozen = adapt(copy.deepcopy(net), "mps").requires_grad_(False)
+    frozen.zero_grad()
+    leaf = x.clone().requires_grad_()
+    frozen(leaf)[0].sum().backward()
+    assert leaf.grad is not None and all(p.grad is None for p in frozen.parameters())
+
+
+def test_operation_count_does_not_grow_with_the_sequence():
+    """The eager cells issue thousands of operations per batch; that is what made them slower than the CPU."""
+    for layer in (torch.nn.GRU(6, 8, batch_first=True), delta_layer("tres", 6, 8, (0, 0)), delta_layer("delta", 6, 8, (0, 0))):
+        fused = adapt(layer.to("mps"), "mps")
+
+        def step(steps):
+            out = fused(torch.zeros(2, steps, 6, device="mps", requires_grad=True))
+            (out[0] if isinstance(out, tuple) else out).sum().backward()
+        step(20)
+        assert operations(lambda: step(20)) == operations(lambda: step(400)) < 250
+
+
+@pytest.mark.parametrize("change", ["switch", "bidirectional", "dropout", "width", "unbatched", "double"])
+def test_unsupported_calls_stay_with_pytorch(monkeypatch, change):
+    if change == "switch":
+        monkeypatch.setenv("OPENDPD_DISABLE_METAL_RNN", "1")
+    options = {"bidirectional": {"bidirectional": True}, "dropout": {"num_layers": 2, "dropout": 0.5}}.get(change, {})
+    net = adapt(torch.nn.GRU(3, 257 if change == "width" else 4, batch_first=True, **options).to("mps"), "mps")
+    calls = fused_calls(monkeypatch)
+    x = torch.randn((10, 3) if change == "unbatched" else (2, 10, 3), device="mps")
+    if change == "double":
+        assert not metal_gru.can_use_metal_rnn(x.cpu().double(), 4)
+    else:
+        assert torch.isfinite(net(x)[0]).all()
+    assert not calls
+
+
+def test_second_order_gradients_are_refused_instead_of_wrong():
+    net = adapt(torch.nn.GRU(3, 4, batch_first=True).to("mps"), "mps")
+    x = torch.randn(1, 5, 3, device="mps", requires_grad=True)
+    grad, = torch.autograd.grad(net(x)[0].square().sum(), x, create_graph=True)
+    with pytest.raises(RuntimeError, match="once_differentiable"):
+        grad.sum().backward()
+
+
+@pytest.mark.parametrize("backbone", ["gru", "dgru", "qgru", "qgru_amp1", "tres_gru", "tres_deltagru", "deltagru"])
+def test_backbones_train_through_the_fused_kernels(monkeypatch, backbone):
+    from models import CoreModel
+
+    reference = CoreModel(2, 8, 1, backbone, thx=0.01, thh=0.01)
+    fused = adapt(copy.deepcopy(reference).to("mps"), "mps")
+    calls = fused_calls(monkeypatch)
+    x, cotangent = [0.3 * torch.randn(3, 60, 2)], [torch.randn(3, 60, 2)]
+    assert_close(run(fused, x, cotangent, torch.float32, "mps"), run(reference, x, cotangent, torch.float32, "cpu"), 2e-5)
+    assert len(calls) == 2

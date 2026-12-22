@@ -10,11 +10,13 @@ Parameters, state dicts and results are those of the original module, up to floa
   code for a depthwise convolution over more than 32,769 samples. Both calls run without oneDNN; the gradient of such a
   long convolution still fails, but no training frame is that long. Remove this once the lowest supported PyTorch
   carries the fixes.
-* MPS: least-squares models need float64, and ``gmp`` concatenates float with complex.
+* MPS: least-squares models need float64, ``gmp`` concatenates float with complex, and the GRU family has no native
+  kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``).
 """
 
 from __future__ import annotations
 
+import functools
 import os
 import types
 
@@ -92,4 +94,14 @@ def adapt(net: nn.Module, device) -> nn.Module:
             _replace(module, _on_cpu(module.forward))
         elif name == ("backbones.gmp", "GMP"):
             _replace(module, _gmp_forward)
+        elif type(module) is nn.GRU:
+            from backbones.metal_gru import metal_gru_forward
+            _replace(module, functools.partial(_call, metal_gru_forward, module.forward))
+        elif name in (("backbones.tres_deltagru", "DeltaGRULayer"), ("backbones.deltagru", "DeltaGRULayer")):
+            from backbones.metal_deltagru import metal_layer_forward
+            _replace(module, functools.partial(_call, metal_layer_forward, module.forward))
     return net
+
+
+def _call(kernel, fallback, module, *args):
+    return kernel(module, *args, fallback=fallback)
