@@ -73,6 +73,7 @@ from opendpd.services.legacy_adapter import (
     run_step,
 )
 from opendpd.services.workspace import (
+    Conflict,
     Workspace,
     WorkspaceError,
     read_json,
@@ -406,12 +407,27 @@ def find_by_idempotency_key(ws: Workspace, key: str) -> Optional[RunRecord]:
     return None
 
 
+def require_same_config(ws: Workspace, existing: RunRecord, config: ExperimentConfig) -> None:
+    """An idempotency key names one request: a different configuration is never answered with the run of an earlier
+    one. ``name`` and ``notes`` are labels and may differ."""
+    labels = {"name", "notes"}
+    try:
+        stored = ExperimentConfig.model_validate(read_json(ws.run_dir(existing.run_id) / USER_CONFIG_FILE))
+        same = stored.model_dump(mode="json", exclude=labels) == config.model_dump(mode="json", exclude=labels)
+    except (OSError, ValueError):
+        same = False
+    if not same:
+        raise Conflict(f"idempotency key '{existing.idempotency_key}' was already used by run {existing.run_id} with a "
+                       "different configuration; use a new key for a new run")
+
+
 def create_run(ws: Workspace, config: ExperimentConfig, *, name: Optional[str] = None,
                idempotency_key: Optional[str] = None, parent_run_id: Optional[str] = None) -> RunRecord:
     """Validate, resolve and persist a queued run. Raises ConfigError / WorkspaceError."""
     if idempotency_key:
         existing = find_by_idempotency_key(ws, idempotency_key)
         if existing is not None:
+            require_same_config(ws, existing, config)
             return existing
     problems = ws.preflight()
     if problems:

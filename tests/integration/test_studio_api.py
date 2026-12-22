@@ -185,6 +185,11 @@ def test_validate_reports_structured_errors_without_starting(client, session):
     r = client.post("/api/v1/runs", json={"config": bad})
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_config"
     assert r.json()["error"]["details"][0]["field"] == "model.key"
+    # an unknown dataset is the caller's mistake, not a service that is shutting down (503 invites a retry)
+    bad = smoke_config()
+    bad["dataset"]["id"] = "missing-dataset"
+    r = client.post("/api/v1/runs", json={"config": bad})
+    assert r.status_code == 404 and r.json()["error"]["code"] == "not_found" and "missing-dataset" in r.json()["error"]["message"]
     assert client.get("/api/v1/runs").json() == []
 
 
@@ -195,6 +200,11 @@ def test_run_lifecycle_events_logs_artifacts_result(client, session):
     assert r.json()["status"] == "queued"
     again = client.post("/api/v1/runs", json={"config": smoke_config(), "idempotency_key": "api-1"})
     assert again.status_code == 200 and again.json()["run_id"] == run_id
+    changed = smoke_config()
+    changed["training"]["seed"] = 7
+    refused = client.post("/api/v1/runs", json={"config": changed, "idempotency_key": "api-1"})
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "conflict" and run_id in refused.json()["error"]["message"]
+    assert [r["run_id"] for r in client.get("/api/v1/runs").json()] == [run_id]
 
     final = wait_terminal(client, run_id)
     assert final["status"] == "succeeded", final

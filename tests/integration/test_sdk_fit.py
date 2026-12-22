@@ -57,6 +57,15 @@ def test_fit_trains_exports_and_reports_progress(tmp_path, capture):
     project = open_project(tmp_path / "ws")
     try:
         assert project.job(result["dpd"]["run_id"]).config()["pa_reference"]["run_id"] == result["pa"]["run_id"]
+        # an idempotency key repeats one request; it never answers a changed one with the first run
+        config = json.loads((tmp_path / "ws" / "runs" / result["pa"]["run_id"] / "config.user.json").read_text())
+        job = project.submit(config, idempotency_key="sdk-pa")
+        assert project.submit(config, idempotency_key="sdk-pa").run_id == job.run_id
+        config["training"]["seed"] += 1
+        with pytest.raises(SDKError, match="different configuration") as info:
+            project.submit(config, idempotency_key="sdk-pa")
+        assert info.value.code == "conflict"
+        job.cancel()
     finally:
         project.close(stop_service=True)
 

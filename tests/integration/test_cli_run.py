@@ -30,7 +30,7 @@ from opendpd.services.experiments import (
 )
 from opendpd.services.legacy_adapter import build_namespace, legacy_cli_tokens
 from opendpd.services.recipes import instantiate, run_dpd_config
-from opendpd.services.workspace import Workspace
+from opendpd.services.workspace import Conflict, Workspace
 
 pytestmark = pytest.mark.integration
 
@@ -45,13 +45,17 @@ def workspace(tmp_path_factory):
     return ws
 
 
+def pa_config():
+    config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
+    config.evaluation.profile_id = "legacy-opendpd-v1"  # The PA fixture checks historical trainer equivalence.
+    config.training.epochs = 3  # Fixed regression budget, independent of UI presets.
+    return config
+
+
 @pytest.fixture(scope="module")
 def pa_run(workspace):
     argv_before = list(sys.argv)
-    config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
-    config.evaluation.profile_id = "legacy-opendpd-v1"  # This fixture checks historical trainer equivalence.
-    config.training.epochs = 3  # Fixed regression budget, independent of UI presets.
-    record = create_run(workspace, config, idempotency_key="pa-smoke")
+    record = create_run(workspace, pa_config(), idempotency_key="pa-smoke")
     record = execute_run(workspace, record.run_id)
     assert sys.argv == argv_before, "the explicit-config path must not touch sys.argv"
     assert record.status == RunStatus.succeeded, record.error
@@ -178,9 +182,22 @@ def test_thread_budget_is_applied_by_the_executor(workspace):
         torch.set_num_threads(before)
 
 
-def test_idempotency_key_returns_existing_run(workspace, pa_run):
-    again = create_run(workspace, instantiate("pa-gru-smoke-v1", "dpa-200mhz"), idempotency_key="pa-smoke")
-    assert again.run_id == pa_run.run_id
+def test_idempotency_key_returns_existing_run_for_the_same_configuration_only(workspace, pa_run, tmp_path, capsys):
+    relabelled = pa_config().model_copy(update={"name": "another label", "notes": "why"})
+    for config in (pa_config(), relabelled):
+        assert create_run(workspace, config, idempotency_key="pa-smoke").run_id == pa_run.run_id
+    changed = pa_config()
+    changed.training.seed = 5
+    before = workspace.list_run_ids()
+    with pytest.raises(Conflict, match=f"already used by run {pa_run.run_id}"):
+        create_run(workspace, changed, idempotency_key="pa-smoke")
+    path = tmp_path / "changed.json"
+    path.write_text(changed.model_dump_json())
+    capsys.readouterr()
+    assert studio_main(["run", "--config", str(path), "--workspace", str(workspace.root), "--idempotency-key", "pa-smoke"]) == 2
+    out = capsys.readouterr()
+    assert "different configuration" in out.err and "NMSE" not in out.out
+    assert workspace.list_run_ids() == before
 
 
 def test_sequential_runs_do_not_leak_configuration(workspace, pa_run):
