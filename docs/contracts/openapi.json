@@ -5344,6 +5344,14 @@
             ],
             "title": "Name"
           },
+          "recommended_models": {
+            "description": "models for which this device is a sensible default",
+            "items": {
+              "type": "string"
+            },
+            "title": "Recommended Models",
+            "type": "array"
+          },
           "tested_models": {
             "items": {
               "type": "string"

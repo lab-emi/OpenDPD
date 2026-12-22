@@ -345,20 +345,16 @@ class Project:
             "idempotency_key": idempotency_key or uuid.uuid4().hex})
         return Job(self, record["run_id"])
 
-    def default_device(self, model="gru"):
-        """Studio's own default: the first detected of cuda, mps, cpu. Least-squares models always run on cpu."""
-        from opendpd.core.registry import RegistryError, get_model
+    def default_device(self, model="gru", *others):
+        """Studio's own default: the first detected device of cuda, mps, cpu that suits every model of the run. On an
+        Apple GPU a few recurrent models are slower than on the CPU, and least-squares models always run on cpu."""
+        suits = {d["device"]: d.get("recommended_models", []) for d in self._request("GET", "/system/capabilities")["devices"]
+                 if d["detected"]}
+        return next((d for d in ("cuda", "mps") if d in suits and all(m in suits[d] for m in (model, *others))), "cpu")
 
-        try:
-            if get_model(model).training_method == "least_squares":
-                return "cpu"
-        except RegistryError:
-            return "cpu"        # the service reports an unknown model with its field details
-        detected = {d["device"] for d in self._request("GET", "/system/capabilities")["devices"] if d["detected"]}
-        return next((d for d in ("cuda", "mps", "cpu") if d in detected), "cpu")
-
-    def _execution(self, model, device, device_index, num_threads):
-        device = self.default_device(model) if device == "auto" else device
+    def _execution(self, model, device, device_index, num_threads, pa=None):
+        if device == "auto":
+            device = self.default_device(model, *([pa.config()["model"]["key"]] if pa is not None else []))
         execution = {"device": device, "device_index": int(device_index) if device == "cuda" else 0}
         if num_threads is not None:       # unset: the service decides
             execution["num_threads"] = int(num_threads)
@@ -376,7 +372,7 @@ class Project:
         self._same_project(pa)
         return self.submit({"task": "train_dpd", "dataset": {"id": dataset_id},
             "model": {"key": model, "parameters": parameters or {}}, "training": training or {},
-            "execution": self._execution(model, device, device_index, num_threads),
+            "execution": self._execution(model, device, device_index, num_threads, pa),
             "evaluation": {"profile_id": profile}, "pa_reference": {"run_id": pa.run_id}})
 
     def run_dpd(self, dpd):
