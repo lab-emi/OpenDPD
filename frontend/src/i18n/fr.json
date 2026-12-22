@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "Obligatoire. Le CSV n’indique pas sa fréquence d’échantillonnage ; saisissez celle de l’enregistrement ou de la génération.",
   "signalImport.rateInvalid": "Saisissez une fréquence d’échantillonnage supérieure à 0 et d’au plus 2 000 MHz.",
   "signalImport.bandwidthHelp": "Obligatoire. La bande occupée du signal ; elle définit le canal utilisé pour l’ACLR et les spectres.",
-  "signalImport.bandwidthInvalid": "Saisissez une bande passante supérieure à 0 et d’au plus la fréquence d’échantillonnage."
+  "signalImport.bandwidthInvalid": "Saisissez une bande passante supérieure à 0 et d’au plus la fréquence d’échantillonnage.",
+  "topbar.stopping": "{count} en cours d’arrêt",
+  "nav.hardware": "Coûts matériels"
 }

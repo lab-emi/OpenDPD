@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "필수. CSV에는 샘플링 속도가 없습니다. 기록 또는 생성 당시의 속도를 입력하세요.",
   "signalImport.rateInvalid": "0보다 크고 2,000 MHz 이하인 샘플링 속도를 입력하세요.",
   "signalImport.bandwidthHelp": "필수. 신호의 점유 대역폭이며 ACLR과 스펙트럼의 채널을 정합니다.",
-  "signalImport.bandwidthInvalid": "0보다 크고 샘플링 속도 이하인 대역폭을 입력하세요."
+  "signalImport.bandwidthInvalid": "0보다 크고 샘플링 속도 이하인 대역폭을 입력하세요.",
+  "topbar.stopping": "{count}개 중지 중",
+  "nav.hardware": "하드웨어 비용"
 }

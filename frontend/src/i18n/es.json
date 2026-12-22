@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "Obligatorio. El CSV no indica su frecuencia de muestreo; introduzca la de la grabación o generación.",
   "signalImport.rateInvalid": "Introduzca una frecuencia de muestreo mayor que 0 y de 2.000 MHz como máximo.",
   "signalImport.bandwidthHelp": "Obligatorio. El ancho de banda ocupado de la señal; define el canal usado para ACLR y espectros.",
-  "signalImport.bandwidthInvalid": "Introduzca un ancho de banda mayor que 0 y no superior a la frecuencia de muestreo."
+  "signalImport.bandwidthInvalid": "Introduzca un ancho de banda mayor que 0 y no superior a la frecuencia de muestreo.",
+  "topbar.stopping": "{count} deteniéndose",
+  "nav.hardware": "Costes de hardware"
 }

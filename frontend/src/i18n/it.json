@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "Obbligatorio. Il CSV non indica la frequenza di campionamento; inserisci quella con cui è stato registrato o generato.",
   "signalImport.rateInvalid": "Inserisci una frequenza di campionamento maggiore di 0 e non superiore a 2.000 MHz.",
   "signalImport.bandwidthHelp": "Obbligatorio. La larghezza di banda occupata del segnale; definisce il canale per ACLR e spettri.",
-  "signalImport.bandwidthInvalid": "Inserisci una larghezza di banda maggiore di 0 e non superiore alla frequenza di campionamento."
+  "signalImport.bandwidthInvalid": "Inserisci una larghezza di banda maggiore di 0 e non superiore alla frequenza di campionamento.",
+  "topbar.stopping": "{count} in arresto",
+  "nav.hardware": "Costi hardware"
 }

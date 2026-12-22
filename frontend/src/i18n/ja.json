@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "必須。CSV にはサンプルレートの記載がありません。記録または生成時のレートを入力してください。",
   "signalImport.rateInvalid": "0 より大きく 2,000 MHz 以下のサンプルレートを入力してください。",
   "signalImport.bandwidthHelp": "必須。信号の占有帯域幅。ACLR とスペクトルのチャネルを決めます。",
-  "signalImport.bandwidthInvalid": "0 より大きくサンプルレート以下の帯域幅を入力してください。"
+  "signalImport.bandwidthInvalid": "0 より大きくサンプルレート以下の帯域幅を入力してください。",
+  "topbar.stopping": "{count} 件を停止中",
+  "nav.hardware": "ハードウェアコスト"
 }

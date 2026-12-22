@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "必填。CSV 不含采样率，请输入录制或生成该波形时的采样率。",
   "signalImport.rateInvalid": "请输入大于 0 且不超过 2,000 MHz 的采样率。",
   "signalImport.bandwidthHelp": "必填。信号的占用带宽，用于确定 ACLR 和频谱计算的信道。",
-  "signalImport.bandwidthInvalid": "请输入大于 0 且不超过采样率的带宽。"
+  "signalImport.bandwidthInvalid": "请输入大于 0 且不超过采样率的带宽。",
+  "topbar.stopping": "{count} 个正在停止",
+  "nav.hardware": "硬件成本"
 }

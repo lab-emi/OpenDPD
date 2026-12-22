@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "Required. The CSV does not state its sample rate; enter the rate it was recorded or generated with.",
   "signalImport.rateInvalid": "Enter a sample rate above 0 and at most 2,000 MHz.",
   "signalImport.bandwidthHelp": "Required. The occupied bandwidth of the signal; it sets the channel used for ACLR and spectra.",
-  "signalImport.bandwidthInvalid": "Enter a bandwidth above 0 and at most the sample rate."
+  "signalImport.bandwidthInvalid": "Enter a bandwidth above 0 and at most the sample rate.",
+  "topbar.stopping": "{count} stopping",
+  "nav.hardware": "Hardware costs"
 }

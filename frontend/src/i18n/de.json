@@ -1918,5 +1918,7 @@
   "signalImport.rateHelp": "Erforderlich. Die CSV enthält keine Abtastrate; die Rate der Aufnahme oder Erzeugung eingeben.",
   "signalImport.rateInvalid": "Eine Abtastrate über 0 und höchstens 2.000 MHz eingeben.",
   "signalImport.bandwidthHelp": "Erforderlich. Die belegte Bandbreite des Signals; sie legt den Kanal für ACLR und Spektren fest.",
-  "signalImport.bandwidthInvalid": "Eine Bandbreite über 0 und höchstens gleich der Abtastrate eingeben."
+  "signalImport.bandwidthInvalid": "Eine Bandbreite über 0 und höchstens gleich der Abtastrate eingeben.",
+  "topbar.stopping": "{count} wird gestoppt",
+  "nav.hardware": "Hardwarekosten"
 }

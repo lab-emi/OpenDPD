@@ -23,6 +23,15 @@ test('lists runs with 1-based epoch progress', async () => {
   expect(within(table).getByText('Epoch 2 of 3')).toBeInTheDocument()
 })
 
+test.each([['Cancelled', 'cancelled'], ['Interrupted', 'interrupted']])('filters %s runs', async (label, status) => {
+  mockApi({ 'GET /api/v1/runs': (url) => url.searchParams.get('status') === status ? [{ ...runMock.data, name: 'stopped early', status }] : [{ ...runMock.data, name: 'other' }] })
+  renderWithProviders(<ExperimentsPage />, { route: '/experiments', path: '/experiments' })
+  await screen.findByRole('link', { name: 'other' })
+  await userEvent.click(screen.getByRole('button', { name: label }))
+  expect(await screen.findByRole('link', { name: 'stopped early' })).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'other' })).not.toBeInTheDocument()
+})
+
 test('importing a package uploads it as multipart, shows the report and links to the imported run', async () => {
   const { calls, fetchMock } = mockApi({
     'GET /api/v1/runs': () => [],
