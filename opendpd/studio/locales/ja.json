@@ -226,6 +226,7 @@
   "Test": "テスト",
   "Test preview": "テストプレビュー",
   "The CP receiver requires the original capture start to preserve carrier phase; use raw-v1 for this plot.": "CP 受信機はキャリア位相保持のため元の収録開始点を必要とします。このグラフには raw-v1 を使用してください。",
+  "The column names do not say which column is the input and which is the output: {columns}.": "列名からは、どの列が入力でどの列が出力か判断できません: {columns}。",
   "The demodulator returned non-finite symbols.": "復調器が非有限値のシンボルを返しました。",
   "The packaged dataset has no demodulator.": "組み込みデータセットに復調器がありません。",
   "The packaged demodulator does not declare a supported frame-timing strategy.": "同梱復調器には対応するフレームタイミング方式が宣言されていません。",

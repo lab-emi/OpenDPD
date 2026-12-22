@@ -64,6 +64,13 @@ def _print_report(report) -> None:
             print(f"            -> {item.suggestion}")
 
 
+def _pairs(flag: str, values, kind=str) -> dict:
+    try:
+        return {key: kind(value) for key, value in (pair.split("=", 1) for pair in values or [])}
+    except ValueError:
+        raise ValueError(f"{flag} takes {'ROLE=INDEX' if kind is int else 'LOGICAL=COLUMN'}, got {' '.join(values)}") from None
+
+
 def cmd_datasets(args) -> int:
     from opendpd.services.workspace import Workspace, WorkspaceError
 
@@ -77,12 +84,14 @@ def cmd_datasets(args) -> int:
             from opendpd.schemas import DatasetOrigin
             from opendpd.services import datasets as ds
 
-            mapping = dict(pair.split("=", 1) for pair in (args.map or []))
+            mapping = _pairs("--map", args.map)
             from opendpd.schemas.importing import CsvOptions, DatasetImportDefaults
             csv_options = None
-            if args.csv_format or args.inspect_csv:
+            if args.csv_format or args.inspect_csv or args.csv_map or args.csv_header != "auto":
+                if mapping:
+                    raise ValueError("--map cannot be combined with the --csv options or --inspect-csv; use --csv-map ROLE=INDEX")
                 csv_options = CsvOptions(format=args.csv_format or "auto", header=args.csv_header,
-                                         mapping={k: int(v) for k, v in (pair.split("=", 1) for pair in (args.csv_map or []))})
+                                         mapping=_pairs("--csv-map", args.csv_map, int))
             split = DatasetImportDefaults(guard_samples=args.guard, **({"ratios": dict(zip(("train", "val", "test"), args.ratios))} if args.ratios else {}))
             if args.inspect_csv:
                 from opendpd.services.csv_import import inspect_csv
@@ -158,7 +167,7 @@ def cmd_datasets(args) -> int:
                 print(f"{d.dataset_id:<24} {d.origin.value:<9} {d.n_samples or '?':>8} samples  "
                       f"{'metadata missing: ' + ','.join(missing) if missing else 'evaluable'}")
         return 0
-    except WorkspaceError as err:
+    except (WorkspaceError, ValueError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
 

@@ -226,6 +226,7 @@
   "Test": "Test",
   "Test preview": "Test preview",
   "The CP receiver requires the original capture start to preserve carrier phase; use raw-v1 for this plot.": "The CP receiver requires the original capture start to preserve carrier phase; use raw-v1 for this plot.",
+  "The column names do not say which column is the input and which is the output: {columns}.": "The column names do not say which column is the input and which is the output: {columns}.",
   "The demodulator returned non-finite symbols.": "The demodulator returned non-finite symbols.",
   "The packaged dataset has no demodulator.": "The packaged dataset has no demodulator.",
   "The packaged demodulator does not declare a supported frame-timing strategy.": "The packaged demodulator does not declare a supported frame-timing strategy.",

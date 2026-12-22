@@ -210,7 +210,8 @@ def _read_csv_arrays(path: Path, mapping: Dict[str, str]) -> Tuple[np.ndarray, n
 
     missing = [k for k in LOGICAL if k not in mapping]
     if missing:
-        raise ImportError_("mapping is incomplete for " + ", ".join(missing))
+        raise ImportError_("mapping is incomplete for " + ", ".join(missing) + "; name the columns (command line: --map "
+                           f"{missing[0]}=COLUMN), or use --csv-format auto for a file without a header or with two complex columns")
     with open(path, newline="") as f:
         header = next(csv.reader(f), [])
     unknown = [c for c in mapping.values() if c not in header]

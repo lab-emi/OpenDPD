@@ -226,6 +226,7 @@
   "Test": "Test",
   "Test preview": "Testvoorbeeld",
   "The CP receiver requires the original capture start to preserve carrier phase; use raw-v1 for this plot.": "De CP-ontvanger vereist het oorspronkelijke opnamebegin om de draaggolffase te behouden; gebruik raw-v1 voor deze grafiek.",
+  "The column names do not say which column is the input and which is the output: {columns}.": "Uit de kolomnamen blijkt niet welke kolom de ingang en welke de uitgang is: {columns}.",
   "The demodulator returned non-finite symbols.": "De demodulator gaf niet-eindige symbolen terug.",
   "The packaged dataset has no demodulator.": "De meegeleverde dataset heeft geen demodulator.",
   "The packaged demodulator does not declare a supported frame-timing strategy.": "De meegeleverde demodulator vermeldt geen ondersteunde frametimingstrategie.",

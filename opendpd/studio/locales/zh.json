@@ -226,6 +226,7 @@
   "Test": "测试",
   "Test preview": "测试预览",
   "The CP receiver requires the original capture start to preserve carrier phase; use raw-v1 for this plot.": "CP 接收机需要原始采集起点以保留载波相位；此图请使用 raw-v1。",
+  "The column names do not say which column is the input and which is the output: {columns}.": "无法从列名判断哪一列是输入、哪一列是输出：{columns}。",
   "The demodulator returned non-finite symbols.": "解调器返回非有限值符号。",
   "The packaged dataset has no demodulator.": "内置数据集没有解调器。",
   "The packaged demodulator does not declare a supported frame-timing strategy.": "内置解调器未声明受支持的帧定时策略。",

@@ -226,6 +226,7 @@
   "Test": "Test",
   "Test preview": "Aperçu du test",
   "The CP receiver requires the original capture start to preserve carrier phase; use raw-v1 for this plot.": "Le récepteur CP exige le début de capture d'origine pour préserver la phase des porteuses ; utilisez raw-v1 pour ce graphique.",
+  "The column names do not say which column is the input and which is the output: {columns}.": "Les noms de colonnes n'indiquent pas laquelle est l'entrée et laquelle est la sortie : {columns}.",
   "The demodulator returned non-finite symbols.": "Le démodulateur a renvoyé des symboles non finis.",
   "The packaged dataset has no demodulator.": "Le dataset intégré ne possède pas de démodulateur.",
   "The packaged demodulator does not declare a supported frame-timing strategy.": "Le démodulateur fourni ne déclare aucune stratégie temporelle de trame prise en charge.",

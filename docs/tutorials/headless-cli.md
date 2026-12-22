@@ -111,6 +111,12 @@ opendpd datasets import capture.csv --id mine --fs 800e6 --bandwidth 200e6 --n-s
 opendpd datasets doctor mine --json --workspace ./my-workspace
 ```
 
+A CSV without a header, or with two complex columns (`0.1+0.2j,0.3-0.4j`), needs `--csv-format auto`; a file
+without a header is read in the order `I_in,Q_in,I_out,Q_out` or `input,output`. Columns whose names OpenDPD does
+not know are never assigned by position. Name them with `--csv-map I_in=2 --csv-map Q_in=3 ...` (column indices,
+counting from 0) or `--map I_in=<column name>`. Add `--inspect-csv` to any of these to check the whole file without
+importing it.
+
 Import records the raw data, hashes, metadata and split boundaries. Inspect the
 Doctor findings before training. If alignment is needed, use its estimate to
 preview a new preprocessing version; `6` below is only an example delay:
