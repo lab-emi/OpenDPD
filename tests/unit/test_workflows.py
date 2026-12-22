@@ -26,3 +26,9 @@ def test_a_failed_artifact_download_is_tried_again_and_the_last_attempt_decides(
         assert re.search(r"\bsleep \d+", steps[second - 1])
         inputs = [re.search(r"uses: .*\n +with:\n +name: .*\n +path: .*", steps[i])[0] for i in (first, second)]
         assert inputs[0] == inputs[1], name
+
+
+def test_the_weekly_browser_journey_can_sign_in_and_its_reports_do_not_collide():
+    text = _read("weekly.yml")
+    assert "export OPENDPD_LIVE_LOCK=/tmp/live-ws/.studio.lock" in text      # .studio.lock has held no sign-in link since 2.2.18
+    assert "name: benchmark-v1-cpu-regression-report-py${{ matrix.python-version }}" in text
