@@ -46,6 +46,13 @@ version are fixed by the hashes inside it. A new version is a new directory
 that names the board hash it supersedes; an old version is never overwritten
 and never deleted.
 
+The board hash (`board_sha256`) is a seal without a key. The tool refuses a
+board whose content does not match it, which detects damage and careless
+edits: a board changes only through `add`, `review` and `amend`. It does not
+detect deliberate forgery, because whoever rewrites a board can also compute
+the matching hash. Protection against that is the reviewed git history of
+`docs/leaderboard/` and the independent recomputation of the entries.
+
 ## 3. Submissions
 
 A submission is a card (`docs/community/submission-template.md`) plus one

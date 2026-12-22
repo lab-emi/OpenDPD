@@ -8,10 +8,11 @@ import pytest
 
 from opendpd.cli import studio_main
 from opendpd.schemas import BenchmarkReport, MetricStatus, Recomputation, Review, RunStatus, SeedScore, SubmissionCard, SubmissionCheck
+from opendpd.schemas.benchmark import canonical_sha256
 from opendpd.services import leaderboard as lb
 from opendpd.services.experiments import create_run, execute_run
 from opendpd.services.recipes import instantiate
-from opendpd.services.workspace import Workspace
+from opendpd.services.workspace import Workspace, WorkspaceError
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[2]
@@ -209,6 +210,55 @@ def test_seeding_never_overwrites_a_board_or_a_document(tmp_path, capsys):
     (tmp_path / "README.md").write_text("notes", encoding="utf-8")
     assert seed(tmp_path / "README.json") == 2 and not (tmp_path / "README.json").exists()
     assert (tmp_path / "README.md").read_text(encoding="utf-8") == "notes"
+
+
+def test_a_board_edited_after_it_was_sealed_is_refused_instead_of_sealed_again(submission, tmp_path, capsys):
+    card, path = submission
+    (path.parent / "filled.json").write_text(filled(card).model_dump_json(), encoding="utf-8")
+    board_path = tmp_path / "pa.json"
+    report = BenchmarkReport.model_validate(json.loads(REPORT.read_text()))
+    sealed = lb.write_board(lb.seed_board(report, board_id="pa", version="v-test", track="pa_modeling"), board_path)
+    text = board_path.read_text(encoding="utf-8")
+
+    def store(edit) -> bytes:
+        data = json.loads(text)
+        edit(data)
+        board_path.write_text(json.dumps(data), encoding="utf-8")
+        return board_path.read_bytes()
+
+    for change in (lambda d: d["entries"][0]["submission"]["result"]["metrics"]["NMSE"].update(mean=-99.0),
+                   lambda d: d["entries"][0].update(evidence_grade="independently_recomputed"),
+                   lambda d: d["entries"][0]["history"].clear(), lambda d: d.update(board_sha256=None)):
+        before = store(change)
+        with pytest.raises(WorkspaceError, match="does not match its board_sha256"):
+            lb.load_board(board_path)
+        for command in (["check", str(path.parent / "filled.json"), "--board", str(board_path)], ["add", str(board_path), str(path.parent / "filled.json")],
+                        ["review", str(board_path), "pa-gru", "--reviewer", "R", "--kind", "external", "--decision", "accepted", "--notes", "n"],
+                        ["amend", str(board_path), "pa-gru", "--action", "retract", "--by", "M", "--reason", "r"]):
+            assert studio_main(["leaderboard", *command]) == 2 and "does not match its board_sha256" in capsys.readouterr().err
+        assert board_path.read_bytes() == before
+
+    # another layout of the same content is not an edit, nor is a file of a release that did not know a field yet
+    store(lambda d: None)
+    assert lb.load_board(board_path) == sealed
+
+    def older_release(data):
+        del data["supersedes"], data["board_sha256"]
+        data["board_sha256"] = canonical_sha256(data)
+
+    store(older_release)
+    assert lb.load_board(board_path).entries == sealed.entries
+
+
+def test_a_board_that_could_not_be_loaded_again_is_not_written(submission, tmp_path):
+    card, _ = submission
+    board = lb.write_board(lb.Leaderboard(board_id="pa", version="v-test", track="pa_modeling"), tmp_path / "pa.json")
+    before = (tmp_path / "pa.json").read_bytes()
+    odd = edited(filled(card), lambda d: d["result"]["resources"].update(mean_wall_clock_s=float("nan")))
+    board = lb.add_entry(board, odd, SubmissionCheck(submission_id="simulated", items=[]), by="Test Group")
+    with pytest.raises(ValueError, match="would not load again"):
+        lb.write_board(board, tmp_path / "pa.json")
+    assert (tmp_path / "pa.json").read_bytes() == before and lb.load_board(tmp_path / "pa.json").entries == []
 
 
 def test_review_correction_and_retraction_keep_history_and_the_bar_counts_external_entries_only(submission):

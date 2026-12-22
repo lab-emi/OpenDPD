@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from opendpd.core.metric_profiles import get_profile
 from opendpd.core.registry import get_model
 from opendpd.schemas import ArtifactKind, BenchmarkReport, BetterDirection, MetricStats, RunStatus, SeedScore, TaskType
+from opendpd.schemas.benchmark import canonical_sha256
 from opendpd.schemas.leaderboard import (
     MIN_EXTERNAL_ACCEPTED, MIN_INDEPENDENT_RECOMPUTATIONS, MIN_SEEDS, RECOMPUTE_TOLERANCE, TRACK_EVIDENCE, TRACK_GATES,
     TRACK_RANK_METRIC, TRANSITIONS, BoardEntry, CheckItem, ComparabilityKey, DataCard, HistoryEvent, Leaderboard, LicenceCheck,
@@ -264,12 +265,23 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
 # --- boards -----------------------------------------------------------------------------------------------------
 
 def load_board(path: Path) -> Leaderboard:
-    return Leaderboard.model_validate(read_json(Path(path)))
+    """Refuse a board that is not what was sealed; the next write would seal the edit. The hash has no key: it detects
+    damage and careless edits, not a deliberate forgery."""
+    raw = read_json(Path(path))
+    board = Leaderboard.model_validate(raw)
+    # the hash of the file as stored also counts: a field that a later release adds with a default is not an edit
+    stored = canonical_sha256({k: v for k, v in raw.items() if k != "board_sha256"})
+    if not board.intact and board.board_sha256 != stored:
+        raise WorkspaceError(f"board {path} does not match its board_sha256: it was edited or damaged after it was sealed; "
+                             "restore the sealed file and use `opendpd leaderboard amend` for a correction")
+    return board
 
 
 def write_board(board: Leaderboard, path: Path) -> Leaderboard:
-    """Seal and write the JSON; the Markdown rendering sits next to it."""
+    """Seal and write the JSON, replacing the previous state of the same board; the Markdown rendering sits next to it."""
     board = board.sealed()
+    if not Leaderboard.model_validate_json(board.model_dump_json()).intact:
+        raise ValueError("the board would not load again (JSON has no NaN or infinity); it is not written")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(path, board)

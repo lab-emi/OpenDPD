@@ -30,6 +30,13 @@ entry, review and history event; a new version is a new directory that
 names the hash it supersedes. Nothing here is overwritten or deleted, and
 `opendpd leaderboard seed` refuses to write over an existing board.
 
+**What the seal shows.** Every `opendpd leaderboard` command refuses a board
+whose content does not match its `board_sha256`, so damage and careless hand
+edits are detected and never sealed again. The hash has no key: anybody who
+edits a board on purpose can also compute a new one, so the seal is no proof
+against deliberate forgery. Against that, compare the board with the
+repository's git history and recompute the entries from their packages.
+
 ## How entries are shown
 
 Entries rank only inside one comparability group (data id and raw hash,
