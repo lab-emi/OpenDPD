@@ -68,6 +68,12 @@ Its tabs follow the experiment step when you move from PA to DPD. You can also s
 
 Quick trial defaults to **10 epochs** and full training to **150 epochs**. Plots update **once per epoch**. PA previews reuse evaluation output; DPD previews capture x, u and PA(u) in one bounded shadow-model validation pass. Under **Advanced settings → Plot updates**, you can choose a batch interval. This option and its warning are red: extra previews can severely slow training. The chosen cadence is saved with the run and shown above its plots. See [Visualization](../visualization.md) for live and saved plot behavior.
 
+### Stop a run
+
+**Cancel run** stops training, validation, testing and the final evaluation between two batches, and least-squares and ILC fits between their steps. A step that does not stop within 30 seconds is terminated. The status line of the run says where it stopped and whether a model was kept.
+
+The best checkpoint of the finished epochs is kept, including the epoch that had just been computed. **Download checkpoint** on the run's Overview saves it, and the Artifacts tab lists it as `checkpoint-best` with the epoch logs. The file is a PyTorch `state_dict` inside `runs/<run id>/save/` in the workspace. A cancelled run has no test result, and Studio does not offer it as the PA model of a DPD run or as a starting point for training: use **Re-run with this configuration** for that. A run cancelled during its first epoch has no checkpoint.
+
 ## 5. Keep and compare the results
 
 - **Run detail:** inspect metrics, logs, artifacts and the resolved configuration. Reloading the page does not submit another run.

@@ -6,7 +6,7 @@ Events go to ``<run_dir>/events.jsonl`` (one JSON object per line, flushed
 per line); the supervisor tails that file. Legacy prints and tqdm output go
 to ``<run_dir>/logs/worker.log`` (the supervisor redirects stdout/stderr
 there). A ``CANCEL`` file in the run directory requests a cooperative stop
-at the next epoch boundary. Exit codes: 0 succeeded, 1 failed, 3 cancelled.
+between two batches. Exit codes: 0 succeeded, 1 failed, 3 cancelled.
 """
 
 from __future__ import annotations

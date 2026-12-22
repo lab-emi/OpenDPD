@@ -447,11 +447,11 @@ def run_checkpoint(run_id: str, request: Request):
     snapshot = read_model(_ws(request).run_dir(run_id))
     final = record.status == RunStatus.succeeded
     if snapshot is None:
-        if final:
+        if record.status in TERMINAL_STATUSES:       # a stopped run keeps the best checkpoint of its finished epochs
             manifest = experiments.load_artifacts(_ws(request), run_id)
             checkpoint = next((a for a in (manifest.artifacts if manifest else []) if a.kind.value == 'checkpoint'), None)
             if checkpoint:
-                return ModelDownloadInfo(available=True, final=True, sha256=checkpoint.file.sha256,
+                return ModelDownloadInfo(available=True, final=final, sha256=checkpoint.file.sha256,
                                          size_bytes=checkpoint.file.size_bytes,
                                          download_url=f'/api/v1/artifacts/{run_id}/{checkpoint.artifact_id}')
         return ModelDownloadInfo(available=False, final=final)

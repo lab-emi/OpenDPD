@@ -29,6 +29,7 @@ from opendpd.runtime.db import RunStore
 from opendpd.runtime.procs import is_same_process, kill_tree, process_identity, worker_info
 from opendpd.runtime.worker import CANCEL_FILE, EVENTS_FILE
 from opendpd.schemas import (
+    ArtifactManifest,
     ExperimentConfig,
     RunError,
     RunEventType,
@@ -174,6 +175,7 @@ class Supervisor:
                         kill_tree(w.pid)
                         reason = ("service restarted while the run was in progress; the orphaned worker "
                                   f"(pid {w.pid}) was terminated")
+                    reason += experiments.checkpoint_note(record.task, self._manifest(record.run_id))
                 self._ingest_file_events(record.run_id)
                 self._mark_interrupted(record.run_id, reason)
 
@@ -401,12 +403,14 @@ class Supervisor:
         if record is None or record.status in TERMINAL_STATUSES:
             return
         file_record = self._file_record(run_id)
-        manifest = experiments.load_artifacts(self.ws, run_id)
+        manifest = self._manifest(run_id, recover=file_record is None or file_record.status != RunStatus.succeeded)
         error: Optional[RunError] = None
         result_id = file_record.result_id if file_record else None
+        after_grace = "worker terminated after the cancel grace period" + experiments.checkpoint_note(record.task, manifest)
 
         if shutdown and (active.killed or code is None):
-            target, reason = RunStatus.interrupted, "service shut down while the run was in progress"
+            target = RunStatus.interrupted
+            reason = "service shut down while the run was in progress" + experiments.checkpoint_note(record.task, manifest)
         elif file_record is not None and file_record.status in TERMINAL_STATUSES:
             target, reason, error = file_record.status, file_record.status_reason, file_record.error
             if target == RunStatus.succeeded and (manifest is None or not manifest.complete):
@@ -417,7 +421,7 @@ class Supervisor:
             reason = f"worker exited with code {code} without recording a result"
             hint = "out-of-memory kills and forced terminations end this way; see logs/worker.log"
             if active.killed:
-                target, reason = RunStatus.cancelled, "worker terminated after the cancel grace period"
+                target, reason = RunStatus.cancelled, after_grace
             else:
                 error = RunError(code="worker_died", stage="run", message=reason, hint=hint)
 
@@ -425,9 +429,10 @@ class Supervisor:
             target = RunStatus.cancelled
             reason = "worker finished after cancellation was requested; artifacts and result were kept"
         if record.status == RunStatus.cancel_requested and target == RunStatus.failed and active.killed:
-            target, reason, error = RunStatus.cancelled, "worker terminated after the cancel grace period", None
-        if record.status == RunStatus.cancel_requested and code == 3:
-            target, reason, error = RunStatus.cancelled, "worker stopped after cancellation was requested", None
+            target, reason, error = RunStatus.cancelled, after_grace, None
+        if record.status == RunStatus.cancel_requested and code == 3 and target != RunStatus.cancelled:
+            target, error = RunStatus.cancelled, None
+            reason = "worker stopped after cancellation was requested" + experiments.checkpoint_note(record.task, manifest)
 
         # Timestamps come from the executor's own clock when the worker recorded them: the same two
         # points `opendpd run` stamps in-process, so durations compare across paths. The supervisor's
@@ -444,6 +449,15 @@ class Supervisor:
         cancel = self.ws.run_dir(run_id) / CANCEL_FILE
         if cancel.exists():
             cancel.unlink()
+
+    def _manifest(self, run_id: str, recover: bool = True) -> Optional[ArtifactManifest]:
+        """The worker's manifest. A killed worker wrote none: what its finished epochs left is registered then."""
+        try:
+            manifest = experiments.load_artifacts(self.ws, run_id)
+            return experiments.recover_artifacts(self.ws, run_id) if manifest is None and recover else manifest
+        except Exception:  # noqa: BLE001 - the outcome of the run is recorded either way
+            log.warning("run %s: its artifact manifest is not available", run_id, exc_info=True)
+            return None
 
     def _file_record(self, run_id: str) -> Optional[RunRecord]:
         try:
