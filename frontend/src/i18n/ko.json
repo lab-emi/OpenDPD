@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "Analyze signal",
   "analyzer.openDataset": "Continue to dataset",
   "analyzer.bandwidth": "Measurement bandwidth",
-  "analyzer.rateRequired": "CSV contains no sample-rate metadata. Confirm the correct sample rate before measuring.",
+  "analyzer.rateRequired": "이 신호에는 샘플링 속도 또는 대역폭 메타데이터가 없습니다. 측정하기 전에 기록 또는 생성 당시의 값을 입력하세요.",
   "analyzer.format": "Sample format",
   "analyzer.format.auto": "Auto: one column or I/Q",
   "analyzer.format.real": "Real samples",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "서브프레임 {used}개(표준 {standard}개)",
   "generator.duplicateSignal": "선택한 신호 두 개의 설정이 같지만 데이터셋에는 같은 신호를 한 번만 넣을 수 있습니다. 하나의 설정을 바꾸거나 제거하세요.",
   "generator.batchTooLarge": "선택한 신호 {signals}개는 합계 {count}개의 I/Q 샘플이지만 데이터셋 하나에는 최대 {limit}개까지 담을 수 있습니다. 신호를 하나 제거하거나 캡처를 줄이세요(테스트 모델은 서브프레임 수를 줄이거나 오버샘플링을 낮춥니다). 그런 다음 다시 생성하세요.",
-  "generator.workspaceLimit": "이 서버의 임시 작업 공간에는 I/Q 샘플 {count}개와 그 내보내기 파일을 저장할 수 없습니다. 신호를 하나 제거하거나 캡처를 줄이세요(테스트 모델은 서브프레임 수를 줄입니다). 그런 다음 다시 생성하세요."
+  "generator.workspaceLimit": "이 서버의 임시 작업 공간에는 I/Q 샘플 {count}개와 그 내보내기 파일을 저장할 수 없습니다. 신호를 하나 제거하거나 캡처를 줄이세요(테스트 모델은 서브프레임 수를 줄입니다). 그런 다음 다시 생성하세요.",
+  "signalImport.rateHelp": "필수. CSV에는 샘플링 속도가 없습니다. 기록 또는 생성 당시의 속도를 입력하세요.",
+  "signalImport.rateInvalid": "0보다 크고 2,000 MHz 이하인 샘플링 속도를 입력하세요.",
+  "signalImport.bandwidthHelp": "필수. 신호의 점유 대역폭이며 ACLR과 스펙트럼의 채널을 정합니다.",
+  "signalImport.bandwidthInvalid": "0보다 크고 샘플링 속도 이하인 대역폭을 입력하세요."
 }

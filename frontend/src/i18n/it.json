@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "Analyze signal",
   "analyzer.openDataset": "Continue to dataset",
   "analyzer.bandwidth": "Measurement bandwidth",
-  "analyzer.rateRequired": "CSV contains no sample-rate metadata. Confirm the correct sample rate before measuring.",
+  "analyzer.rateRequired": "Questo segnale non ha metadati su frequenza di campionamento o larghezza di banda. Inserisci i valori con cui è stato registrato o generato prima di misurare.",
   "analyzer.format": "Sample format",
   "analyzer.format.auto": "Auto: one column or I/Q",
   "analyzer.format.real": "Real samples",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "{used} sottotrame (norma: {standard})",
   "generator.duplicateSignal": "Due segnali selezionati hanno impostazioni identiche, ma un dataset contiene ogni segnale una sola volta. Modifica un’impostazione di uno dei due o rimuovilo.",
   "generator.batchTooLarge": "I {signals} segnali selezionati contengono in totale {count} campioni I/Q, ma un dataset è limitato a {limit}. Rimuovi un segnale o accorcia un’acquisizione (per un modello di test: meno sottotrame o un sovracampionamento minore), poi genera di nuovo.",
-  "generator.workspaceLimit": "Lo spazio di lavoro temporaneo di questo server non può contenere {count} campioni I/Q con le relative esportazioni. Rimuovi un segnale o accorcia un’acquisizione (modello di test: meno sottotrame), poi genera di nuovo."
+  "generator.workspaceLimit": "Lo spazio di lavoro temporaneo di questo server non può contenere {count} campioni I/Q con le relative esportazioni. Rimuovi un segnale o accorcia un’acquisizione (modello di test: meno sottotrame), poi genera di nuovo.",
+  "signalImport.rateHelp": "Obbligatorio. Il CSV non indica la frequenza di campionamento; inserisci quella con cui è stato registrato o generato.",
+  "signalImport.rateInvalid": "Inserisci una frequenza di campionamento maggiore di 0 e non superiore a 2.000 MHz.",
+  "signalImport.bandwidthHelp": "Obbligatorio. La larghezza di banda occupata del segnale; definisce il canale per ACLR e spettri.",
+  "signalImport.bandwidthInvalid": "Inserisci una larghezza di banda maggiore di 0 e non superiore alla frequenza di campionamento."
 }

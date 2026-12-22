@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "Analyze signal",
   "analyzer.openDataset": "Continue to dataset",
   "analyzer.bandwidth": "Measurement bandwidth",
-  "analyzer.rateRequired": "CSV contains no sample-rate metadata. Confirm the correct sample rate before measuring.",
+  "analyzer.rateRequired": "This signal has no sample-rate or bandwidth metadata. Enter the values it was recorded or generated with before measuring.",
   "analyzer.format": "Sample format",
   "analyzer.format.auto": "Auto: one column or I/Q",
   "analyzer.format.real": "Real samples",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "{used} subframes (standard {standard})",
   "generator.duplicateSignal": "Two selected signals have identical settings, but a dataset holds each signal once. Change a setting of one of them or remove it.",
   "generator.batchTooLarge": "The {signals} selected signals hold {count} I/Q samples together, but one dataset is limited to {limit}. Remove a signal or shorten a capture (for a test model: fewer subframes or a lower oversampling), then generate again.",
-  "generator.workspaceLimit": "This server’s temporary workspace cannot hold {count} I/Q samples together with their exports. Remove a signal or shorten a capture (test model: fewer subframes), then generate again."
+  "generator.workspaceLimit": "This server’s temporary workspace cannot hold {count} I/Q samples together with their exports. Remove a signal or shorten a capture (test model: fewer subframes), then generate again.",
+  "signalImport.rateHelp": "Required. The CSV does not state its sample rate; enter the rate it was recorded or generated with.",
+  "signalImport.rateInvalid": "Enter a sample rate above 0 and at most 2,000 MHz.",
+  "signalImport.bandwidthHelp": "Required. The occupied bandwidth of the signal; it sets the channel used for ACLR and spectra.",
+  "signalImport.bandwidthInvalid": "Enter a bandwidth above 0 and at most the sample rate."
 }

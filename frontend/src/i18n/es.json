@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "Analyze signal",
   "analyzer.openDataset": "Continue to dataset",
   "analyzer.bandwidth": "Measurement bandwidth",
-  "analyzer.rateRequired": "CSV contains no sample-rate metadata. Confirm the correct sample rate before measuring.",
+  "analyzer.rateRequired": "Esta señal no tiene metadatos de frecuencia de muestreo o ancho de banda. Introduzca los valores con los que se grabó o generó antes de medir.",
   "analyzer.format": "Sample format",
   "analyzer.format.auto": "Auto: one column or I/Q",
   "analyzer.format.real": "Real samples",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "{used} subtramas (norma: {standard})",
   "generator.duplicateSignal": "Dos señales seleccionadas tienen ajustes idénticos, pero un conjunto de datos contiene cada señal una sola vez. Cambie un ajuste de una de ellas o elimínela.",
   "generator.batchTooLarge": "Las {signals} señales seleccionadas suman {count} muestras I/Q, pero un conjunto de datos admite como máximo {limit}. Elimine una señal o acorte una captura (en un modelo de prueba: menos subtramas o menor sobremuestreo) y genere de nuevo.",
-  "generator.workspaceLimit": "El espacio de trabajo temporal de este servidor no puede almacenar {count} muestras I/Q junto con sus exportaciones. Elimine una señal o acorte una captura (modelo de prueba: menos subtramas) y genere de nuevo."
+  "generator.workspaceLimit": "El espacio de trabajo temporal de este servidor no puede almacenar {count} muestras I/Q junto con sus exportaciones. Elimine una señal o acorte una captura (modelo de prueba: menos subtramas) y genere de nuevo.",
+  "signalImport.rateHelp": "Obligatorio. El CSV no indica su frecuencia de muestreo; introduzca la de la grabación o generación.",
+  "signalImport.rateInvalid": "Introduzca una frecuencia de muestreo mayor que 0 y de 2.000 MHz como máximo.",
+  "signalImport.bandwidthHelp": "Obligatorio. El ancho de banda ocupado de la señal; define el canal usado para ACLR y espectros.",
+  "signalImport.bandwidthInvalid": "Introduzca un ancho de banda mayor que 0 y no superior a la frecuencia de muestreo."
 }

@@ -17,7 +17,7 @@ CSV files must be UTF-8 and comma-separated, with 256–1,000,000 rows, at most 
 
 An uppercase single-column `I` is a column header. Use `1i` or `1j` for an imaginary-unit sample to avoid header ambiguity.
 
-**Confirm the sample rate.** CSV does not carry it. For known sources, changing the rate reinterprets the sample timing without resampling, and the report records the override. Select a zero-based start and maximum sample count; the page displays how many available samples will be analyzed. Nothing runs automatically when you change a control.
+**Enter the sample rate and bandwidth.** CSV does not carry them, so both fields start empty for an upload. For known sources, changing the rate reinterprets the sample timing without resampling, and the report records the override. Select a zero-based start and maximum sample count; the page displays how many available samples will be analyzed. Nothing runs automatically when you change a control.
 
 ## Views
 

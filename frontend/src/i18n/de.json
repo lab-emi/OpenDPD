@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "Analyze signal",
   "analyzer.openDataset": "Continue to dataset",
   "analyzer.bandwidth": "Measurement bandwidth",
-  "analyzer.rateRequired": "CSV contains no sample-rate metadata. Confirm the correct sample rate before measuring.",
+  "analyzer.rateRequired": "Dieses Signal hat keine Metadaten zu Abtastrate oder Bandbreite. Vor der Messung die Werte der Aufnahme oder Erzeugung eingeben.",
   "analyzer.format": "Sample format",
   "analyzer.format.auto": "Auto: one column or I/Q",
   "analyzer.format.real": "Real samples",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "{used} Subframes (Norm: {standard})",
   "generator.duplicateSignal": "Zwei ausgewählte Signale haben identische Einstellungen, ein Datensatz enthält jedes Signal aber nur einmal. Ändern Sie eine Einstellung oder entfernen Sie eines der Signale.",
   "generator.batchTooLarge": "Die {signals} ausgewählten Signale enthalten zusammen {count} I/Q-Samples, ein Datensatz ist aber auf {limit} begrenzt. Entfernen Sie ein Signal oder kürzen Sie eine Erfassung (bei einem Testmodell: weniger Subframes oder geringere Überabtastung) und erzeugen Sie erneut.",
-  "generator.workspaceLimit": "Der temporäre Arbeitsbereich dieses Servers kann {count} I/Q-Samples samt Exporten nicht aufnehmen. Entfernen Sie ein Signal oder kürzen Sie eine Erfassung (Testmodell: weniger Subframes) und erzeugen Sie erneut."
+  "generator.workspaceLimit": "Der temporäre Arbeitsbereich dieses Servers kann {count} I/Q-Samples samt Exporten nicht aufnehmen. Entfernen Sie ein Signal oder kürzen Sie eine Erfassung (Testmodell: weniger Subframes) und erzeugen Sie erneut.",
+  "signalImport.rateHelp": "Erforderlich. Die CSV enthält keine Abtastrate; die Rate der Aufnahme oder Erzeugung eingeben.",
+  "signalImport.rateInvalid": "Eine Abtastrate über 0 und höchstens 2.000 MHz eingeben.",
+  "signalImport.bandwidthHelp": "Erforderlich. Die belegte Bandbreite des Signals; sie legt den Kanal für ACLR und Spektren fest.",
+  "signalImport.bandwidthInvalid": "Eine Bandbreite über 0 und höchstens gleich der Abtastrate eingeben."
 }

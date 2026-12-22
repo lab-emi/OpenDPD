@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "Analyze signal",
   "analyzer.openDataset": "Continue to dataset",
   "analyzer.bandwidth": "Measurement bandwidth",
-  "analyzer.rateRequired": "CSV contains no sample-rate metadata. Confirm the correct sample rate before measuring.",
+  "analyzer.rateRequired": "Dit signaal heeft geen metadata voor samplefrequentie of bandbreedte. Vul de waarden in waarmee het is opgenomen of gegenereerd voordat u meet.",
   "analyzer.format": "Sample format",
   "analyzer.format.auto": "Auto: one column or I/Q",
   "analyzer.format.real": "Real samples",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "{used} subframes (norm: {standard})",
   "generator.duplicateSignal": "Twee geselecteerde signalen hebben identieke instellingen, maar een dataset bevat elk signaal één keer. Wijzig een instelling van een van beide of verwijder er een.",
   "generator.batchTooLarge": "De {signals} geselecteerde signalen bevatten samen {count} I/Q-samples, maar een dataset is beperkt tot {limit}. Verwijder een signaal of kort een opname in (bij een testmodel: minder subframes of lagere oversampling) en genereer opnieuw.",
-  "generator.workspaceLimit": "De tijdelijke werkruimte van deze server kan {count} I/Q-samples met hun exports niet bevatten. Verwijder een signaal of kort een opname in (testmodel: minder subframes) en genereer opnieuw."
+  "generator.workspaceLimit": "De tijdelijke werkruimte van deze server kan {count} I/Q-samples met hun exports niet bevatten. Verwijder een signaal of kort een opname in (testmodel: minder subframes) en genereer opnieuw.",
+  "signalImport.rateHelp": "Verplicht. De CSV vermeldt geen samplefrequentie; vul de frequentie in waarmee het signaal is opgenomen of gegenereerd.",
+  "signalImport.rateInvalid": "Vul een samplefrequentie in boven 0 en maximaal 2.000 MHz.",
+  "signalImport.bandwidthHelp": "Verplicht. De bezette bandbreedte van het signaal; die bepaalt het kanaal voor ACLR en spectra.",
+  "signalImport.bandwidthInvalid": "Vul een bandbreedte in boven 0 en maximaal de samplefrequentie."
 }

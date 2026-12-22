@@ -71,8 +71,8 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
   const available = [...new Map(availableDatasets.flatMap(d => d.signals).map(s => [sourceKey(s.source), s])).values()]
   const selected = dataset?.signals.find(s => sourceKey(s.source) === selection)
   const [config, setConfig] = useState<AnalyzerConfig>(() => previous && !params.get('source') ? { ...analyzerDefaults, ...previous.request.config } : { ...analyzerDefaults,
-    sample_rate_hz: selected?.sample_rate_hz ?? analyzerDefaults.sample_rate_hz,
-    bandwidth_hz: selected?.bandwidth_hz ?? Math.min(20e6, (selected?.sample_rate_hz ?? 80e6) / 3),
+    // NaN shows an empty field: a rate or bandwidth comes from the signal's metadata or from the user, never from a guess.
+    sample_rate_hz: selected?.sample_rate_hz ?? NaN, bandwidth_hz: selected?.bandwidth_hz ?? NaN,
     n_samples: selected?.sample_count ? Math.min(262144, Math.max(256, selected.sample_count)) : 262144 })
   const [reference, setReference] = useState(previous?.request.reference && !params.get('source') ? sourceKey(previous.request.reference) : '')
   const [tab, setTab] = useState('spectrum')
@@ -93,7 +93,7 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
     setSelection(value)
     setVersion(item?.source.version ?? 'raw-v1')
     if (item) setConfig(c => ({ ...c, start_sample: 0, i_column: 0, q_column: 1, sample_format: 'auto',
-      sample_rate_hz: item.sample_rate_hz ?? c.sample_rate_hz, bandwidth_hz: item.bandwidth_hz ?? Math.min(c.bandwidth_hz, (item.sample_rate_hz ?? c.sample_rate_hz) / 3),
+      sample_rate_hz: item.sample_rate_hz ?? NaN, bandwidth_hz: item.bandwidth_hz ?? NaN,
       n_samples: item.sample_count ? Math.min(262144, Math.max(256, item.sample_count)) : c.n_samples }))
   }
   const numeric = (key: keyof AnalyzerConfig, label: MessageKey, scale = 1, unit = '') => <TextField fullWidth type="number" label={`${t(label)}${unit ? ` (${unit})` : ''}`} value={Number.isFinite(Number(config[key])) ? Number(config[key]) / scale : ''} onChange={e => change(key, (e.target.value === '' ? NaN : Number(e.target.value) * scale) as never)} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 'any' } }} />
@@ -123,7 +123,7 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
           {selected?.source.kind === 'upload' && <Typography variant="body2" color="text.secondary">{t('analyzer.csvHelp')}</Typography>}
           {selected && <Stack direction="row" useFlexGap sx={{ gap: .75, flexWrap: 'wrap' }}><Chip size="small" label={selected.origin.toUpperCase()} /><Chip size="small" variant="outlined" label={`${formatNumber(selected.sample_count)} ${t('analyzer.samples')}`} /></Stack>}
           <Button variant="contained" size="large" startIcon={<PlayArrowIcon />} disabled={!request || !finite || count < 256 || pending} onClick={() => { if (request) analyze.mutate(request) }}>{t('analyzer.analyze')}</Button>
-          <Typography aria-live="polite" data-testid="analyzer-count" variant="body2">{formatNumber(count)} {t('analyzer.samples')} · {(count / config.sample_rate_hz * 1000).toPrecision(5)} ms</Typography>
+          <Typography aria-live="polite" data-testid="analyzer-count" variant="body2">{formatNumber(count)} {t('analyzer.samples')}{config.sample_rate_hz > 0 && ` · ${(count / config.sample_rate_hz * 1000).toPrecision(5)} ms`}</Typography>
           {selected?.source.kind === 'generated' && <Button component={RouterLink} to={'/pa-library?' + new URLSearchParams({ input: selected.source.source_id, ...(dataset ? { dataset: dataset.dataset_id } : {}) })} endIcon={<ArrowForwardIcon />}>{t('paInput.next')}</Button>}
           {selected?.source.kind === 'dataset' && <Button component={RouterLink} to={'/datasets/' + selected.source.source_id} endIcon={<ArrowForwardIcon />}>{t('analyzer.openDataset')}</Button>}
           {!selected && <Button component={RouterLink} to="/signal-generator" endIcon={<ArrowForwardIcon />}>{t('generator.title')}</Button>}
@@ -132,7 +132,7 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
         </Stack></Paper>
         <Paper sx={{ p: 2 }}><Stack spacing={2}>
           {numeric('sample_rate_hz', 'generator.fs', 1e6, 'MS/s')}{numeric('bandwidth_hz', 'analyzer.bandwidth', 1e6, 'MHz')}
-          {!selected?.sample_rate_hz && <Typography variant="caption" color="warning.main">{t('analyzer.rateRequired')}</Typography>}
+          {selected && (!selected.sample_rate_hz || !selected.bandwidth_hz) && <Typography variant="caption" color="warning.main">{t('analyzer.rateRequired')}</Typography>}
           {selected?.source.kind === 'upload' && <>
             <TextField select label={t('analyzer.format')} value={config.sample_format} onChange={e => change('sample_format', e.target.value as AnalyzerConfig['sample_format'])}>{(['auto', 'real', 'complex', 'iq'] as const).map(f => <MenuItem key={f} value={f}>{t(`analyzer.format.${f}`)}</MenuItem>)}</TextField>
             <TextField select label={t('analyzer.iColumn')} value={config.i_column} onChange={e => change('i_column', Number(e.target.value))}>{selected.columns?.map((name, i) => <MenuItem key={i} value={i}>{i + 1} · {name}</MenuItem>)}</TextField>
@@ -145,7 +145,7 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
           <TextField select label={t('analyzer.window')} value={config.window} onChange={e => change('window', e.target.value as AnalyzerConfig['window'])}>{['hann', 'hamming', 'blackman', 'boxcar'].map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>
           <TextField select label={t('analyzer.overlap')} value={config.overlap} onChange={e => change('overlap', Number(e.target.value) as AnalyzerConfig['overlap'])}>{[0, .5, .75].map(v => <MenuItem key={v} value={v}>{v * 100}%</MenuItem>)}</TextField>
           {numeric('occupied_percent', 'analyzer.occupied', 1, '%')}{numeric('center_hz', 'analyzer.center', 1e6, 'MHz')}
-          <TextField type="number" label={t('analyzer.adjacentOffset')} value={config.adjacent_offset_hz === null ? '' : config.adjacent_offset_hz / 1e6} placeholder={String(config.bandwidth_hz / 1e6)} helperText={t('analyzer.adjacentHelp')} onChange={e => change('adjacent_offset_hz', e.target.value === '' ? null : Number(e.target.value) * 1e6)} slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField type="number" label={t('analyzer.adjacentOffset')} value={config.adjacent_offset_hz === null ? '' : config.adjacent_offset_hz / 1e6} placeholder={Number.isFinite(config.bandwidth_hz) ? String(config.bandwidth_hz / 1e6) : ''} helperText={t('analyzer.adjacentHelp')} onChange={e => change('adjacent_offset_hz', e.target.value === '' ? null : Number(e.target.value) * 1e6)} slotProps={{ inputLabel: { shrink: true } }} />
           <FormControlLabel label={t('analyzer.removeDc')} control={<Switch checked={config.remove_dc} onChange={(_, v) => change('remove_dc', v)} />} />
           {numeric('frequency_shift_hz', 'analyzer.shift', 1000, 'kHz')}
           {numeric('samples_per_symbol', 'generator.samplesPerSymbol')}{numeric('symbol_offset', 'analyzer.symbolOffset')}

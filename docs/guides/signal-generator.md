@@ -48,7 +48,7 @@ iq, replay = load_signal("nr-dl-20mhz")
 Open **Import custom signal** in **Signal Generator → Generate** or **PA Library**:
 
 1. Choose a CSV containing separate real `I,Q` columns, one complex column such as `0.1+0.2j` (`i` is also accepted), or one real column. A header is optional; additional numeric columns such as time can be excluded with the column selectors.
-2. Enter the actual **Sample rate (MHz)** and **Baseband bandwidth (MHz)**. Bandwidth must fit within the sample rate. Sampling metadata is supplied by you; it is not detected from the CSV.
+2. Enter the actual **Sample rate (MHz)** and **Baseband bandwidth (MHz)**. Bandwidth must fit within the sample rate. Both fields start empty and are required: the CSV does not state them, so Studio does not suggest a value.
 3. Choose the sample format and columns. Give the input dataset a name beginning with `usr_pa_in_`.
 4. Click **Import & use in Virtual PA**. The PA Library selects the new input. Choose the PA model and parameters, then **Simulate PA output** to open the paired dataset.
 

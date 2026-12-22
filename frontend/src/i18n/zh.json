@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "分析信号",
   "analyzer.openDataset": "前往数据集",
   "analyzer.bandwidth": "测量带宽",
-  "analyzer.rateRequired": "CSV 不含采样率元数据，请在测量前确认正确的采样率。",
+  "analyzer.rateRequired": "此信号没有采样率或带宽元数据。请先输入其录制或生成时的实际值，再进行测量。",
   "analyzer.format": "采样格式",
   "analyzer.format.auto": "自动：单列或 I/Q",
   "analyzer.format.real": "实数信号",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "{used} 个子帧（标准为 {standard}）",
   "generator.duplicateSignal": "所选的两个信号设置完全相同，但一个数据集中每个信号只能出现一次。请修改其中一个的设置或将其删除。",
   "generator.batchTooLarge": "所选的 {signals} 个信号共 {count} 个 I/Q 样本，而一个数据集最多 {limit} 个。请删除一个信号或缩短某次采集（测试模型可减少子帧数或降低过采样），然后重新生成。",
-  "generator.workspaceLimit": "此服务器的临时工作区无法容纳 {count} 个 I/Q 样本及其导出文件。请删除一个信号或缩短某次采集（测试模型可减少子帧数），然后重新生成。"
+  "generator.workspaceLimit": "此服务器的临时工作区无法容纳 {count} 个 I/Q 样本及其导出文件。请删除一个信号或缩短某次采集（测试模型可减少子帧数），然后重新生成。",
+  "signalImport.rateHelp": "必填。CSV 不含采样率，请输入录制或生成该波形时的采样率。",
+  "signalImport.rateInvalid": "请输入大于 0 且不超过 2,000 MHz 的采样率。",
+  "signalImport.bandwidthHelp": "必填。信号的占用带宽，用于确定 ACLR 和频谱计算的信道。",
+  "signalImport.bandwidthInvalid": "请输入大于 0 且不超过采样率的带宽。"
 }

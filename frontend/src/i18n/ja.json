@@ -1384,7 +1384,7 @@
   "analyzer.analyze": "Analyze signal",
   "analyzer.openDataset": "Continue to dataset",
   "analyzer.bandwidth": "Measurement bandwidth",
-  "analyzer.rateRequired": "CSV contains no sample-rate metadata. Confirm the correct sample rate before measuring.",
+  "analyzer.rateRequired": "この信号にはサンプルレートまたは帯域幅のメタデータがありません。測定の前に、記録または生成時の値を入力してください。",
   "analyzer.format": "Sample format",
   "analyzer.format.auto": "Auto: one column or I/Q",
   "analyzer.format.real": "Real samples",
@@ -1914,5 +1914,9 @@
   "nrtm.subframesLonger": "{used} サブフレーム（規格は {standard}）",
   "generator.duplicateSignal": "選択した 2 つの信号の設定がまったく同じですが、データセットには同じ信号を 1 つしか入れられません。一方の設定を変更するか、削除してください。",
   "generator.batchTooLarge": "選択した {signals} 件の信号は合計 {count} I/Q サンプルですが、1 つのデータセットは {limit} までです。信号を 1 つ削除するか、キャプチャを短くしてください（テストモデルではサブフレーム数を減らすか、オーバーサンプリングを下げます）。その後、もう一度生成してください。",
-  "generator.workspaceLimit": "このサーバーの一時ワークスペースには、{count} I/Q サンプルとそのエクスポートを保存できません。信号を 1 つ削除するか、キャプチャを短くしてください（テストモデルではサブフレーム数を減らします）。その後、もう一度生成してください。"
+  "generator.workspaceLimit": "このサーバーの一時ワークスペースには、{count} I/Q サンプルとそのエクスポートを保存できません。信号を 1 つ削除するか、キャプチャを短くしてください（テストモデルではサブフレーム数を減らします）。その後、もう一度生成してください。",
+  "signalImport.rateHelp": "必須。CSV にはサンプルレートの記載がありません。記録または生成時のレートを入力してください。",
+  "signalImport.rateInvalid": "0 より大きく 2,000 MHz 以下のサンプルレートを入力してください。",
+  "signalImport.bandwidthHelp": "必須。信号の占有帯域幅。ACLR とスペクトルのチャネルを決めます。",
+  "signalImport.bandwidthInvalid": "0 より大きくサンプルレート以下の帯域幅を入力してください。"
 }
