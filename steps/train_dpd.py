@@ -3,9 +3,9 @@ __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 
 import os
-import torch
 import models as model
 from project import Project
+from steps.networks import build_network, load_weights, to_device
 from utils.util import count_net_params
 import sys
 from quant import get_quant_model
@@ -24,39 +24,23 @@ def main(proj: Project):
     # Network Settings
     ###########################################################################################################
     # Instantiate PA Model
-    net_pa = model.CoreModel(input_size=input_size,
-                             hidden_size=proj.PA_hidden_size,
-                             num_layers=proj.PA_num_layers,
-                             backbone_type=proj.PA_backbone,
-                             user_definition=getattr(proj, 'PA_user_definition', None),
-                             window_size=proj.window_size,
-                             num_dvr_units=proj.num_dvr_units,
-                             thx=proj.thx,
-                             thh=proj.thh)
+    net_pa = build_network(proj, 'PA', input_size)
     n_net_pa_params = count_net_params(net_pa)
     print("::: Number of PA Model Parameters: ", n_net_pa_params)
     pa_model_id = proj.gen_pa_model_id(n_net_pa_params)
 
     # Load Pretrained PA Model
     path_pa_model = os.path.join('save', proj.dataset_name, 'train_pa', pa_model_id + '.pt')
-    net_pa.load_state_dict(torch.load(path_pa_model, map_location='cpu', weights_only=True))
+    load_weights(net_pa, path_pa_model)
 
     # Instantiate DPD Model
-    net_dpd = model.CoreModel(input_size=input_size,
-                              hidden_size=proj.DPD_hidden_size,
-                              num_layers=proj.DPD_num_layers,
-                              backbone_type=proj.DPD_backbone,
-                              user_definition=getattr(proj, 'DPD_user_definition', None),
-                              window_size=proj.window_size,
-                              num_dvr_units=proj.num_dvr_units,
-                              thx=proj.thx,
-                              thh=proj.thh)
+    net_dpd = build_network(proj, 'DPD', input_size)
     
     net_dpd = get_quant_model(proj, net_dpd)
     # OpenDPD Studio warm start (plan S17): start from stored DPD weights of the same model
     init_weights = getattr(proj, 'init_weights', None)
     if init_weights:
-        net_dpd.load_state_dict(torch.load(init_weights, map_location='cpu', weights_only=True))
+        load_weights(net_dpd, init_weights)
         print('::: DPD model initialised from: ', init_weights)
     if proj.collect_delta_stats and hasattr(net_dpd.backbone, 'set_debug'):
         net_dpd.backbone.set_debug(1)
@@ -73,7 +57,7 @@ def main(proj: Project):
     net_cas.freeze_pa_model()
 
     # Move the network to the proper device
-    net_cas = net_cas.to(proj.device)
+    net_cas = to_device(proj, net_cas)
 
     ###########################################################################################################
     # Logger, Loss and Optimizer Settings

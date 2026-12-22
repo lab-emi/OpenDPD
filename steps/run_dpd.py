@@ -5,9 +5,9 @@ __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 import os
 import pandas as pd
 import torch
-import models as model
 from modules.paths import create_folder
 from project import Project
+from steps.networks import build_network, load_weights, to_device
 from utils.util import count_net_params
 from modules.data_collector import load_dataset
 
@@ -35,26 +35,11 @@ def main(proj: Project):
     # Network Settings
     ###########################################################################################################
     # Instantiate DPD Model
-    net_pa = model.CoreModel(input_size=2,
-                             hidden_size=proj.PA_hidden_size,
-                             num_layers=proj.PA_num_layers,
-                             backbone_type=proj.PA_backbone,
-                             user_definition=getattr(proj, 'PA_user_definition', None),
-                             num_dvr_units=proj.num_dvr_units,
-                             thx=proj.thx,
-                             thh=proj.thh)
+    net_pa = build_network(proj, 'PA')
     n_net_pa_params = count_net_params(net_pa)
     print("::: Number of PA Model Parameters: ", n_net_pa_params)
     pa_model_id = proj.gen_pa_model_id(n_net_pa_params)
-    net_dpd = model.CoreModel(input_size=2,  # I and Q
-                              hidden_size=proj.DPD_hidden_size,
-                              num_layers=proj.DPD_num_layers,
-                              backbone_type=proj.DPD_backbone,
-                              user_definition=getattr(proj, 'DPD_user_definition', None),
-                              window_size=proj.window_size,
-                              num_dvr_units=proj.num_dvr_units,
-                              thx=proj.thx,
-                              thh=proj.thh)
+    net_dpd = build_network(proj, 'DPD')
 
     net_dpd = get_quant_model(proj, net_dpd)
     
@@ -68,14 +53,14 @@ def main(proj: Project):
     if proj.args.quant:
         path_dpd_model = os.path.join('save', proj.dataset_name, 'train_dpd', pa_model_id.split('_P_')[0], proj.args.quant_dir_label, dpd_model_id + '.pt')
         print("::: Loading Quantized DPD Model: ", path_dpd_model)
-    net_dpd.load_state_dict(torch.load(path_dpd_model, map_location='cpu', weights_only=True))
+    load_weights(net_dpd, path_dpd_model)
 
     # Get parameter count
     n_net_params = count_net_params(net_dpd)
     print("::: Number of Network Parameters: ", n_net_params)
 
     # Move the network to the proper device
-    net_dpd = net_dpd.to(proj.device)
+    net_dpd = to_device(proj, net_dpd)
 
     ###########################################################################################################
     # Run DPD

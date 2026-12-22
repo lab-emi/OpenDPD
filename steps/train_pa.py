@@ -2,8 +2,8 @@ __author__ = "Yizhuo Wu, Chang Gao"
 __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 
-import models as model
 from project import Project
+from steps.networks import build_network, load_weights, to_device
 from utils.util import count_net_params
 
 
@@ -21,27 +21,18 @@ def main(proj: Project):
     # Network Settings
     ###########################################################################################################
     # Instantiate Model
-    net = model.CoreModel(input_size=input_size,
-                          hidden_size=proj.PA_hidden_size,
-                          num_layers=proj.PA_num_layers,
-                          backbone_type=proj.PA_backbone,
-                          user_definition=getattr(proj, 'PA_user_definition', None),
-                          window_size=proj.window_size,
-                          num_dvr_units=proj.num_dvr_units,
-                          thx=proj.thx,
-                          thh=proj.thh)
+    net = build_network(proj, 'PA', input_size)
     # OpenDPD Studio warm start (plan S17): start from stored weights of the same model instead of random init
     init_weights = getattr(proj, 'init_weights', None)
     if init_weights:
-        import torch
-        net.load_state_dict(torch.load(init_weights, map_location='cpu', weights_only=True))
+        load_weights(net, init_weights)
         print('::: PA model initialised from: ', init_weights)
     n_net_pa_params = count_net_params(net)
     print("::: Number of PA Model Parameters: ", n_net_pa_params)
     pa_model_id = proj.gen_pa_model_id(n_net_pa_params)
 
     # Move the network to the proper device
-    net = net.to(proj.device)
+    net = to_device(proj, net)
 
     ###########################################################################################################
     # Logger, Loss and Optimizer Settings
