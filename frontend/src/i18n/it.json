@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count} in arresto",
   "nav.hardware": "Costi hardware",
   "generator.familyChoose": "Seleziona qui sotto almeno un segnale {family} per generarlo.",
-  "generator.familyUnselected": "Nessun segnale {family} selezionato: Genera è disattivato. Selezionane uno qui sotto o apri la scheda dei segnali già selezionati: {names}."
+  "generator.familyUnselected": "Nessun segnale {family} selezionato: Genera è disattivato. Selezionane uno qui sotto o apri la scheda dei segnali già selezionati: {names}.",
+  "analyzer.result": "Risultato dell’analisi",
+  "sweep.previewResult": "Anteprima del piano"
 }

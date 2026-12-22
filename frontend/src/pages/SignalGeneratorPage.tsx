@@ -44,6 +44,7 @@ import { useMatlinkGenerator } from '@/components/MatlinkGenerator'
 import { NrTestModelPanel } from '@/components/NrTestModelPanel'
 import { PresetMatrix } from '@/components/PresetMatrix'
 import { SignalGeneratorPlots } from '@/components/SignalGeneratorPlots'
+import { Reveal } from '@/components/Reveal'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
 import { formatNumber, t, type MessageKey } from '@/i18n'
 import { useStudioColors } from '@/theme'
@@ -317,7 +318,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
       {totalSamples > BATCH_SAMPLE_LIMIT && <Alert severity="warning" data-testid="generator-batch-limit">{t('generator.batchTooLarge', { signals: selected.length, count: formatNumber(totalSamples), limit: formatNumber(BATCH_SAMPLE_LIMIT) })}</Alert>}
       {selected.length >= MAX_SELECTED && !(family === 'nr' && catalog && !tm.recipe) && <Alert severity="info">{t('generator.selectionLimit')}</Alert>}
       {working && <LinearProgress aria-label={t('generator.generating')} />}
-      {(generate.isError || !!error) && <ErrorState error={failure} lines={failureLines} />}
+      <Reveal on={error || generate.error}>{(generate.isError || !!error) && <ErrorState error={failure} lines={failureLines} />}</Reveal>
     </Stack></Paper>
       <Box component="fieldset" disabled={working || !selected.length} sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}>
         <Accordion expanded={advanced} onChange={(_, value) => setAdvanced(value)} disableGutters>

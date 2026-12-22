@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count} wird gestoppt",
   "nav.hardware": "Hardwarekosten",
   "generator.familyChoose": "Unten mindestens ein {family}-Signal auswählen, um es zu erzeugen.",
-  "generator.familyUnselected": "Es ist kein {family}-Signal ausgewählt, daher ist Erzeugen deaktiviert. Unten eines auswählen oder die Karte der bereits ausgewählten Signale öffnen: {names}."
+  "generator.familyUnselected": "Es ist kein {family}-Signal ausgewählt, daher ist Erzeugen deaktiviert. Unten eines auswählen oder die Karte der bereits ausgewählten Signale öffnen: {names}.",
+  "analyzer.result": "Analyseergebnis",
+  "sweep.previewResult": "Planvorschau"
 }

@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count} deteniéndose",
   "nav.hardware": "Costes de hardware",
   "generator.familyChoose": "Seleccione abajo al menos una señal {family} para generarla.",
-  "generator.familyUnselected": "No hay ninguna señal {family} seleccionada, por lo que Generar está desactivado. Seleccione una abajo o abra la tarjeta de las señales ya seleccionadas: {names}."
+  "generator.familyUnselected": "No hay ninguna señal {family} seleccionada, por lo que Generar está desactivado. Seleccione una abajo o abra la tarjeta de las señales ya seleccionadas: {names}.",
+  "analyzer.result": "Resultado del análisis",
+  "sweep.previewResult": "Vista previa del plan"
 }

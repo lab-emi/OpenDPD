@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count} 件を停止中",
   "nav.hardware": "ハードウェアコスト",
   "generator.familyChoose": "生成するには、下で {family} の信号を1つ以上選択してください。",
-  "generator.familyUnselected": "{family} の信号が選択されていないため、生成できません。下で選択するか、選択済みの信号のカードを開いてください：{names}。"
+  "generator.familyUnselected": "{family} の信号が選択されていないため、生成できません。下で選択するか、選択済みの信号のカードを開いてください：{names}。",
+  "analyzer.result": "解析結果",
+  "sweep.previewResult": "計画のプレビュー"
 }

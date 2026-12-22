@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count} 个正在停止",
   "nav.hardware": "硬件成本",
   "generator.familyChoose": "请先在下方选择至少一个 {family} 信号，再生成。",
-  "generator.familyUnselected": "尚未选择任何 {family} 信号，因此无法生成。请在下方选择一个，或打开已选信号所属的卡片：{names}。"
+  "generator.familyUnselected": "尚未选择任何 {family} 信号，因此无法生成。请在下方选择一个，或打开已选信号所属的卡片：{names}。",
+  "analyzer.result": "分析结果",
+  "sweep.previewResult": "计划预览"
 }

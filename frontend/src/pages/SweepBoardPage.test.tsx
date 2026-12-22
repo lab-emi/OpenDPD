@@ -28,6 +28,9 @@ test('requires a fresh matrix preview before registration and sends explicit bud
   fireEvent.change(within(dialog).getByLabelText('Wall-clock limit (s)'), { target: { value: '120' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Preview matrix' }))
   await waitFor(() => expect(register).toBeEnabled())
+  // the preview is below the long form, so it scrolls into view and takes the focus
+  expect(within(dialog).getByRole('region', { name: 'Plan preview' })).toHaveFocus()
+  expect(within(dialog).getByRole('table', { name: 'Experiment matrix' })).toBeInTheDocument()
   const preview = calls.find(c => c.path.endsWith('/preview'))?.body as { seeds: number[]; max_runs: number; max_wall_clock_seconds: number; methods: Array<{ config: { training: { epochs: number } } }> }
   expect(preview.seeds).toEqual([0, 1, 2])
   expect(preview.max_runs).toBe(6)

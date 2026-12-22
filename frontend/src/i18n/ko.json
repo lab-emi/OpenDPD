@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count}개 중지 중",
   "nav.hardware": "하드웨어 비용",
   "generator.familyChoose": "생성하려면 아래에서 {family} 신호를 하나 이상 선택하세요.",
-  "generator.familyUnselected": "선택한 {family} 신호가 없어 생성할 수 없습니다. 아래에서 하나를 선택하거나 이미 선택한 신호의 카드를 여세요: {names}."
+  "generator.familyUnselected": "선택한 {family} 신호가 없어 생성할 수 없습니다. 아래에서 하나를 선택하거나 이미 선택한 신호의 카드를 여세요: {names}.",
+  "analyzer.result": "분석 결과",
+  "sweep.previewResult": "계획 미리보기"
 }

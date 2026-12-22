@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count} stopping",
   "nav.hardware": "Hardware costs",
   "generator.familyChoose": "Select at least one {family} signal below to generate it.",
-  "generator.familyUnselected": "No {family} signal is selected, so Generate is off. Select one below, or open the card of the signals that are already selected: {names}."
+  "generator.familyUnselected": "No {family} signal is selected, so Generate is off. Select one below, or open the card of the signals that are already selected: {names}.",
+  "analyzer.result": "Analysis result",
+  "sweep.previewResult": "Plan preview"
 }

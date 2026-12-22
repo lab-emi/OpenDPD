@@ -1922,5 +1922,7 @@
   "topbar.stopping": "{count} en cours d’arrêt",
   "nav.hardware": "Coûts matériels",
   "generator.familyChoose": "Sélectionnez ci-dessous au moins un signal {family} pour le générer.",
-  "generator.familyUnselected": "Aucun signal {family} n’est sélectionné : la génération est désactivée. Sélectionnez-en un ci-dessous ou ouvrez la carte des signaux déjà sélectionnés : {names}."
+  "generator.familyUnselected": "Aucun signal {family} n’est sélectionné : la génération est désactivée. Sélectionnez-en un ci-dessous ou ouvrez la carte des signaux déjà sélectionnés : {names}.",
+  "analyzer.result": "Résultat de l’analyse",
+  "sweep.previewResult": "Aperçu du plan"
 }

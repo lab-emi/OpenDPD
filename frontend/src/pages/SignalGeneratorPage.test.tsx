@@ -285,6 +285,17 @@ test('opening Preview before generation does not create a signal and offers a re
   expect(calls.filter(c => c.method === 'POST' && !c.path.endsWith('/nr-test-models/resolve'))).toHaveLength(0)
 })
 
+test('a configuration that cannot be loaded shows why where the user is looking', async () => {
+  setup({}, { 'POST /api/v1/signal-generator/validate': () => ({ status: 422, body: { error: { code: 'invalid_signal', message: 'Invalid test signal configuration' } } }) })
+  renderWithProviders(<SignalGeneratorPage />, { route: '/signal-generator' })
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  await userEvent.upload(await screen.findByTestId('generator-config-upload'), new File(['{}'], 'signal-config.json', { type: 'application/json' }))
+  const alert = await screen.findByText(/Invalid test signal configuration/)
+  await waitFor(() => expect(document.activeElement).toContainElement(alert))
+  expect(document.activeElement).not.toBe(document.body)
+  expect(scroll).toHaveBeenCalledTimes(1)
+})
+
 test('a failed generation keeps the setup and does not navigate to Preview', async () => {
   mockApi({
     'GET /api/v1/signal-generator/presets': () => fixturePresets,

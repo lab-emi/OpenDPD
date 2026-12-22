@@ -35,6 +35,7 @@ import { SignalSpectrogram } from '@/components/SignalSpectrogram'
 import { SignalDatasetSelect } from '@/components/SignalDatasetSelect'
 import { downloadFile } from '@/api/client'
 import { MathFormula } from '@/components/MathFormula'
+import { Reveal } from '@/components/Reveal'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
 import { formatNumber, t, type MessageKey } from '@/i18n'
 
@@ -128,7 +129,7 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
           {selected?.source.kind === 'dataset' && <Button component={RouterLink} to={'/datasets/' + selected.source.source_id} endIcon={<ArrowForwardIcon />}>{t('analyzer.openDataset')}</Button>}
           {!selected && <Button component={RouterLink} to="/signal-generator" endIcon={<ArrowForwardIcon />}>{t('generator.title')}</Button>}
           {pending && <LinearProgress />}
-          {analyze.isError && <ErrorState error={analyze.error} />}{upload.isError && <ErrorState error={upload.error} />}
+          <Reveal on={analyze.error}>{analyze.isError && <ErrorState error={analyze.error} />}</Reveal>{upload.isError && <ErrorState error={upload.error} />}
         </Stack></Paper>
         <Paper sx={{ p: 2 }}><Stack spacing={2}>
           {numeric('sample_rate_hz', 'generator.fs', 1e6, 'MS/s')}{numeric('bandwidth_hz', 'analyzer.bandwidth', 1e6, 'MHz')}
@@ -154,7 +155,7 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
           <FormControlLabel label={t('analyzer.gainFit')} control={<Switch disabled={!ref} checked={config.reference_gain_fit} onChange={(_, v) => change('reference_gain_fit', v)} />} />
         </Stack></AccordionDetails></Accordion>
       </Stack>
-      <Stack spacing={1.5} sx={{ minWidth: 0 }}>
+      <Reveal on={analyze.data} role="region" aria-label={t('analyzer.result')} sx={{ minWidth: 0 }}><Stack spacing={1.5} sx={{ minWidth: 0 }}>
         {result ? <>
           {stale && <Alert severity="warning">{t('analyzer.stale')}</Alert>}
           <Stack direction={{ xs: 'column', sm: 'row' }} useFlexGap sx={{ alignItems: { xs: 'stretch', sm: 'center' }, gap: 1 }}>
@@ -169,7 +170,7 @@ function Analyzer({ datasets }: { datasets: AnalyzerDataset[] }) {
           <Tabs value={tab} onChange={(_, v: string) => setTab(v)} variant="scrollable" scrollButtons="auto" aria-label={t('generator.visualizations')}>{(['spectrum', 'time', 'distribution', 'eye', 'metrics'] as const).map(v => <Tab key={v} value={v} label={t(`analyzer.tab.${v}`)} />)}</Tabs>
           <AnalyzerPlots result={result} tab={tab} />
         </> : <Paper sx={{ p: 5, minHeight: 450, display: 'grid', placeContent: 'center', textAlign: 'center' }}><InsightsIcon sx={{ color: 'primary.main', fontSize: 64, mx: 'auto', mb: 2 }} /><Typography variant="h2">{t('analyzer.first')}</Typography><Typography color="text.secondary" sx={{ mt: 1 }}>{t('analyzer.intro')}</Typography></Paper>}
-      </Stack>
+      </Stack></Reveal>
     </Box>
   </Stack>
 }

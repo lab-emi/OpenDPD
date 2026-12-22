@@ -25,8 +25,12 @@ test('explicit analysis, exact source handoff, range feedback and stale results'
   expect(calls.filter(c => c.method === 'POST')).toHaveLength(0)
   expect(screen.getByTestId('analyzer-count')).toHaveTextContent('8,192 samples')
   expect(screen.getByRole('link', { name: 'Choose Virtual PA' })).toHaveAttribute('href', `/pa-library?input=${generated.source.source_id}&dataset=${dataset.dataset_id}`)
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
   await userEvent.click(button)
   await screen.findByText('Spectrogram view')
+  // the result can be below the settings: the page moves there and the focus follows
+  expect(screen.getByRole('region', { name: 'Analysis result' })).toHaveFocus()
+  expect(scroll).toHaveBeenCalledTimes(1)
   expect(calls.find(c => c.method === 'POST')?.body).toMatchObject({ source: generated.source, config: { sample_rate_hz: 20e6, bandwidth_hz: 5e6 }, reference: null })
   expect(screen.queryByText(/Settings changed/)).not.toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Start sample (zero-based)'), { target: { value: '1000' } })
