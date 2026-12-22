@@ -939,10 +939,17 @@ def cmd_leaderboard(args) -> int:
             return 0
         if args.leaderboard_command == "amend":
             board = lb.load_board(Path(args.board))
-            corrected = lb.load_card(Path(args.card)) if args.card else None
+            corrected = result = None
+            if args.action == "correct" and args.card:
+                corrected = lb.load_card(Path(args.card))
+                others = board.model_copy(update={"entries": [e for e in board.entries if e.entry_id != args.entry]})
+                result = lb.check(corrected, Path(args.card).parent, board=others)
+                show(result)
             board = lb.write_board(lb.amend_entry(board, args.entry, action=args.action, by=args.by, reason=args.reason,
-                                                  corrected=corrected), Path(args.board))
-            print(f"entry {args.entry}: {board.entry(args.entry).status}; the previous numbers stay in the history")
+                                                  corrected=corrected, result=result), Path(args.board))
+            entry = board.entry(args.entry)
+            print(f"entry {args.entry}: {entry.status}, evidence grade {entry.evidence_grade}; the previous numbers stay in the history"
+                  + ("; `opendpd leaderboard review` raises the grade again" if args.action == "correct" else ""))
             return 0
     except (WorkspaceError, PackageError, ValidationError, ValueError, KeyError, FileNotFoundError) as err:
         print(f"error: {err}", file=sys.stderr)
@@ -1271,7 +1278,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--recompute", action="store_true")
     q.add_argument("--by", default=None)
     q.add_argument("--kind", choices=["external", "maintainer"], default="external")
-    q = lp.add_parser("review", help="record a review decision; --recompute makes an accepted entry independently recomputed")
+    q = lp.add_parser("review", help="record a review decision on a submitted or corrected entry; --recompute makes an accepted entry independently recomputed")
     q.add_argument("board")
     q.add_argument("entry")
     q.add_argument("--reviewer", required=True)
@@ -1280,13 +1287,14 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--notes", required=True)
     q.add_argument("--recompute", action="store_true")
     q.add_argument("--packages", default=None, help="directory of the entry's packages, relative to the board (default: next to it)")
-    q = lp.add_parser("amend", help="retract or correct an accepted entry; the previous numbers stay in the history")
+    q = lp.add_parser("amend", help="retract or correct an accepted entry; a corrected card passes the checklist and is self-reported until reviewed again; "
+                                      "the previous numbers stay in the history")
     q.add_argument("board")
     q.add_argument("entry")
     q.add_argument("--action", choices=["retract", "correct"], required=True)
     q.add_argument("--by", required=True)
     q.add_argument("--reason", required=True)
-    q.add_argument("--card", default=None, help="the corrected submission card (correct only)")
+    q.add_argument("--card", default=None, help="the corrected submission card (correct only; packages are resolved next to it)")
     p.set_defaults(func=cmd_leaderboard)
 
     p = sub.add_parser("doctor", help="check that the GUI can start: dependencies, frontend assets, workspace, port")

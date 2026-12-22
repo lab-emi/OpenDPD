@@ -76,7 +76,9 @@ opendpd leaderboard review docs/leaderboard/v2026.09/pa_modeling.json mygroup-gr
 ```
 
 An accepted entry is corrected (`--action correct --card corrected.json`)
-or retracted with a reason; the numbers shown before stay in the history:
+or retracted with a reason; the numbers shown before stay in the history. A
+corrected card must pass the checklist, with its packages next to it, and
+the entry is `self_reported` until `review` accepts it again:
 
 ```bash
 opendpd leaderboard amend docs/leaderboard/v2026.09/pa_modeling.json mygroup-gru-2026-09 --action retract --by "My Group" --reason "wrong dataset version"

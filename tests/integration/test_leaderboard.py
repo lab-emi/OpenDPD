@@ -234,9 +234,14 @@ def test_review_correction_and_retraction_keep_history_and_the_bar_counts_extern
     # corrections keep the previous numbers; retractions un-rank; both stay in the history
     corrected = filled(card, submission_id="ext-3", submitter={"name": "Group 3", "kind": "external"},
                        failure_conditions=["fails above 30 dBm"])
-    board = lb.amend_entry(board, "ext-3", action="correct", by="Group 3", reason="failure conditions added", corrected=corrected)
+    board = lb.amend_entry(board, "ext-3", action="correct", by="Group 3", reason="failure conditions added", corrected=corrected, result=passed)
     assert board.entry("ext-3").status == "corrected" and board.entry("ext-3").ranked
+    assert board.entry("ext-3").evidence_grade == "self_reported" and board.label == "reference benchmark", "nobody recomputed the corrected card"
     assert board.entry("ext-3").history[-1].previous_metrics["NMSE"].mean == card.result.metrics["NMSE"].mean
+    again = Review(reviewer="Independent Reviewer", kind="external", decision="accepted", notes="recomputed again", recomputation=ok)
+    restored = lb.review_entry(board, "ext-3", again)
+    assert restored.entry("ext-3").status == "accepted" and restored.entry("ext-3").evidence_grade == "independently_recomputed"
+    assert restored.label == "community leaderboard" and len(restored.entry("ext-3").reviews) == 2
     board = lb.amend_entry(board, "ext-1", action="retract", by="Group 1", reason="wrong data version")
     assert not board.entry("ext-1").ranked and board.label == "reference benchmark"
     with pytest.raises(ValueError, match="cannot become corrected"):
@@ -246,6 +251,62 @@ def test_review_correction_and_retraction_keep_history_and_the_bar_counts_extern
     md = lb.board_markdown(board.sealed())
     assert "previous metrics kept" in md and "| ext-1 | retracted |" in md and "fails above 30 dBm" in md
     assert [h.action for h in board.entry("ext-3").history] == ["submitted", "accepted", "corrected"]
+
+
+def test_a_correction_passes_the_checklist_and_is_self_reported_until_somebody_recomputes_it(submission, tmp_path, capsys):
+    card, path = submission
+    card = filled(card)
+    packages = path.parent
+    board_path = tmp_path / "board.json"
+    (packages / "filled.json").write_text(card.model_dump_json(), encoding="utf-8")
+    lb.write_board(lb.Leaderboard(board_id="pa", version="v-test", track="pa_modeling"), board_path)
+    assert studio_main(["leaderboard", "add", str(board_path), str(packages / "filled.json")]) == 0
+    review = ["leaderboard", "review", str(board_path), card.submission_id, "--reviewer", "Reviewer", "--kind", "external", "--decision", "accepted",
+              "--notes", "recomputed", "--recompute", "--packages", str(packages)]
+    assert studio_main(review) == 0
+    entry = lb.load_board(board_path).entry(card.submission_id)
+    assert entry.evidence_grade == "independently_recomputed"
+
+    def amend(corrected: SubmissionCard) -> int:
+        (packages / "corrected.json").write_text(corrected.model_dump_json(), encoding="utf-8")
+        capsys.readouterr()
+        return studio_main(["leaderboard", "amend", str(board_path), card.submission_id, "--action", "correct", "--by", "Test Group",
+                            "--reason", "better numbers", "--card", str(packages / "corrected.json")])
+
+    before = board_path.read_bytes()
+    assert amend(edited(card, lambda d: d["result"]["metrics"]["NMSE"].update(mean=-99.0))) == 2
+    assert "does not pass the checklist: aggregate" in capsys.readouterr().err and board_path.read_bytes() == before
+
+    # consistent but invented numbers pass the checklist, so they must not inherit the grade of the numbers they replace
+    def invent(data):
+        for seed in data["result"]["seeds"]:
+            seed["metrics"]["NMSE"] = -99.0
+        data["result"]["metrics"]["NMSE"].update(mean=-99.0, std=0.0, min=-99.0, max=-99.0)
+
+    assert amend(edited(card, invent)) == 0 and "evidence grade self_reported" in capsys.readouterr().out
+    entry = lb.load_board(board_path).entry(card.submission_id)
+    assert entry.status == "corrected" and entry.evidence_grade == "self_reported" and entry.submission.result.metrics["NMSE"].mean == -99.0
+    assert studio_main(review) == 2 and "outside the tolerance" in capsys.readouterr().err
+    # the right numbers get the grade back through a new recomputation; the card is not a duplicate of the entry it corrects
+    assert amend(card) == 0 and studio_main(review) == 0
+    entry = lb.load_board(board_path).entry(card.submission_id)
+    assert entry.status == "accepted" and entry.evidence_grade == "independently_recomputed" and len(entry.reviews) == 2
+    assert [h.action for h in entry.history] == ["submitted", "accepted", "corrected", "corrected", "accepted"]
+
+
+def test_a_correction_is_refused_without_a_check_and_on_another_track(submission):
+    card, path = submission
+    card = filled(card)
+    passed = SubmissionCheck(submission_id="simulated", items=[])
+    empty = lb.Leaderboard(board_id="pa", version="v-test", track="pa_modeling")
+    board = lb.add_entry(empty, card, lb.check(card, path.parent, board=empty), by="Test Group")
+    board = lb.review_entry(board, card.submission_id, Review(reviewer="R", kind="external", decision="accepted", notes="ok"))
+    amend = dict(action="correct", by="Test Group", reason="x")
+    with pytest.raises(ValueError, match="needs the checklist result"):
+        lb.amend_entry(board, card.submission_id, corrected=card, **amend)
+    moved = edited(card, lambda d: (d.update(track="dpd_surrogate"), d["result"].update(evidence_type="dpd_surrogate")))
+    with pytest.raises(ValueError, match="does not go on the pa_modeling board"):
+        lb.amend_entry(board, card.submission_id, corrected=moved, result=passed, **amend)
 
 
 def test_non_comparable_entries_are_grouped_apart_and_the_rendering_carries_uncertainty_resources_and_failures(submission):

@@ -38,7 +38,7 @@ SubmitterKind = Literal["external", "maintainer"]
 EntryStatus = Literal["submitted", "under_review", "accepted", "rejected", "retracted", "corrected"]
 EvidenceGrade = Literal["self_reported", "reviewed", "independently_recomputed"]
 TRANSITIONS: Dict[str, List[str]] = {"submitted": ["under_review", "accepted", "rejected"], "under_review": ["accepted", "rejected"],
-                                     "accepted": ["retracted", "corrected"], "corrected": ["retracted", "corrected"],
+                                     "accepted": ["retracted", "corrected"], "corrected": ["retracted", "corrected", "accepted"],
                                      "rejected": [], "retracted": []}
 
 

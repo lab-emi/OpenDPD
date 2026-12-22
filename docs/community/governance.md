@@ -111,8 +111,18 @@ An accepted entry is corrected or retracted by its submitter or by a
 maintainer with a written reason (`opendpd leaderboard amend`). The entry
 stays on the board with its new status; the numbers that were shown before
 are kept in the entry's history, on the board and in its Markdown rendering.
-Nothing is erased. A retracted entry is not ranked and cannot be corrected
-back; a new submission is the way forward.
+Nothing is erased.
+
+A corrected card passes the same checklist (§4) before it replaces the old
+one, and its evidence grade returns to `self_reported`: the earlier reviews
+and recomputations were of the previous numbers. The entry stays ranked with
+that grade shown. A new review (`opendpd leaderboard review`, with
+`--recompute` for `independently_recomputed`) accepts it again and sets the
+grade; an entry whose corrected numbers do not reproduce is corrected again
+or retracted.
+
+A retracted entry is not ranked and cannot be corrected back; a new
+submission is the way forward.
 
 ## 7. Protocol changes
 

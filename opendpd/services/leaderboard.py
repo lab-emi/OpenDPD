@@ -324,12 +324,17 @@ def seed_board(report: BenchmarkReport, *, board_id: str, version: str, track: s
                        history=[HistoryEvent(action="created", by=by, reason=f"version {version} seeded with {len(entries)} reference entries")])
 
 
-def add_entry(board: Leaderboard, card: SubmissionCard, result: SubmissionCheck, *, by: str) -> Leaderboard:
+def _admit(board: Leaderboard, card: SubmissionCard, result: SubmissionCheck) -> None:
+    """The same bar for a new entry and for a corrected one."""
     if not result.passed:
         failed = [i for i in result.items if i.status == "fail"]
         raise ValueError("the submission does not pass the checklist: " + "; ".join(f"{i.name}: {i.detail}" for i in failed))
     if card.track != board.track:
         raise ValueError(f"a {card.track} submission does not go on the {board.track} board")
+
+
+def add_entry(board: Leaderboard, card: SubmissionCard, result: SubmissionCheck, *, by: str) -> Leaderboard:
+    _admit(board, card, result)
     entry = BoardEntry(entry_id=card.submission_id, submission=card, key=ComparabilityKey.of(card),
                        history=[HistoryEvent(action="submitted", by=by,
                                              reason="; ".join(f"{i.name}: {i.detail}" for i in result.items if i.status == "warn") or "checklist passed")])
@@ -365,8 +370,9 @@ def review_entry(board: Leaderboard, entry_id: str, review: Review) -> Leaderboa
 
 
 def amend_entry(board: Leaderboard, entry_id: str, *, action: str, by: str, reason: str,
-                corrected: Optional[SubmissionCard] = None) -> Leaderboard:
-    """Retract or correct an accepted entry; what was shown before stays in the history."""
+                corrected: Optional[SubmissionCard] = None, result: Optional[SubmissionCheck] = None) -> Leaderboard:
+    """Retract or correct an accepted entry; what was shown before stays in the history. A correction needs the
+    checklist result of the corrected card and starts again as self-reported: the reviews were of the previous numbers."""
     entry = board.entry(entry_id)
     if action not in ("retract", "correct"):
         raise ValueError("action is retract or correct")
@@ -379,7 +385,11 @@ def amend_entry(board: Leaderboard, entry_id: str, *, action: str, by: str, reas
             raise ValueError("a correction needs the corrected submission card")
         if corrected.submission_id != entry.submission.submission_id or corrected.submitter != entry.submission.submitter:
             raise ValueError("a correction keeps the submission id and the submitter")
+        if result is None:
+            raise ValueError("a correction needs the checklist result of the corrected card")
+        _admit(board, corrected, result)
         update["submission"] = corrected
+        update["evidence_grade"] = "self_reported"
         update["key"] = ComparabilityKey.of(corrected)
     updated = entry.model_copy(update=update)
     return board.model_copy(update={"entries": [updated if e.entry_id == entry_id else e for e in board.entries],
