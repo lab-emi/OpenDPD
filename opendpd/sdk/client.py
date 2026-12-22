@@ -436,8 +436,8 @@ class Job:
                 raise TimeoutError(f"Run {self.run_id} is still {record['status']}; it was not cancelled")
             time.sleep(min(interval, remaining))
 
-    def apply(self, x, *, execution="auto", chunk_samples=None, timeout=120.0):
-        """Apply a succeeded run on CPU; return ``(Nx2 float32, metadata)``.
+    def apply(self, x, *, execution="auto", chunk_samples=None, timeout=120.0, device="cpu"):
+        """Apply a succeeded run; return ``(Nx2 float32, metadata)``.
 
         ``auto`` (default) runs a model with a registered streaming variant (``gru``, ``gmp``) as
         ``streaming_stateful`` and every other model as ``offline_segmented``. ``offline_segmented`` is how the run
@@ -446,9 +446,12 @@ class Job:
         a registered streaming variant. The metadata says which one produced the output (``execution``), what was
         asked for (``execution_requested``) and, for ``auto``, why (``execution_reason``), with the limitations.
         Nothing is normalised.
+
+        ``device`` is ``cpu`` (default), ``cuda``, ``mps`` or ``auto``; an accelerator only runs ``offline_segmented``.
+        Results of different devices agree to float32 rounding, not bit for bit, and the metadata names the device.
         """
         import numpy as np
-        from opendpd.services.inference import normalise_execution
+        from opendpd.services.inference import DEVICES, normalise_execution
         from .iq import as_iq
 
         timeout = _positive(timeout, "timeout")
@@ -456,6 +459,8 @@ class Job:
         if chunk_samples is not None and (isinstance(chunk_samples, bool) or int(chunk_samples) != chunk_samples
                                           or chunk_samples < 1):
             raise ValueError("chunk_samples must be a positive integer")
+        if device not in DEVICES:
+            raise ValueError(f"device must be one of {', '.join(DEVICES)}, got {device!r}")
         if self.status()["status"] != "succeeded":
             raise SDKError("run_not_finished", f"Run {self.run_id} must succeed before apply")
         x = as_iq(x)
@@ -465,7 +470,7 @@ class Job:
             completed = subprocess.run([sys.executable, "-m", "opendpd.sdk._infer",
                 "--workspace", str(self.project.workspace), "--run-id", self.run_id,
                 "--directory", str(directory), "--execution", execution,
-                "--chunk-samples", str(int(chunk_samples or 0))], stdin=subprocess.DEVNULL,
+                "--chunk-samples", str(int(chunk_samples or 0)), "--device", device], stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=_python_environment(),
                 cwd=Path(__file__).resolve().parents[2], timeout=timeout)
             if completed.returncode:
