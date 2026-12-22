@@ -13,8 +13,9 @@ from models import CascadedModel, CoreModel
 from opendpd.core.polynomial import PolynomialModel, coefficient_count
 from opendpd.runtime import device_adapters
 from opendpd.runtime.device_adapters import adapt
+from tests.fixtures.devices import mps_usable
 
-needs_mps = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs an Apple GPU")
+needs_mps = pytest.mark.skipif(not mps_usable(), reason="needs an Apple GPU")
 
 
 @pytest.fixture(autouse=True)

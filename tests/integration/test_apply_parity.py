@@ -13,11 +13,11 @@ import pytest
 from opendpd.core.registry import streaming_variant_of
 from opendpd.sdk import SDKError, open_project
 from opendpd.services import experiments
-from opendpd.services.capabilities import device_available
 from opendpd.services.evaluation import predict_test_split, trained_model
 from opendpd.services.inference import APPLY_MODELS
 from opendpd.services.streaming import stream_outputs
 from opendpd.services.workspace import Workspace
+from tests.fixtures.devices import mps_usable
 from tests.fixtures.synthetic import synthesize
 
 pytestmark = pytest.mark.integration
@@ -135,7 +135,7 @@ def test_streaming_apply_follows_the_streaming_contract(project, runs, waveform,
 @pytest.mark.parametrize("role", [0, 1], ids=["pa", "dpd"])
 @pytest.mark.parametrize("key", APPLY_MODELS)
 def test_apply_on_the_apple_gpu_matches_the_cpu_and_says_where_it_ran(runs, waveform, key, role):
-    if not device_available("mps"):
+    if not mps_usable():
         pytest.skip("needs an Apple GPU")
     expected, reference = runs[key][role].apply(waveform, execution="offline_segmented")
     actual, meta = runs[key][role].apply(waveform, execution="offline_segmented", device="mps")

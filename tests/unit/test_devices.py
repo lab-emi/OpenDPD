@@ -11,6 +11,7 @@ from opendpd.schemas.examples import experiment_train_pa_smoke
 from opendpd.services import capabilities
 from opendpd.services.config import resolve
 from opendpd.services.legacy_adapter import build_namespace, legacy_cli_tokens
+from tests.fixtures.devices import mps_usable
 
 
 def test_discovery_reports_each_visible_cuda_device_and_caches(monkeypatch):
@@ -117,6 +118,6 @@ def test_mps_check_reports_a_hang_and_a_failure(monkeypatch):
     assert capabilities.check_mps().endswith("no such kernel")
 
 
-@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs an Apple GPU")
+@pytest.mark.skipif(not mps_usable(), reason="needs an Apple GPU")
 def test_mps_check_passes_here():
     assert capabilities.check_mps() is None

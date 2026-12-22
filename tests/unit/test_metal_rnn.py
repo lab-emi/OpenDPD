@@ -7,8 +7,9 @@ import torch
 
 from backbones import deltagru, metal_gru, tres_deltagru
 from opendpd.runtime.device_adapters import adapt
+from tests.fixtures.devices import mps_usable
 
-pytestmark = pytest.mark.skipif(not torch.backends.mps.is_available(), reason="needs an Apple GPU")
+pytestmark = pytest.mark.skipif(not mps_usable(), reason="needs an Apple GPU")
 STATISTICS = ("num_dx_zeros", "num_dx_numel", "num_dh_zeros", "num_dh_numel")
 
 
@@ -174,3 +175,27 @@ def test_backbones_train_through_the_fused_kernels(monkeypatch, backbone):
     x, cotangent = [0.3 * torch.randn(3, 60, 2)], [torch.randn(3, 60, 2)]
     assert_close(run(fused, x, cotangent, torch.float32, "mps"), run(reference, x, cotangent, torch.float32, "cpu"), 2e-5)
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("backbone", ["gru", "tres_gru", "tres_deltagru", "deltagru", "lstm", "tcn", "gmp"])
+def test_training_steps_repeat_bit_for_bit_under_strict_determinism(backbone):
+    """``--re_level hard``: since PyTorch 2.15 a nondeterministic MPS operation raises in this mode."""
+    from models import CoreModel
+
+    x = 0.3 * torch.randn(4, 50, 2, device="mps")
+    initial = CoreModel(2, 8, 1, backbone).to("mps")
+    before = torch.are_deterministic_algorithms_enabled()
+    torch.use_deterministic_algorithms(True)
+    try:
+        results = []
+        for _ in range(2):
+            net = adapt(copy.deepcopy(initial), "mps")
+            optimizer = torch.optim.AdamW(net.parameters(), 1e-3)
+            for _ in range(3):
+                optimizer.zero_grad()
+                net(x).square().mean().backward()
+                optimizer.step()
+            results.append([p.detach().cpu() for p in net.parameters()])
+    finally:
+        torch.use_deterministic_algorithms(before)
+    assert all(torch.equal(a, b) for a, b in zip(*results))
