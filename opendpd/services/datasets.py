@@ -287,6 +287,28 @@ def load_version_arrays(ws: Workspace, dataset_id: str, version: str = "raw-v1")
             v.split if v else manifest.split)
 
 
+_SCANNED: Dict[str, Tuple[int, bool, bool]] = {}
+
+
+def scan_samples(ws: Workspace, dataset_id: str, version: str = "raw-v1") -> Tuple[int, bool, bool]:
+    """(NaN or infinite samples, all-zero input, all-zero output) of a data version. The answer is kept under the
+    content hash of the version: the Studio form and the sweep board validate many configurations over the same data."""
+    manifest = ws.get_dataset(dataset_id)
+    v = manifest.version(version)
+    key = v.sha256 if v is not None else manifest.raw_sha256
+    if key is None or key not in _SCANNED:
+        x, y, _ = load_version_arrays(ws, dataset_id, version)
+        bad, x_zero, y_zero = 0, True, True
+        for start in range(0, len(x), CSV_CHUNK_ROWS):
+            a, b = np.asarray(x[start:start + CSV_CHUNK_ROWS]), np.asarray(y[start:start + CSV_CHUNK_ROWS])
+            bad += int(np.count_nonzero(~(np.isfinite(a).all(axis=1) & np.isfinite(b).all(axis=1))))
+            x_zero, y_zero = x_zero and not a.any(), y_zero and not b.any()
+        if key is None:
+            return bad, x_zero, y_zero
+        _SCANNED[key] = (bad, x_zero, y_zero)
+    return _SCANNED[key]
+
+
 # --- writing versions ------------------------------------------------------------------
 
 def _write_split_dir(directory: Path, x: np.ndarray, y: np.ndarray, boundaries: Dict[str, Tuple[int, int]],

@@ -28,6 +28,7 @@ from opendpd.schemas import (
     ArtifactManifest,
     BaselineScore,
     DatasetEvidence,
+    DatasetManifest,
     DatasetSourceKind,
     DPDReference,
     EvaluationResult,
@@ -163,6 +164,34 @@ def _checkpoint_of(ws: Workspace, run_id: str, expected_task: TaskType, field: s
     return record, load_resolved(ws, run_id), checkpoints[0]
 
 
+def _data_problem(ws: Workspace, config: ExperimentConfig, manifest: DatasetManifest) -> Optional[ConfigIssue]:
+    """Data no run can use: without a segment length nothing is scored, and NaN or silent signals only fail (or
+    "succeed" with meaningless numbers) after the training time is spent."""
+    from opendpd.services.datasets import scan_samples
+
+    name, version = manifest.dataset_id, config.dataset.preprocessing_version
+    if config.task != TaskType.evaluate_measured:
+        spec = ws.dataset_version_dir(name, version) / "spec.json"      # what the trainer reads
+        if manifest.signal.nperseg is None or not spec.is_file() or not read_json(spec).get("nperseg"):
+            in_folder = manifest.source.kind == DatasetSourceKind.legacy_dir_import
+            return ConfigIssue("dataset.id", f"dataset '{name}' has no PSD segment length (nperseg); training and evaluation need it",
+                               hint="add nperseg to the spec.json of the split folder and import it again" if in_folder else
+                               "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg")
+    try:
+        bad, input_zero, output_zero = scan_samples(ws, name, version)
+    except (OSError, ValueError) as err:
+        return ConfigIssue("dataset.id", f"the samples of dataset '{name}' version '{version}' cannot be read: {err}",
+                           hint="restore the dataset files or import the data again")
+    if bad:
+        return ConfigIssue("dataset.id", f"dataset '{name}' version '{version}' has {bad:,} samples that are NaN or infinite",
+                           hint="create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME "
+                                "--interpolate-non-finite) and use it, or correct the capture")
+    if input_zero or output_zero:
+        return ConfigIssue("dataset.id", f"the {'input' if input_zero else 'output'} of dataset '{name}' is all zero; nothing can be modelled",
+                           hint="check the column mapping and the capture")
+    return None
+
+
 def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[ConfigIssue], List[ConfigIssue]]:
     """Checks the pure resolver cannot make: the device exists on this machine, the
     data version exists, and the split guard covers the frame context (plan S07:
@@ -185,6 +214,9 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
                                   f"dataset '{manifest.dataset_id}' has no version '{version}'",
                                   hint=f"available: {names}"))
         return errors, warnings
+    problem = _data_problem(ws, config, manifest)
+    if problem is not None:
+        return errors + [problem], warnings
     split = dv.split if dv is not None else manifest.split
     from opendpd.core.polynomial import POLYNOMIAL_KEYS, context_samples
 
