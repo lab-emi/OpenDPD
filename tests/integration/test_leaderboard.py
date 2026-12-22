@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from opendpd.schemas import BenchmarkReport, Recomputation, Review, RunStatus, SubmissionCard, SubmissionCheck
+from opendpd.cli import studio_main
+from opendpd.schemas import BenchmarkReport, MetricStatus, Recomputation, Review, RunStatus, SeedScore, SubmissionCard, SubmissionCheck
 from opendpd.services import leaderboard as lb
 from opendpd.services.experiments import create_run, execute_run
 from opendpd.services.recipes import instantiate
@@ -15,6 +16,7 @@ from opendpd.services.workspace import Workspace
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[2]
 REPORT = ROOT / "benchmark" / "regression" / "cpu-regression-dpa-200mhz" / "report.json"
+BOARDS = ROOT / "docs" / "leaderboard" / "v2026.09"
 STATEMENTS = {"method": {"description": "GRU of the smoke recipe", "licence": "Apache-2.0"},
               "licence": {"code": "Apache-2.0", "weights": "Apache-2.0", "data": "built-in", "redistribution_allowed": True,
                           "statement": "everything redistributable"},
@@ -54,6 +56,16 @@ def filled(card: SubmissionCard, **changes) -> SubmissionCard:
     return SubmissionCard.model_validate(data)
 
 
+def edited(card: SubmissionCard, edit) -> SubmissionCard:
+    data = card.model_dump(mode="json")
+    edit(data)
+    return SubmissionCard.model_validate(data)
+
+
+def item(result: SubmissionCheck, name: str):
+    return next(i for i in result.items if i.name == name)
+
+
 def test_prepare_drafts_the_card_from_the_runs_and_the_check_blocks_on_todo_statements(submission, runs):
     card, path = submission
     assert card.track == "pa_modeling" and [s.run_id for s in card.result.seeds] == runs and [s.seed for s in card.result.seeds] == [0, 1]
@@ -85,6 +97,79 @@ def test_the_check_recomputes_every_package_in_a_fresh_workspace_and_catches_an_
     data = card.model_dump(mode="json")
     data["packages"][0]["sha256"] = "0" * 64
     assert "sha256 differs" in next(i for i in lb.check(SubmissionCard.model_validate(data), path.parent).items if i.name == "packages").detail
+
+
+def test_an_edited_aggregate_blocks_the_check_and_the_recomputation(submission, tmp_path, capsys):
+    card, path = submission
+    card = filled(card)
+    forged = edited(card, lambda d: d["result"]["metrics"]["NMSE"].update(mean=-99.0))
+    assert lb.check(card, path.parent).passed and not lb.check(forged, path.parent).passed
+    failed = item(lb.check(forged, path.parent), "aggregate")
+    assert failed.status == "fail" and "NMSE: mean is -99.0, the per-seed values give" in failed.detail
+    # every per-seed value reproduces exactly, so only the aggregate can stop the recomputation
+    rec = lb.recompute(forged, path.parent, by="Reviewer", kind="external", workspace=tmp_path / "fresh")
+    assert rec.max_abs_delta == 0.0 and not rec.within_tolerance and "NMSE: mean is -99.0" in rec.note
+    (path.parent / "forged.json").write_text(forged.model_dump_json(), encoding="utf-8")
+    assert studio_main(["leaderboard", "check", str(path.parent / "forged.json")]) == 1
+    assert "[fail] aggregate" in capsys.readouterr().out
+
+    for change in (lambda d: d["result"]["metrics"]["IBE"].update(std=0.0), lambda d: d["result"]["metrics"]["IBE"].update(std=None),
+                   lambda d: d["result"]["metrics"]["IBE"].update(min=-99.0), lambda d: d["result"]["metrics"]["IBE"].update(max=float("nan")),
+                   lambda d: d["result"]["metrics"].pop("IBE"), lambda d: d["result"]["seeds"][0]["metrics"].pop("IBE"),
+                   lambda d: d["result"]["seeds"][0]["metrics"].update(IBE=float("nan"))):
+        failed = item(lb.check(edited(card, change), path.parent), "aggregate")
+        assert failed.status == "fail" and "IBE" in failed.detail and "NMSE" not in failed.detail
+
+
+def test_every_seed_needs_the_package_of_its_own_run(submission):
+    card, path = submission
+    card = filled(card)
+
+    def invented_seed(data):
+        extra = {**data["result"]["seeds"][0], "seed": 7, "run_id": "run-never-packaged"}
+        extra["metrics"] = {name: -99.0 for name in extra["metrics"]}
+        data["result"]["seeds"].append(extra)
+        stats = lb.aggregate([SeedScore.model_validate(s) for s in data["result"]["seeds"]])
+        data["result"]["metrics"] = {name: s.model_dump() for name, s in stats.items()}
+
+    padded = edited(card, invented_seed)
+    result = lb.check(padded, path.parent)
+    assert not result.passed
+    assert item(result, "aggregate").status == "ok" and item(result, "seeds").status == "ok"
+    assert item(result, "packages").status == "fail" and "seed 7: no share package for run run-never-packaged" in item(result, "packages").detail
+    rec = lb.recompute(padded, path.parent, by="Reviewer", kind="external")
+    assert not rec.within_tolerance and "no share package" in rec.note
+    relabelled = edited(card, lambda d: d["result"]["seeds"][1].update(seed=5))
+    assert not lb.check(relabelled, path.parent).passed
+    assert "seed number differs from seed 5" in item(lb.check(relabelled, path.parent), "packages").detail
+
+
+def test_a_metric_without_a_value_on_every_seed_is_left_out_of_the_aggregate(ws, runs, tmp_path, monkeypatch):
+    stored = lb.experiments.load_result
+
+    def ibe_failed_on_the_second_seed(ws, run_id, *args):
+        result = stored(ws, run_id, *args)
+        if run_id != runs[1]:
+            return result
+        return result.model_copy(update={"metrics": [
+            m if m.name != "IBE" else m.model_copy(update={"value": None, "status": MetricStatus.failed, "reason": "test"}) for m in result.metrics]})
+
+    monkeypatch.setattr(lb.experiments, "load_result", ibe_failed_on_the_second_seed)
+    card, path = lb.prepare(ws, runs, tmp_path, submission_id="partial", submitter="Test Group")
+    assert card.result.seeds[0].metrics["IBE"] is not None and card.result.seeds[1].metrics["IBE"] is None
+    assert "IBE" not in card.result.metrics and card.result.metrics["NMSE"].n == 2
+    assert item(lb.check(card, path.parent), "aggregate").status == "ok"
+
+
+def test_the_checked_in_boards_and_the_example_card_pass_the_aggregate_check():
+    seen = 0
+    for path in sorted(BOARDS.glob("*.json")):
+        for entry in lb.load_board(path).entries:
+            assert lb.check(entry.submission, path.parent).passed
+            seen += 1
+    assert seen == 4
+    example = ROOT / "docs" / "community" / "submission-example.json"
+    assert item(lb.check(lb.load_card(example), example.parent), "aggregate").status == "ok"
 
 
 def test_a_board_seeded_from_the_report_is_a_reference_benchmark_whose_entries_trace_to_the_report(tmp_path):

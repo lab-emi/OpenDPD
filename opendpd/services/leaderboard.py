@@ -4,6 +4,7 @@ entries, and render every board to Markdown. Boards are files; nothing here talk
 
 from __future__ import annotations
 
+import math
 import shutil
 import statistics
 import tempfile
@@ -94,7 +95,7 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
         method=MethodCard(name=get_model(model_key).display_name, description=TODO, licence=TODO), model=model_card, data=data_card,
         result=ResultSummary(metric_profile_id=profile_id, metric_profile_version=profile.version,
                              split_version=resolved.dataset.split_version, evidence_type=TRACK_EVIDENCE[TASK_TRACK[task]],
-                             seeds=seeds, metrics=aggregate(seeds),
+                             seeds=seeds, metrics=_card_aggregate(seeds),
                              resources=ResourceBudget(device=device, mean_wall_clock_s=statistics.fmean(walls) if walls else None)),
         packages=packages, licence=LicenceCheck(code=TODO, weights=TODO, data=TODO, redistribution_allowed=False, statement=TODO),
         conflict_of_interest=TODO, citation=TODO, isolated_validation=TODO)
@@ -116,6 +117,34 @@ def _field(card: SubmissionCard, dotted: str) -> str:
     return str(obj)
 
 
+def _card_aggregate(seeds: List[SeedScore]) -> Dict[str, MetricStats]:
+    """A metric without a value on every seed has no aggregate: a mean over fewer seeds than the card lists misleads."""
+    return {name: stats for name, stats in aggregate(seeds).items() if stats.n == len(seeds)}
+
+
+def _agrees(got: Optional[float], want: Optional[float]) -> bool:
+    return got is want if got is None or want is None else abs(got - want) <= RECOMPUTE_TOLERANCE    # NaN never agrees
+
+
+def _aggregate_problems(card: SubmissionCard) -> List[str]:
+    """The board shows and ranks by the aggregate, while a recomputation reproduces the per-seed values: the first must
+    follow from the second."""
+    seeds, shown = card.result.seeds, card.result.metrics
+    problems = [f"seed {s.seed}: {name} is not a finite number" for s in seeds for name, v in s.metrics.items()
+                if v is not None and not math.isfinite(v)]
+    want = _card_aggregate(seeds)
+    for name in sorted({*want, *shown}):
+        ref, got = want.get(name), shown.get(name)
+        if ref is None:
+            problems.append(f"{name}: aggregated without a value on every seed")
+        elif got is None:
+            problems.append(f"{name}: missing from the aggregate")
+        else:
+            problems += [f"{name}: {f} is {getattr(got, f)}, the per-seed values give {getattr(ref, f)}"
+                         for f in ("mean", "std", "min", "max") if not _agrees(getattr(got, f), getattr(ref, f))]
+    return problems
+
+
 def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, workspace: Optional[Path] = None) -> Recomputation:
     """Import every package into a fresh workspace and re-score the run under the card's profile."""
     if not card.packages:
@@ -130,7 +159,7 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
         workspace = Path(tmp)
     ws = Workspace.open_or_create(Path(workspace))
     deltas: List[float] = []
-    notes: List[str] = []
+    notes: List[str] = _aggregate_problems(card)
     try:
         for ref in card.packages:
             seed = next(s for s in card.result.seeds if s.run_id == ref.run_id)
@@ -169,7 +198,8 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
     items.append(CheckItem(name="statements", status="fail" if todo else "ok",
                            detail=f"still TODO: {', '.join(todo)}" if todo else "every statement is filled in"))
     if card.packages:
-        problems: List[str] = []
+        covered = {ref.run_id for ref in card.packages}
+        problems = [f"seed {s.seed}: no share package for run {s.run_id}" for s in card.result.seeds if s.run_id not in covered]
         for ref in card.packages:
             from opendpd.safe_paths import contained_path
             try:
@@ -191,18 +221,21 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
             seed = next(s for s in card.result.seeds if s.run_id == ref.run_id)
             if manifest.kind != "share":
                 problems.append(f"{ref.path}: a {manifest.kind} package is private; submit the share package")
-            if manifest.run_id != ref.run_id or manifest.config_sha256 != seed.config_sha256:
-                problems.append(f"{ref.path}: run or configuration hash differs from seed {seed.seed}")
+            if (manifest.run_id, manifest.config_sha256, manifest.seed) != (ref.run_id, seed.config_sha256, seed.seed):
+                problems.append(f"{ref.path}: run, configuration hash or seed number differs from seed {seed.seed}")
             if manifest.dataset.dataset_id != card.data.dataset_id or (card.data.raw_sha256 and manifest.dataset.raw_sha256 != card.data.raw_sha256):
                 problems.append(f"{ref.path}: dataset differs from the data card")
             if manifest.metric_profile_id not in (None, card.result.metric_profile_id):
                 problems.append(f"{ref.path}: result profile {manifest.metric_profile_id} differs from the card")
         items.append(CheckItem(name="packages", status="fail" if problems else "ok",
-                               detail="; ".join(problems) if problems else f"{len(card.packages)} share package(s), hashes and run ids match"))
+                               detail="; ".join(problems) if problems else f"{len(card.packages)} share package(s), one per seed; hashes and run ids match"))
     else:
         items.append(CheckItem(name="packages", status="ok",
                                detail=f"maintainers' entry copied from benchmark-v1 report {card.benchmark_report_sha256[:12]}; "
                                       "the report's per-seed runs are the traceability"))
+    wrong = _aggregate_problems(card)
+    items.append(CheckItem(name="aggregate", status="fail" if wrong else "ok",
+                           detail="; ".join(wrong) if wrong else "mean, std, min and max follow from the per-seed values"))
     n = len(card.result.seeds)
     items.append(CheckItem(name="seeds", status="ok" if n >= MIN_SEEDS else "warn",
                            detail=f"{n} seed(s)" + ("" if n >= MIN_SEEDS else f": uncertainty is not established below {MIN_SEEDS}")))
