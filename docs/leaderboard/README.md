@@ -27,7 +27,8 @@ review, correction and versioning path is real before anybody uses it.
 
 A version is a directory. Its boards are sealed by a hash that covers every
 entry, review and history event; a new version is a new directory that
-names the hash it supersedes. Nothing here is overwritten or deleted.
+names the hash it supersedes. Nothing here is overwritten or deleted, and
+`opendpd leaderboard seed` refuses to write over an existing board.
 
 ## How entries are shown
 

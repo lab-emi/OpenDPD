@@ -193,6 +193,24 @@ def test_a_board_seeded_from_the_report_is_a_reference_benchmark_whose_entries_t
     assert (tmp_path / "boards" / "pa.md").read_text().startswith("# pa v-test — reference benchmark")
 
 
+def test_seeding_never_overwrites_a_board_or_a_document(tmp_path, capsys):
+    def seed(out: Path) -> int:
+        return studio_main(["leaderboard", "seed", str(REPORT), "--track", "pa_modeling", "--board-id", "pa", "--version", "v-test", "--out", str(out)])
+
+    out = tmp_path / "v-test" / "pa.json"
+    assert seed(out) == 0
+    board = lb.load_board(out)
+    assert board.board_id == "pa" and len(board.entries) == 2
+    lb.write_board(lb.amend_entry(board, "pa-gru", action="retract", by="Maintainer", reason="history that must survive"), out)
+    before = {p: p.read_bytes() for p in (out, out.with_suffix(".md"))}
+    capsys.readouterr()
+    assert seed(out) == 2 and "already exists" in capsys.readouterr().err
+    assert {p: p.read_bytes() for p in before} == before
+    (tmp_path / "README.md").write_text("notes", encoding="utf-8")
+    assert seed(tmp_path / "README.json") == 2 and not (tmp_path / "README.json").exists()
+    assert (tmp_path / "README.md").read_text(encoding="utf-8") == "notes"
+
+
 def test_review_correction_and_retraction_keep_history_and_the_bar_counts_external_entries_only(submission):
     card, path = submission
     report = BenchmarkReport.model_validate(json.loads(REPORT.read_text()))

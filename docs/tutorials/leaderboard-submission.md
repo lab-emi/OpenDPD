@@ -52,17 +52,17 @@ A version starts from a hash-bound benchmark-v1 report; its entries are the
 maintainers' reference results, marked `self_reported`:
 
 ```bash
-opendpd leaderboard seed benchmark/regression/cpu-regression-dpa-200mhz/report.json --track pa_modeling --board-id opendpd-pa-modeling --version v2026.09 --out docs/leaderboard/v2026.09/pa_modeling.json
+opendpd leaderboard seed benchmark/regression/cpu-regression-dpa-200mhz/report.json --track pa_modeling --board-id opendpd-pa-modeling --version v2027.01 --supersedes <board-sha256-of-v2026.09> --out docs/leaderboard/v2027.01/pa_modeling.json
 ```
 
 The JSON is sealed; the Markdown rendering is written next to it. A new
 version is a new directory (`--supersedes` names the previous board hash);
-an old one is never overwritten.
+an old one is never overwritten: `seed` refuses an `--out` that exists.
 
 ## 4. Add, review, amend (maintainer)
 
 ```bash
-opendpd leaderboard add docs/leaderboard/v2026.09/pa_modeling.json submission/submission.json
+opendpd leaderboard add docs/leaderboard/v2027.01/pa_modeling.json submission/submission.json
 ```
 
 runs the checklist against the board (duplicates are refused) and adds the
@@ -72,7 +72,7 @@ decision; with `--recompute` the packages (found next to the board, or under
 `independently_recomputed`:
 
 ```bash
-opendpd leaderboard review docs/leaderboard/v2026.09/pa_modeling.json mygroup-gru-2026-09 --reviewer "A Reviewer" --kind external --decision accepted --notes "checklist passed; recomputed on my machine" --recompute --packages ../../../submission
+opendpd leaderboard review docs/leaderboard/v2027.01/pa_modeling.json mygroup-gru-2026-09 --reviewer "A Reviewer" --kind external --decision accepted --notes "checklist passed; recomputed on my machine" --recompute --packages ../../../submission
 ```
 
 An accepted entry is corrected (`--action correct --card corrected.json`)
@@ -81,7 +81,7 @@ corrected card must pass the checklist, with its packages next to it, and
 the entry is `self_reported` until `review` accepts it again:
 
 ```bash
-opendpd leaderboard amend docs/leaderboard/v2026.09/pa_modeling.json mygroup-gru-2026-09 --action retract --by "My Group" --reason "wrong dataset version"
+opendpd leaderboard amend docs/leaderboard/v2027.01/pa_modeling.json mygroup-gru-2026-09 --action retract --by "My Group" --reason "wrong dataset version"
 ```
 
 The board's first line says whether it is a reference benchmark or a

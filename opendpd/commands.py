@@ -909,6 +909,9 @@ def cmd_leaderboard(args) -> int:
                 show(result)
             return 0 if result.passed else 1
         if args.leaderboard_command == "seed":
+            for path in (Path(args.out), Path(args.out).with_suffix(".md")):
+                if path.exists():
+                    raise WorkspaceError(f"{path} already exists; a new board version is a new file, never an overwrite")
             report = BenchmarkReport.model_validate(read_json(Path(args.report)))
             board = lb.write_board(lb.seed_board(report, board_id=args.board_id, version=args.version, track=args.track,
                                                  supersedes=args.supersedes), Path(args.out))
@@ -1271,7 +1274,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--board-id", dest="board_id", required=True)
     q.add_argument("--version", required=True, help="e.g. v2026.09; a new version is a new file, never an overwrite")
     q.add_argument("--supersedes", default=None, help="board_sha256 of the previous version")
-    q.add_argument("--out", required=True, help="board JSON; the Markdown rendering is written next to it")
+    q.add_argument("--out", required=True, help="new board JSON, refused when it or its Markdown rendering (written next to it) exists")
     q = lp.add_parser("add", help="check a submission against the board and add it as `submitted`")
     q.add_argument("board")
     q.add_argument("card")
