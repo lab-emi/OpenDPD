@@ -275,6 +275,7 @@ def trained_model(ws: Workspace, run_id: str) -> TrainedModel:
     ns = build_namespace(resolved, dataset_dir=ws.dataset_version_dir(dataset.dataset_id, resolved.dataset.preprocessing_version),
                          dataset_name=dataset.dataset_id)
     ns.plot = False
+    ns.accelerator = "cpu"              # the network is built on the CPU and moved by its callers; the training device may be absent
     checkpoint = _checkpoint_path(ws, run_id, resolved, manifest)
     dpd_task = resolved.task in (TaskType.train_dpd, TaskType.run_dpd)
     with run_in_directory(run_dir):
@@ -500,7 +501,8 @@ def comparison_csv(report: ComparisonReport, reference_id: Optional[str] = None,
 
 
 def evaluate_run(ws: Workspace, run_id: str, profile_id: str) -> EvaluationResult:
-    """Re-score a succeeded run under ``profile_id`` from its stored checkpoint (nothing is written)."""
+    """Re-score a succeeded run under ``profile_id`` from its stored checkpoint (nothing is written). A machine
+    without the run's accelerator scores it on the CPU, and the result says so."""
     record = load_run(ws, run_id)
     if record.status != RunStatus.succeeded:
         raise WorkspaceError(f"run '{run_id}' has no evaluable result (status {record.status.value})")
@@ -514,8 +516,17 @@ def evaluate_run(ws: Workspace, run_id: str, profile_id: str) -> EvaluationResul
 
         signals = measurements.load_signals(ws, run_id, resolved)
         return measurements.result_for_measured(ws, run_id, resolved, manifest, signals, profile_id)
+    from opendpd.services.capabilities import device_available
+
+    recorded = resolved.execution.device_spec
+    absent = not device_available(recorded)
+    if absent:
+        resolved = resolved.model_copy(update={"execution": resolved.execution.model_copy(update={"device": "cpu", "device_index": 0})})
     predictions = predict_test_split(ws, run_id, resolved, manifest)
-    return result_for(ws, run_id, resolved, manifest, predictions, profile_id)
+    result = result_for(ws, run_id, resolved, manifest, predictions, profile_id)
+    if absent:
+        result.limitations.append(f"re-scored on cpu: the run's device '{recorded}' is not available on this machine")
+    return result
 
 
 def available_profiles(ws: Workspace, run_id: str) -> List[str]:

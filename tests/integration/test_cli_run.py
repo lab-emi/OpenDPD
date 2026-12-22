@@ -132,6 +132,33 @@ def test_result_metrics_come_from_the_registry_and_agree_with_the_training_log(w
     assert "legacy-opendpd-v1 v1 (frozen)" in out and "general-spectral-v1 v1" in out and "ACPR_L" in out
 
 
+def test_a_run_is_usable_on_a_machine_without_its_accelerator(workspace, pa_run, monkeypatch, capsys):
+    """Weights trained on CUDA / MPS are scored and loaded on the CPU elsewhere, and the result names the CPU."""
+    import torch
+    from opendpd.services import capabilities
+    from opendpd.services.evaluation import trained_model
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(capabilities, "_device_cache", {"cuda": {"detected": False, "count": 0}, "mps": {"detected": False}})
+    path = workspace.run_dir(pa_run.run_id) / "config.resolved.json"
+    original = path.read_text()
+    moved = json.loads(original)
+    moved["execution"].update(device="cuda", device_index=1)
+    path.write_text(json.dumps(moved))
+    try:
+        core = trained_model(workspace, pa_run.run_id).evaluated
+        assert {p.device.type for p in core.parameters()} == {"cpu"}
+        capsys.readouterr()
+        assert studio_main(["evaluate", pa_run.run_id, "--workspace", str(workspace.root), "--profile", "legacy-opendpd-v1", "--json"]) == 0
+    finally:
+        path.write_text(original)
+    scored = json.loads(capsys.readouterr().out)
+    assert scored["device"] == "cpu" and any("re-scored on cpu" in lim and "cuda:1" in lim for lim in scored["limitations"])
+    stored = load_result(workspace, pa_run.run_id)
+    assert {m["name"]: m["value"] for m in scored["metrics"]} == pytest.approx({m.name: m.value for m in stored.metrics}, abs=1e-9)
+    assert not any("re-scored" in lim for lim in stored.limitations)
+
+
 def test_thread_budget_is_applied_by_the_executor(workspace):
     """``execution.num_threads`` is not decoration: the executor hands it to torch before training,
     on every launch path (CLI, API and the GUI worker all call ``execute_run``)."""

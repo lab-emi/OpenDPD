@@ -65,6 +65,10 @@ are refused with the reason. The same run always gives the same bytes. In MATLAB
 `model = opendpd.load("apa-dpd.opendpd.zip"); opendpd.verify(model); u = opendpd.apply(model, x);` (a `gru` or `gmp` runs as
 a stream by default, the other models the way the run was scored; `Execution=` chooses explicitly).
 
+A finished run does not need the accelerator it was trained on. `opendpd evaluate` scores it on the CPU when the
+device is absent, and the result names `cpu` as its device and says so in its limitations; `export-model`,
+`deploy` and the SDK's `apply_waveform` always load the weights on the CPU.
+
 ## 3. Write your own configuration
 
 ```bash
