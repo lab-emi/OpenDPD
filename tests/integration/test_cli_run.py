@@ -530,6 +530,25 @@ def test_cli_run_and_validate(workspace, tmp_path, capsys):
     assert "model.key" in err and "unknown model" in err
 
 
+@pytest.mark.parametrize("flags", [["--device", "cpu"], ["--seed", "3"], ["--dataset", "other"], ["--recipe", "pa-gru-smoke-v1"],
+                                   ["--pa-run", "run-x", "--seed", "0"]])
+def test_options_a_config_file_would_override_are_refused(workspace, tmp_path, capsys, flags):
+    path = tmp_path / "exp.json"
+    path.write_text(instantiate("pa-gru-smoke-v1", "dpa-200mhz").model_dump_json())
+    before = workspace.list_run_ids()
+    for command in ("validate", "run"):
+        assert studio_main([command, "--config", str(path), "--workspace", str(workspace.root), *flags]) == 2
+        err = capsys.readouterr().err
+        assert "cannot be combined with --config" in err and all(f in err for f in flags if f.startswith("--"))
+    assert workspace.list_run_ids() == before
+    assert studio_main(["validate", "--config", str(path), "--name", "label", "--workspace", str(workspace.root)]) == 0
+
+
+def test_a_recipe_still_runs_on_the_cpu_by_default(workspace, capsys):
+    assert studio_main(["validate", "--recipe", "pa-gru-smoke-v1", "--dataset", "dpa-200mhz", "--workspace", str(workspace.root), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["resolved"]["execution"]["device"] == "cpu"
+
+
 def test_qat_binds_float_weights_runs_reconstructs_and_packages(workspace, pa_run, tmp_path):
     import torch
     from opendpd.schemas import ModelSpec

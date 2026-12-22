@@ -177,11 +177,15 @@ def _load_config(args):
     from opendpd.services.recipes import instantiate
 
     if args.config:
+        ignored = [flag for flag, value in (("--recipe", args.recipe), ("--dataset", args.dataset), ("--pa-run", args.pa_run),
+                                            ("--device", args.device), ("--seed", args.seed)) if value is not None]
+        if ignored:
+            raise ValueError(f"{', '.join(ignored)} cannot be combined with --config; set the value in {args.config} instead")
         return ExperimentConfig.model_validate(json.loads(Path(args.config).read_text(encoding="utf-8")))
     if args.recipe:
         if not args.dataset:
             raise ValueError("--dataset is required with --recipe")
-        return instantiate(args.recipe, args.dataset, pa_run_id=args.pa_run, device=args.device,
+        return instantiate(args.recipe, args.dataset, pa_run_id=args.pa_run, device=args.device or "cpu",
                            seed=args.seed, name=args.name)
     raise ValueError("provide --config PATH or --recipe ID --dataset ID")
 
@@ -1309,8 +1313,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--recipe", help="reference recipe id (see `opendpd recipes`)")
         p.add_argument("--dataset", help="workspace dataset id (with --recipe)")
         p.add_argument("--pa-run", dest="pa_run", help="PA run id for DPD recipes")
-        p.add_argument("--device", default="cpu", choices=["cpu", "cuda", "mps"])
-        p.add_argument("--seed", type=int, default=None)
+        p.add_argument("--device", default=None, choices=["cpu", "cuda", "mps"], help="with --recipe (default: cpu)")
+        p.add_argument("--seed", type=int, default=None, help="with --recipe")
         p.add_argument("--name", default=None)
         p.add_argument("--json", action="store_true")
         if name == "run":

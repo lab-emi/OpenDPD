@@ -91,6 +91,9 @@ opendpd run --config experiment.json --workspace ./my-workspace
 }
 ```
 
+The file is the whole configuration: `--recipe`, `--dataset`, `--pa-run`, `--device` and `--seed` belong to the
+recipe form and are refused next to `--config`.
+
 Model keys and their parameters come from the registry (`opendpd models`).
 Checkpoint selection is fixed by protocol (validation NMSE for PA models,
 validation ACLR for DPD models) and cannot be changed in a config.
