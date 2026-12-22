@@ -96,3 +96,30 @@ jobs:
           if [ -f /tmp/live-gui.pid ]; then
             kill "$(cat /tmp/live-gui.pid)" 2>/dev/null || true
           fi
+
+  report-failure:
+    name: Report a failed scheduled run
+    needs: extended
+    # Only the schedule of this repository, once per run. A job that timed out counts; a run cancelled by hand does not.
+    if: >-
+      github.event_name == 'schedule' && github.repository == 'lab-emi/OpenDPD' && github.run_attempt == 1
+      && !cancelled() && needs.extended.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or comment on the one that is still open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Weekly tests are failing
+        run: |
+          body="The scheduled Weekly run failed at commit $GITHUB_SHA: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          reported="$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" --jq \
+            '.[] | select(.title == env.TITLE and .user.login == "github-actions[bot]" and (.pull_request | not)) | .number')"
+          if [ -n "$reported" ]; then
+            gh issue comment "${reported%%$'\n'*}" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"$'\n\nLater failures are added as comments. Close this issue once the cause is fixed.'
+          fi
