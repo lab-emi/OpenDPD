@@ -84,7 +84,7 @@ reviewer records it, with their decision, under their name:
 | Item | Blocks? | What it checks |
 |---|---|---|
 | statements | yes | no `TODO` left in the method, data, licence, conflict, citation and isolation statements |
-| packages | yes | every seed has the package of its own run; every package exists, its hash matches the card, it is a **share** package, its run id, configuration hash, seed number, dataset and profile match the card's seed |
+| packages | yes | every seed has the package of its own run; every package exists, its hash matches the card, it is a **share** package, its run id, configuration hash, seed number, dataset and profile match the card's seed; its task belongs to the card's track; it is not **mock** evidence |
 | aggregate | yes | mean, standard deviation, minimum and maximum of every metric follow from the card's per-seed values within `1e-6`; a metric without a value on every seed is not aggregated |
 | duplicate | yes | the submission id and the package hashes are not on the board already |
 | recomputation | yes, when run | every package imported into a **fresh workspace** and re-scored from its checkpoint under the card's profile; every per-seed metric within `1e-6` dB of the card, and the aggregate item holds |
@@ -92,6 +92,15 @@ reviewer records it, with their decision, under their name:
 | data | no | non-public data is marked; public data without a raw hash cannot be matched |
 | licence | no | no redistribution means the board links, it does not host |
 | isolation | no | recorded; an organisational rule the software cannot verify, the reviewer confirms it |
+
+Mock evidence is an `evaluate_measured` run over captures of the mock
+instrument adapter. `prepare` refuses such a run, and the check refuses its
+package: the run's resolved configuration (`measurement.source`) and its
+stored result (`is_mock`), both inside the share package, say so. A
+`dpd_measured` card without packages is refused, because nothing else shows
+where its captures came from. The software only knows what the run recorded;
+that a capture declared as an operator's is one is the submitter's
+statement, and the reviewer confirms it.
 
 Decisions: `accepted`, `rejected`, `needs_changes`. An acceptance never
 rests on a failed recomputation (the tool refuses it).

@@ -2,17 +2,24 @@
 hash-bound report, reviews, corrections and retractions with their history, and the label from the entries."""
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from opendpd.cli import studio_main
-from opendpd.schemas import BenchmarkReport, MetricStatus, Recomputation, Review, RunStatus, SeedScore, SubmissionCard, SubmissionCheck
+from opendpd.core.measurement import to_iq
+from opendpd.schemas import (ArtifactKind, BenchmarkReport, CaptureRef, MeasurementConditions, MetricStatus, Recomputation, Review, RunStatus,
+                             SeedScore, SubmissionCard, SubmissionCheck)
 from opendpd.schemas.benchmark import canonical_sha256
 from opendpd.services import leaderboard as lb
 from opendpd.services.experiments import create_run, execute_run
-from opendpd.services.recipes import instantiate
-from opendpd.services.workspace import Workspace, WorkspaceError
+from opendpd.services.measurements import measurement_config, read_played
+from opendpd.services.packages import export_run
+from opendpd.services.recipes import instantiate, run_dpd_config
+from opendpd.services.workspace import Workspace, WorkspaceError, sha256_file
+from tests.integration.test_packages import _rewrite_package
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +46,29 @@ def runs(ws):
         assert record.status == RunStatus.succeeded, record.error
         ids.append(record.run_id)
     return ids
+
+
+@pytest.fixture(scope="module")
+def measured(ws, runs):
+    """One capture of an applied DPD scored twice: declared as an operator's capture and as the mock adapter's."""
+    config = instantiate("dpd-gru-smoke-v1", "dpa-200mhz", pa_run_id=runs[0], seed=0)
+    config.training.epochs, config.training.train_samples = 1, 4096
+    trained = execute_run(ws, create_run(ws, config).run_id)
+    applied = execute_run(ws, create_run(ws, run_dpd_config("dpa-200mhz", trained.run_id)).run_id)
+    assert applied.status == RunStatus.succeeded, applied.error
+    export = lb.experiments.load_artifacts(ws, applied.run_id).by_kind(ArtifactKind.dpd_output)[0]
+    _, u = read_played(ws.run_dir(applied.run_id) / export.file.path)
+    (ws.imports_dir / "captures").mkdir(parents=True, exist_ok=True)
+    np.save(ws.imports_dir / "captures" / "with.npy", to_iq(np.roll(np.tile(2.0 * (u - 0.12 * np.abs(u) ** 2 * u), 2), 37)))
+    conditions = MeasurementConditions(pa="synthetic cubic PA (test)", capture_chain="synthetic", sample_rate_hz=800e6, drive="digital full scale",
+                                       calibration="none", measured_at=datetime(2026, 9, 6, 12, 0, tzinfo=timezone.utc), operator="pytest")
+    out = {}
+    for source in ("manual", "mock_adapter"):
+        config = measurement_config(ws, applied.run_id, with_dpd=CaptureRef(path="captures/with.npy"), without_dpd=None, conditions=conditions, source=source)
+        record = execute_run(ws, create_run(ws, config).run_id)
+        assert record.status == RunStatus.succeeded, record.error
+        out[source] = record.run_id
+    return out
 
 
 @pytest.fixture(scope="module")
@@ -171,6 +201,57 @@ def test_the_checked_in_boards_and_the_example_card_pass_the_aggregate_check():
     assert seen == 4
     example = ROOT / "docs" / "community" / "submission-example.json"
     assert item(lb.check(lb.load_card(example), example.parent), "aggregate").status == "ok"
+
+
+def test_mock_evidence_is_refused_by_prepare_and_by_check(ws, measured, submission, tmp_path, capsys):
+    card, path = lb.prepare(ws, [measured["manual"]], tmp_path, submission_id="measured", submitter="Test Group")
+    card = filled(card)
+    assert card.track == "dpd_measured" and lb.check(card, path.parent).passed
+    assert lb.recompute(card, path.parent, by="Reviewer", kind="external").within_tolerance
+    mock = measured["mock_adapter"]
+    assert studio_main(["leaderboard", "prepare", mock, "--workspace", str(ws.root), "--out", str(tmp_path / "mock"), "--id", "mock",
+                        "--submitter", "Test Group"]) == 2
+    assert "mock evidence" in capsys.readouterr().err and not list((tmp_path / "mock").glob("*"))
+
+    # a card written by hand around the exported mock run: nothing on it says mock, the package does
+    package = tmp_path / f"{mock}-share.zip"
+    export_run(ws, mock, package, kind="share")
+
+    def card_around(run_id: str, package: Path) -> SubmissionCard:
+        def edit(data):
+            data["result"]["seeds"][0].update(run_id=run_id, config_sha256=lb.experiments.load_run(ws, run_id).config_sha256)
+            data["packages"] = [{"path": package.name, "sha256": sha256_file(package), "run_id": run_id}]
+        return edited(card, edit)
+
+    by_hand = card_around(mock, package)
+    result = lb.check(by_hand, tmp_path)
+    assert not result.passed and [i.name for i in result.items if i.status == "fail"] == ["packages"]
+    assert item(result, "packages").detail == f"{package.name}: mock evidence: the captures come from the mock instrument adapter, not from a physical PA"
+    rec = lb.recompute(by_hand, tmp_path, by="Reviewer", kind="external")
+    assert not rec.within_tolerance and "mock evidence" in rec.note
+
+    # the configuration or the result alone is enough, and an unreadable result does not pass as real
+    export_run(ws, measured["manual"], tmp_path / "manual.zip", kind="share")
+    for source, content, expected in ((mock, {"is_mock": False}, "mock evidence"), (measured["manual"], {"is_mock": True}, "mock evidence"),
+                                      (measured["manual"], ["no result"], "cannot be read")):
+        def replace_result(members):
+            name = f"run/{source}/result.json"
+            members[name] = json.dumps({**json.loads(members[name]), **content} if isinstance(content, dict) else content).encode()
+
+        _rewrite_package(package if source == mock else tmp_path / "manual.zip", tmp_path / "edited.zip", replace_result)
+        failed = item(lb.check(card_around(source, tmp_path / "edited.zip"), tmp_path), "packages")
+        assert failed.status == "fail" and expected in failed.detail
+
+
+def test_a_measured_card_is_backed_by_packages_of_measurement_runs(ws, measured, submission, tmp_path):
+    surrogate, path = submission
+    relabelled = edited(filled(surrogate), lambda d: (d.update(track="dpd_measured"), d["result"].update(evidence_type="dpd_measured")))
+    failed = item(lb.check(relabelled, path.parent), "packages")
+    assert failed.status == "fail" and "a train_pa run is not evidence for the dpd_measured track" in failed.detail
+    card, path = lb.prepare(ws, [measured["manual"]], tmp_path, submission_id="measured", submitter="OpenDPD", kind="maintainer")
+    without_packages = edited(filled(card), lambda d: d.update(packages=[], benchmark_report_sha256="a" * 64))
+    failed = item(lb.check(without_packages, path.parent), "packages")
+    assert failed.status == "fail" and "holds no measured runs" in failed.detail
 
 
 def test_a_board_seeded_from_the_report_is_a_reference_benchmark_whose_entries_trace_to_the_report(tmp_path):

@@ -8,6 +8,7 @@ import math
 import shutil
 import statistics
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -24,7 +25,7 @@ from opendpd.schemas.leaderboard import (
 from opendpd.services import experiments
 from opendpd.services.benchmark import aggregate
 from opendpd.services.evaluation import evaluate_run
-from opendpd.services.packages import PackageError, export_run, import_package, inspect_package
+from opendpd.services.packages import PackageError, _json_member, export_run, import_package, inspect_package
 from opendpd.services.workspace import Workspace, WorkspaceError, read_json, sha256_file, write_json_atomic
 
 TODO = "TODO"    # the draft's placeholder for statements only a person can make
@@ -56,6 +57,9 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
         result = experiments.load_result(ws, run_id)
         if result is None:
             raise WorkspaceError(f"run '{run_id}' has no stored result")
+        if result.is_mock:
+            raise WorkspaceError(f"run '{run_id}' is mock evidence: its captures come from the mock instrument adapter, "
+                                 "not from a physical PA; it cannot be submitted")
         these = (resolved.task, resolved.model.key, resolved.dataset.id, result.metric_profile_id)
         if facts is None:
             facts = these
@@ -146,6 +150,16 @@ def _aggregate_problems(card: SubmissionCard) -> List[str]:
     return problems
 
 
+def _is_mock(path: Path, run_id: str) -> bool:
+    """Neither the card nor the package manifest says where captures came from; the resolved configuration and the stored
+    result inside an inspected package do, and either one is enough."""
+    config, result = f"run/{run_id}/{experiments.RESOLVED_CONFIG_FILE}", f"run/{run_id}/{experiments.RESULT_FILE}"
+    with zipfile.ZipFile(path) as zf:
+        measurement = _json_member(zf, config).get("measurement") or {}
+        stored = _json_member(zf, result) if result in zf.namelist() else {}
+    return measurement.get("source") == "mock_adapter" or stored.get("is_mock", False) is not False
+
+
 def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, workspace: Optional[Path] = None) -> Recomputation:
     """Import every package into a fresh workspace and re-score the run under the card's profile."""
     if not card.packages:
@@ -228,8 +242,18 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
                 problems.append(f"{ref.path}: dataset differs from the data card")
             if manifest.metric_profile_id not in (None, card.result.metric_profile_id):
                 problems.append(f"{ref.path}: result profile {manifest.metric_profile_id} differs from the card")
+            if TASK_TRACK[manifest.task] != card.track:
+                problems.append(f"{ref.path}: a {manifest.task.value} run is not evidence for the {card.track} track")
+            try:
+                if _is_mock(path, manifest.run_id):
+                    problems.append(f"{ref.path}: mock evidence: the captures come from the mock instrument adapter, not from a physical PA")
+            except (PackageError, ValueError, AttributeError):
+                problems.append(f"{ref.path}: the stored result cannot be read")
         items.append(CheckItem(name="packages", status="fail" if problems else "ok",
                                detail="; ".join(problems) if problems else f"{len(card.packages)} share package(s), one per seed; hashes and run ids match"))
+    elif card.track == "dpd_measured":
+        items.append(CheckItem(name="packages", status="fail",
+                               detail="a benchmark-v1 report holds no measured runs; only the share packages show that the captures are not mock"))
     else:
         items.append(CheckItem(name="packages", status="ok",
                                detail=f"maintainers' entry copied from benchmark-v1 report {card.benchmark_report_sha256[:12]}; "
