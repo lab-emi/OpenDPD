@@ -1,7 +1,9 @@
 """Tests for the public opendpd Python API (opendpd/api.py)."""
 
 import inspect
+import runpy
 import sys
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -84,6 +86,39 @@ class TestCreateDataset:
                 output_dir=str(tmp_path),
                 dataset_name="Bad",
             )
+
+
+class TestDocumentedUsage:
+    def test_example_script_runs(self, tmp_path, monkeypatch):
+        """examples/api_usage_example.py as shipped, with fewer and shorter training frames."""
+        from opendpd import api
+
+        budgets = {"train_pa": dict(frame_length=50, frame_stride=128), "run_dpd": dict(frame_length=50)}
+        budgets["train_dpd"] = budgets["train_pa"]
+        for name, budget in budgets.items():
+            monkeypatch.setattr(api, name, partial(getattr(api, name), **budget))
+        monkeypatch.chdir(tmp_path)
+
+        def built_in_data():
+            return {path: path.stat().st_mtime_ns for path in (REPO_ROOT / "datasets").glob("*/*.csv")}
+
+        shipped = built_in_data()
+
+        runpy.run_path(str(REPO_ROOT / "examples" / "api_usage_example.py"), run_name="__main__")
+
+        assert list((tmp_path / "dpd_out").rglob("*.csv"))
+        assert (tmp_path / "custom_datasets" / "MyPA" / "spec.json").is_file()
+        assert (tmp_path / "save" / "MyPA" / "train_pa").is_dir()
+        assert built_in_data() == shipped
+
+    def test_later_steps_default_to_the_models_that_were_trained(self):
+        def defaults(function):
+            return {name: p.default for name, p in inspect.signature(function).parameters.items()
+                    if name.startswith(("PA_", "DPD_"))}
+
+        trained = defaults(opendpd.train_dpd)
+        assert defaults(opendpd.train_pa).items() <= trained.items()
+        assert defaults(opendpd.run_dpd) == defaults(opendpd.plot_dpd) == trained
 
 
 class TestApiTraining:

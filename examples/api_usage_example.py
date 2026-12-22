@@ -12,7 +12,8 @@ import opendpd
 from pathlib import Path
 
 EXAMPLES_DIR = Path(__file__).resolve().parent
-CUSTOM_DATASET_NAME = 'MyCustomPA'
+CUSTOM_DATASET_NAME = 'MyPA'
+CUSTOM_DATASETS_DIR = Path('custom_datasets')  # in the working directory, like save/ and log/
 
 # =============================================================================
 # Example 1: Basic PA Training
@@ -131,12 +132,11 @@ print("=" * 80)
 # If you don't have such a file, this section will be skipped
 
 csv_example_path = EXAMPLES_DIR / 'single_csv_format_example.csv'
-datasets_dir = (EXAMPLES_DIR.parent / 'datasets').resolve()
 
 if csv_example_path.exists():
     dataset_path = opendpd.create_dataset(
         csv_path=str(csv_example_path),
-        output_dir=str(datasets_dir),
+        output_dir=str(CUSTOM_DATASETS_DIR),
         dataset_name=CUSTOM_DATASET_NAME,
         train_ratio=0.6,
         val_ratio=0.2,
@@ -147,7 +147,7 @@ if csv_example_path.exists():
     )
     
     print(f"\n✓ Custom dataset created at: {dataset_path}")
-    print(f"  Use dataset_name='{CUSTOM_DATASET_NAME}' in train_pa/train_dpd.")
+    print("  Pass this folder as dataset_path to train_pa/train_dpd/run_dpd.")
 else:
     print(f"\n⚠ Skipping: Example CSV file not found at {csv_example_path}")
     print("  To test this feature, create a CSV with columns: I_in, Q_in, I_out, Q_out")
@@ -159,11 +159,11 @@ print("\n" + "=" * 80)
 print("Example 7: Training with the Newly Created Dataset")
 print("=" * 80)
 
-dataset_dir = datasets_dir / CUSTOM_DATASET_NAME
+dataset_dir = CUSTOM_DATASETS_DIR / CUSTOM_DATASET_NAME
 
 if dataset_dir.exists():
     results = opendpd.train_pa(
-        dataset_name=CUSTOM_DATASET_NAME,
+        dataset_path=str(dataset_dir),
         PA_backbone='gru',
         PA_hidden_size=23,
         n_epochs=1,
@@ -171,7 +171,7 @@ if dataset_dir.exists():
     )
     print(f"\n✓ Model trained with dataset '{CUSTOM_DATASET_NAME}': {results['model_path']}")
 else:
-    print(f"\n⚠ Skipping: Dataset '{CUSTOM_DATASET_NAME}' not found in {datasets_dir}")
+    print(f"\n⚠ Skipping: Dataset '{CUSTOM_DATASET_NAME}' not found in {CUSTOM_DATASETS_DIR}")
     print("  Run Example 6 first to generate the dataset from a CSV file.")
 
 print("\n" + "=" * 80)
