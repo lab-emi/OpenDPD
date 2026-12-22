@@ -204,9 +204,12 @@ for model, duplex, cells in (("NR-FR1-TM3.1b", "tdd", [(30, 100)]), ("NR-FR1-TM1
     assert peak < 3 * 1024, peak                                                                # the design budget is 3 GB; about 0.3 GB are used
 
 
-def test_the_memory_guard_measures_megabytes():
-    """A wrong unit makes the 3 GB guards fail on every run or pass on every run."""
-    assert 200 <= peak_rss_mb("block = bytearray(b'x') * (200 << 20)") < 600
+def test_the_memory_guard_measures_megabytes_of_the_child_alone():
+    """A wrong unit makes the 3 GB guards fail on every run or pass on every run, and so does the memory of the tests before them."""
+    ballast = bytearray(b"x") * (400 << 20)
+    assert peak_rss_mb("pass") < 100
+    assert 150 < peak_rss_mb("block = bytearray(b'x') * (200 << 20)") < 350
+    assert len(ballast) == 400 << 20
 
 
 def test_evm_symbols_counts_the_symbols_of_one_carrier_grid_not_carriers_times_symbols():
