@@ -726,6 +726,9 @@ test('an entry whose edits the server is still checking is named as such, and th
   // The answer comes without the user returning to the tab: the entry takes the derived id and the line goes.
   await waitFor(() => expect(screen.queryByTestId('generator-blocked-entry')).not.toBeInTheDocument())
   expect(screen.getByTestId(chip(recipeWith({}, { n_cell_id: 1000 })))).not.toHaveAttribute('data-draft')
+  // Generate stays off under the Wi-Fi 6 card, where nothing is selected, for that reason only; the NR card enables it.
+  expect(generateButton()).toHaveAccessibleDescription(/^No Wi-Fi 6 signal is selected/)
+  fireEvent.click(screen.getByRole('button', { name: /01 ·.*5G NR/ }))
   await waitFor(() => expect(generateButton()).toBeEnabled())
   expect(GENERATE_HELD.test(document.body.textContent ?? '')).toBe(false)
 })

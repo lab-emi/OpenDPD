@@ -1920,5 +1920,7 @@
   "signalImport.bandwidthHelp": "必填。信号的占用带宽，用于确定 ACLR 和频谱计算的信道。",
   "signalImport.bandwidthInvalid": "请输入大于 0 且不超过采样率的带宽。",
   "topbar.stopping": "{count} 个正在停止",
-  "nav.hardware": "硬件成本"
+  "nav.hardware": "硬件成本",
+  "generator.familyChoose": "请先在下方选择至少一个 {family} 信号，再生成。",
+  "generator.familyUnselected": "尚未选择任何 {family} 信号，因此无法生成。请在下方选择一个，或打开已选信号所属的卡片：{names}。"
 }

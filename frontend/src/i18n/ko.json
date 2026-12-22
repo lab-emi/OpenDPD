@@ -1920,5 +1920,7 @@
   "signalImport.bandwidthHelp": "필수. 신호의 점유 대역폭이며 ACLR과 스펙트럼의 채널을 정합니다.",
   "signalImport.bandwidthInvalid": "0보다 크고 샘플링 속도 이하인 대역폭을 입력하세요.",
   "topbar.stopping": "{count}개 중지 중",
-  "nav.hardware": "하드웨어 비용"
+  "nav.hardware": "하드웨어 비용",
+  "generator.familyChoose": "생성하려면 아래에서 {family} 신호를 하나 이상 선택하세요.",
+  "generator.familyUnselected": "선택한 {family} 신호가 없어 생성할 수 없습니다. 아래에서 하나를 선택하거나 이미 선택한 신호의 카드를 여세요: {names}."
 }

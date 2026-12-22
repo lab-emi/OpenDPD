@@ -1920,5 +1920,7 @@
   "signalImport.bandwidthHelp": "Obligatoire. La bande occupée du signal ; elle définit le canal utilisé pour l’ACLR et les spectres.",
   "signalImport.bandwidthInvalid": "Saisissez une bande passante supérieure à 0 et d’au plus la fréquence d’échantillonnage.",
   "topbar.stopping": "{count} en cours d’arrêt",
-  "nav.hardware": "Coûts matériels"
+  "nav.hardware": "Coûts matériels",
+  "generator.familyChoose": "Sélectionnez ci-dessous au moins un signal {family} pour le générer.",
+  "generator.familyUnselected": "Aucun signal {family} n’est sélectionné : la génération est désactivée. Sélectionnez-en un ci-dessous ou ouvrez la carte des signaux déjà sélectionnés : {names}."
 }

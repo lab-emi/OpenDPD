@@ -1920,5 +1920,7 @@
   "signalImport.bandwidthHelp": "Required. The occupied bandwidth of the signal; it sets the channel used for ACLR and spectra.",
   "signalImport.bandwidthInvalid": "Enter a bandwidth above 0 and at most the sample rate.",
   "topbar.stopping": "{count} stopping",
-  "nav.hardware": "Hardware costs"
+  "nav.hardware": "Hardware costs",
+  "generator.familyChoose": "Select at least one {family} signal below to generate it.",
+  "generator.familyUnselected": "No {family} signal is selected, so Generate is off. Select one below, or open the card of the signals that are already selected: {names}."
 }

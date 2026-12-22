@@ -1920,5 +1920,7 @@
   "signalImport.bandwidthHelp": "Erforderlich. Die belegte Bandbreite des Signals; sie legt den Kanal für ACLR und Spektren fest.",
   "signalImport.bandwidthInvalid": "Eine Bandbreite über 0 und höchstens gleich der Abtastrate eingeben.",
   "topbar.stopping": "{count} wird gestoppt",
-  "nav.hardware": "Hardwarekosten"
+  "nav.hardware": "Hardwarekosten",
+  "generator.familyChoose": "Unten mindestens ein {family}-Signal auswählen, um es zu erzeugen.",
+  "generator.familyUnselected": "Es ist kein {family}-Signal ausgewählt, daher ist Erzeugen deaktiviert. Unten eines auswählen oder die Karte der bereits ausgewählten Signale öffnen: {names}."
 }

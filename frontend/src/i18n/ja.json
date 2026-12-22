@@ -1920,5 +1920,7 @@
   "signalImport.bandwidthHelp": "必須。信号の占有帯域幅。ACLR とスペクトルのチャネルを決めます。",
   "signalImport.bandwidthInvalid": "0 より大きくサンプルレート以下の帯域幅を入力してください。",
   "topbar.stopping": "{count} 件を停止中",
-  "nav.hardware": "ハードウェアコスト"
+  "nav.hardware": "ハードウェアコスト",
+  "generator.familyChoose": "生成するには、下で {family} の信号を1つ以上選択してください。",
+  "generator.familyUnselected": "{family} の信号が選択されていないため、生成できません。下で選択するか、選択済みの信号のカードを開いてください：{names}。"
 }

@@ -1920,5 +1920,7 @@
   "signalImport.bandwidthHelp": "Obligatorio. El ancho de banda ocupado de la señal; define el canal usado para ACLR y espectros.",
   "signalImport.bandwidthInvalid": "Introduzca un ancho de banda mayor que 0 y no superior a la frecuencia de muestreo.",
   "topbar.stopping": "{count} deteniéndose",
-  "nav.hardware": "Costes de hardware"
+  "nav.hardware": "Costes de hardware",
+  "generator.familyChoose": "Seleccione abajo al menos una señal {family} para generarla.",
+  "generator.familyUnselected": "No hay ninguna señal {family} seleccionada, por lo que Generar está desactivado. Seleccione una abajo o abra la tarjeta de las señales ya seleccionadas: {names}."
 }
