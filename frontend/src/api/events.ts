@@ -7,6 +7,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { API, WEB_MODE, ApiError, api } from './client'
 import { keys } from './hooks'
+import { measure, type Timing } from './timing'
 import type { RunEvent } from './types'
 
 export type Connection = 'idle' | 'connecting' | 'live' | 'disconnected' | 'ended'
@@ -23,6 +24,7 @@ export interface StreamState {
   lastUpdate: Date | null
   progress: { epoch: number; total: number } | null
   batchProgress?: { phase: string; epoch?: number; total_epochs?: number; batch?: number; total_batches?: number; sequences?: number; sequence_samples?: number; sample_rate_hz?: number | null; padded_samples?: number }
+  timing?: Timing
   metrics: MetricPoint[]
   statusEvents: RunEvent[]
   heartbeats: number
@@ -63,6 +65,7 @@ export function reduceEvent(state: StreamState, event: RunEvent): StreamState {
   const p = event.payload ?? {}
   switch (event.type) {
     case 'progress': {
+      next.timing = measure(state.timing, event)
       const epoch = asNumber(p['epoch'])
       const total = asNumber(p['total_epochs'])
       if (epoch !== null && total !== null && p['scope'] !== 'live') next.progress = { epoch, total }

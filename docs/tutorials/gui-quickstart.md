@@ -24,7 +24,7 @@ In **PA Model Training**, choose the dataset and model architecture. Under **Sta
 
 The experiment form offers models from the shared registry. Advanced parameters come from that registry too; the server validates them before a run can start. Use the PA test step after a successful PA run to inspect predictions on held-out data.
 
-During training, watch the **NMSE curve**, progress and signal comparisons. The view reports the configured and actual batch sizes, I/Q samples per sequence and sample rate. Live probe scores are previews; the final test result is identified separately.
+During training, watch the **NMSE curve**, progress and signal comparisons. Below the epoch bar the page shows the speed and the remaining training time. Both are measured from this run: in the first epoch from its training batches, as a lower limit without validation, and afterwards from the duration of whole epochs. The final evaluation comes on top. The view reports the configured and actual batch sizes, I/Q samples per sequence and sample rate. Live probe scores are previews; the final test result is identified separately.
 
 ### Select a GPU on your computer
 

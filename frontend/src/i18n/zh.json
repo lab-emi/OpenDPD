@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "补全元数据",
   "datasets.detail.needed": "训练和评估需要此项",
   "datasets.detail.blocked": "由于 Dataset Doctor 发现以下问题，无法训练和正式评估：{items}。",
-  "datasets.detail.openDoctor": "打开 Dataset Doctor"
+  "datasets.detail.openDoctor": "打开 Dataset Doctor",
+  "live.left": "训练剩余约 {time}",
+  "live.leftAtLeast": "训练至少还需 {time}。第一个 epoch 完成后会计入验证时间。",
+  "live.speed": "{rate} 批次/秒",
+  "live.epochTime": "每个 epoch {time}",
+  "live.measuring": "测得若干批次后将显示剩余时间。"
 }

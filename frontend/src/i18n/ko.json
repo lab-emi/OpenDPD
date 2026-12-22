@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "메타데이터 입력",
   "datasets.detail.needed": "학습과 평가에 필요합니다",
   "datasets.detail.blocked": "Dataset Doctor가 다음 문제를 발견하여 학습과 정식 평가를 사용할 수 없습니다: {items}.",
-  "datasets.detail.openDoctor": "Dataset Doctor 열기"
+  "datasets.detail.openDoctor": "Dataset Doctor 열기",
+  "live.left": "학습 남은 시간 약 {time}",
+  "live.leftAtLeast": "학습 남은 시간 최소 {time}. 검증 시간은 첫 에포크가 끝나면 더해집니다.",
+  "live.speed": "{rate} 배치/초",
+  "live.epochTime": "에포크당 {time}",
+  "live.measuring": "이 실행에서 배치 몇 개를 측정하면 남은 시간이 표시됩니다."
 }

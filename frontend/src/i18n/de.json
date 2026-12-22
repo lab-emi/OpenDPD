@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "Metadaten ergänzen",
   "datasets.detail.needed": "Für Training und Auswertung erforderlich",
   "datasets.detail.blocked": "Training und formale Auswertung sind deaktiviert, weil Dataset Doctor Folgendes gefunden hat: {items}.",
-  "datasets.detail.openDoctor": "Dataset Doctor öffnen"
+  "datasets.detail.openDoctor": "Dataset Doctor öffnen",
+  "live.left": "Noch etwa {time} Training",
+  "live.leftAtLeast": "Noch mindestens {time} Training. Die Validierungszeit kommt hinzu, sobald die erste Epoche abgeschlossen ist.",
+  "live.speed": "{rate} Batches/s",
+  "live.epochTime": "{time} pro Epoche",
+  "live.measuring": "Die Restzeit erscheint, sobald einige Batches dieses Laufs gemessen sind."
 }

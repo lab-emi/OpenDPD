@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "Complete metadata",
   "datasets.detail.needed": "Needed for training and evaluation",
   "datasets.detail.blocked": "Training and formal evaluation are off because Dataset Doctor found: {items}.",
-  "datasets.detail.openDoctor": "Open Dataset Doctor"
+  "datasets.detail.openDoctor": "Open Dataset Doctor",
+  "live.left": "About {time} of training left",
+  "live.leftAtLeast": "At least {time} of training left. Validation time is added once the first epoch is complete.",
+  "live.speed": "{rate} batches/s",
+  "live.epochTime": "{time} per epoch",
+  "live.measuring": "The remaining time appears once this run has been measured for a few batches."
 }

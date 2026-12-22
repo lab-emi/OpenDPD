@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "Completa i metadati",
   "datasets.detail.needed": "Necessario per addestramento e valutazione",
   "datasets.detail.blocked": "Addestramento e valutazione formale sono disattivati perché Dataset Doctor ha trovato: {items}.",
-  "datasets.detail.openDoctor": "Apri Dataset Doctor"
+  "datasets.detail.openDoctor": "Apri Dataset Doctor",
+  "live.left": "Circa {time} di addestramento rimanenti",
+  "live.leftAtLeast": "Almeno {time} di addestramento rimanenti. Il tempo di validazione viene aggiunto al termine della prima epoca.",
+  "live.speed": "{rate} batch/s",
+  "live.epochTime": "{time} per epoca",
+  "live.measuring": "Il tempo rimanente appare dopo aver misurato alcuni batch di questa esecuzione."
 }

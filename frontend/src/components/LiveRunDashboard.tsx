@@ -10,9 +10,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { api, WEB_MODE } from '@/api/client'
 import type { StreamState } from '@/api/events'
+import { remaining } from '@/api/timing'
 import type { RunView } from '@/api/types'
 import { isTerminal } from '@/api/types'
-import { formatNumber, formatTime, message, phaseLabel, t } from '@/i18n'
+import { formatDuration, formatNumber, formatTime, message, phaseLabel, t } from '@/i18n'
 import { OutputWaveforms, type OutputWaveform } from './OutputWaveforms'
 import { SpectrumPanels } from './SpectrumPanels'
 import type { SpectrumData } from './ResultCharts'
@@ -52,6 +53,10 @@ export function LiveRunDashboard({ run, stream, metrics }: { run: RunView; strea
   const completedEpochs = Math.min(totalEpochs, Math.max(run.progress_epoch ?? 0, stream.progress ? stream.progress.epoch + 1 : 0))
   const epochPercent = totalEpochs ? completedEpochs / totalEpochs * 100 : 0
   const batchPercent = progress?.total_batches ? Math.min(100, Math.max(0, (progress.batch ?? 0) / progress.total_batches * 100)) : 0
+  const estimate = remaining(stream.timing, stream.lastUpdate, totalEpochs, snapshot?.training_geometry?.batches_per_epoch ?? (stream.batchProgress?.phase === 'train' ? stream.batchProgress.total_batches : undefined) ?? geometry?.batches_per_epoch)
+  const epochTime = stream.timing?.epochs.at(-1)
+  // An estimate from a stream that stopped, or for a run that is being stopped, would count down to nothing.
+  const timed = training && run.status === 'running' && stream.connection === 'live' && progress?.phase !== 'evaluate' && completedEpochs < totalEpochs
   const general = preview?.metric_profile === 'general-spectral-v1'
   const names = general ? (dpd ? ['ACPR_L', 'ACPR_R', 'NMSE', 'IBE'] : ['NMSE', 'IBE']) : dpd ? ['ACLR_AVG', 'NMSE', 'ACLR_L', 'ACLR_R'] : ['NMSE', preview?.metric_profile === 'opendpd-spectral-v2' ? 'IBE' : 'EVM']
   const final = preview?.source === 'final_test'
@@ -76,6 +81,11 @@ export function LiveRunDashboard({ run, stream, metrics }: { run: RunView; strea
       {training && <Box sx={{ mt: 2 }} data-testid="epoch-progress">
         <Stack direction="row" sx={{ justifyContent: 'space-between', mb: .75 }}><Typography variant="body2">{t('live.epochs', { completed: completedEpochs, total: totalEpochs || '—' })}</Typography><Typography variant="body2">{Math.round(epochPercent)}%</Typography></Stack>
         <LinearProgress variant="determinate" value={epochPercent} aria-label={t('live.epochProgress')} />
+        {timed && <Typography variant="body2" sx={{ mt: .75, fontVariantNumeric: 'tabular-nums' }} data-testid="time-remaining">{[
+          estimate ? t(estimate.basis === 'epochs' ? 'live.left' : 'live.leftAtLeast', { time: formatDuration(estimate.seconds) }) : t('live.measuring'),
+          ...epochTime ? [t('live.epochTime', { time: formatDuration(epochTime / 1000) })] : [],
+          ...stream.timing?.speed ? [t('live.speed', { rate: formatNumber(stream.timing.speed, { maximumSignificantDigits: 3 }) })] : [],
+        ].join(' · ')}</Typography>}
       </Box>}
       {(active || training) && <Box sx={{ mt: 2 }} data-testid="batch-progress">
         <Stack direction="row" sx={{ justifyContent: 'space-between', mb: .75 }}><Typography variant="body2">{progress?.epoch !== undefined && active ? `${t('live.currentEpoch', { epoch: progress.epoch + 1 })} · ` : ''}{progress?.phase ? phaseLabel(progress.phase) : message(run.status)} · {progress?.total_batches ? t('live.batch', { batch: progress.batch ?? 0, total: progress.total_batches }) : t(active ? 'live.preparing' : 'live.batchProgress')}</Typography><Typography variant="body2">{Math.round(run.status === 'succeeded' ? 100 : batchPercent)}%</Typography></Stack>

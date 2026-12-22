@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "メタデータを入力",
   "datasets.detail.needed": "学習と評価に必要です",
   "datasets.detail.blocked": "Dataset Doctor が次の問題を検出したため、学習と正式な評価は行えません：{items}。",
-  "datasets.detail.openDoctor": "Dataset Doctor を開く"
+  "datasets.detail.openDoctor": "Dataset Doctor を開く",
+  "live.left": "学習の残り時間：約 {time}",
+  "live.leftAtLeast": "学習の残り時間：{time} 以上。検証の時間は最初のエポックが終わると加算されます。",
+  "live.speed": "{rate} バッチ/秒",
+  "live.epochTime": "1 エポック {time}",
+  "live.measuring": "この実行で数バッチを計測すると、残り時間が表示されます。"
 }

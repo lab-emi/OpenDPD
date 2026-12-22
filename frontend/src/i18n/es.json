@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "Completar metadatos",
   "datasets.detail.needed": "Necesario para el entrenamiento y la evaluación",
   "datasets.detail.blocked": "El entrenamiento y la evaluación formal están desactivados porque Dataset Doctor encontró: {items}.",
-  "datasets.detail.openDoctor": "Abrir Dataset Doctor"
+  "datasets.detail.openDoctor": "Abrir Dataset Doctor",
+  "live.left": "Quedan unos {time} de entrenamiento",
+  "live.leftAtLeast": "Quedan al menos {time} de entrenamiento. El tiempo de validación se añade al terminar la primera época.",
+  "live.speed": "{rate} lotes/s",
+  "live.epochTime": "{time} por época",
+  "live.measuring": "El tiempo restante aparece tras medir algunos lotes de esta ejecución."
 }

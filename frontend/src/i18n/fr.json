@@ -1928,5 +1928,10 @@
   "datasets.detail.complete": "Compléter les métadonnées",
   "datasets.detail.needed": "Nécessaire pour l’entraînement et l’évaluation",
   "datasets.detail.blocked": "L’entraînement et l’évaluation formelle sont désactivés, car Dataset Doctor a trouvé : {items}.",
-  "datasets.detail.openDoctor": "Ouvrir Dataset Doctor"
+  "datasets.detail.openDoctor": "Ouvrir Dataset Doctor",
+  "live.left": "Environ {time} d’entraînement restantes",
+  "live.leftAtLeast": "Au moins {time} d’entraînement restantes. Le temps de validation est ajouté dès la fin de la première époque.",
+  "live.speed": "{rate} lots/s",
+  "live.epochTime": "{time} par époque",
+  "live.measuring": "Le temps restant s’affiche après la mesure de quelques lots de cette exécution."
 }

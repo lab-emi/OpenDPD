@@ -146,6 +146,16 @@ export function formatTime(value: string | number | Date): string {
   return new Date(value).toLocaleTimeString(languageInfo().tag)
 }
 
+/** An estimate, so it is rounded: 45 sec, 12 min, 3 hr 20 min. */
+export function formatDuration(seconds: number): string {
+  const unit = (value: number, name: 'second' | 'minute' | 'hour') => formatNumber(value, { style: 'unit', unit: name, unitDisplay: 'short' })
+  if (seconds < 90) return unit(seconds < 10 ? Math.max(1, Math.round(seconds)) : Math.round(seconds / 5) * 5, 'second')
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return unit(minutes, 'minute')
+  const rounded = Math.round(minutes / 5) * 5, rest = rounded % 60
+  return [unit(Math.floor(rounded / 60), 'hour'), ...rest ? [unit(rest, 'minute')] : []].join(' ')
+}
+
 const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const templates = Object.keys(enMessages).filter((key) => /\{\w+\}/.test(key)).sort((a, b) => b.length - a.length).map((key) => {
   const names = [...key.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!)
