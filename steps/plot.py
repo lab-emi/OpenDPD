@@ -158,7 +158,7 @@ def main(proj: Project):
     full_const_data = None
     if needs_full_seq_constellation(proj.dataset_name):
         from project import Project
-        full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name)
+        full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name, getattr(proj, 'dataset_path', None))
         full_input_c = full_input_iq[:, 0] + 1j * full_input_iq[:, 1]
         # PA output w/o DPD: use measured data from CSV
         # DPD+PA cascade: run full input through DPD then PA model (chunked)

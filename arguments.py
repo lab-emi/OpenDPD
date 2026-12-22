@@ -3,7 +3,22 @@ __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 
 import argparse
+import warnings
+from importlib.util import find_spec
 from opendpd.core.registry import legacy_choices
+
+# What backbones/gmp.py builds; models.py does not pass these two arguments on.
+GMP_FIXED = {'K': 5, 'gmp_memory_length': 11}
+UNUSED_ARGUMENTS = ('filename', 'use_segments', 'q_pretrain')
+_UNUSED_HELP = 'Deprecated: has no effect and will be removed in the next release.'
+
+
+class UsageError(ValueError):
+    """A request the user has to correct; main.py prints it without a traceback."""
+
+
+class MissingFileError(UsageError, FileNotFoundError):
+    """A dataset or checkpoint the request refers to does not exist."""
 
 
 def build_parser():
@@ -15,20 +30,23 @@ def build_parser():
     parser = argparse.ArgumentParser(description='Train a GRU network.')
     # Dataset & Log
     parser.add_argument('--dataset_name', default=None, help='Dataset names')
-    parser.add_argument('--dataset_path', default=None, help='Path to custom dataset (CSV file or directory)')
-    parser.add_argument('--filename', default='', help='Filename to save model and log to.')
+    parser.add_argument('--dataset_path', default=None,
+                        help='Folder of a custom dataset with its spec.json (see opendpd.create_dataset); '
+                             'results are stored under the folder name unless --dataset_name is given.')
+    parser.add_argument('--filename', default='', help=_UNUSED_HELP)
     parser.add_argument('--log_precision', default=8, type=int, help='Number of decimals in the log files.')
     # Training Process
     parser.add_argument('--step', default='run_dpd',
                         choices=['train_pa', 'train_dpd', 'run_dpd', 'plot'],
                         help='Step to run.')
-    parser.add_argument('--eval_val', default=1, type=int, help='Whether evaluate val set during training.')
+    parser.add_argument('--eval_val', default=1, type=int,
+                        help='Must stay 1 for training: validation selects the checkpoint.')
     parser.add_argument('--eval_test', default=1, type=int, help='Whether evaluate test set during training.')
     parser.add_argument('--accelerator', default='cuda', choices=["cpu", "cuda", "mps"], help='Accelerator types.')
     parser.add_argument('--devices', default=0, type=int, help='Which accelerator to train on.')
     parser.add_argument('--re_level', default='soft', choices=['soft', 'hard'], help='Level of reproducibility.')
     parser.add_argument('--use_segments', action='store_true', default=False,
-                        help='Whether partition training sequences into segments of length nperseg before doing the framing.')
+                        help=_UNUSED_HELP)
     # Feature Extraction
     parser.add_argument('--frame_length', default=200, type=int, help='Frame length of signals')
     parser.add_argument('--frame_stride', default=1, type=int, help='stride_length length of signals')
@@ -43,7 +61,7 @@ def build_parser():
             'adadelta', 'adafactor', 'adagrad', 'adamax',
             'asgd', 'lbfgs', 'nadam', 'radam', 'rprop',
         ],
-        help='Type of optimizer.',
+        help='Type of optimizer (adabound needs: pip install "opendpd[adabound]").',
     )
     parser.add_argument('--batch_size', default=16, type=int, help='Batch size for training.')
     parser.add_argument('--batch_size_eval', default=16, type=int, help='Batch size for evaluation.')
@@ -68,8 +86,10 @@ def build_parser():
         ),
     )
     # GMP Hyperparameters
-    parser.add_argument('--K', default=5, type=int, help='Degree of GMP model')
-    parser.add_argument('--gmp_memory_length', default=11, type=int, help='Memory length of GMP model')
+    parser.add_argument('--K', default=GMP_FIXED['K'], type=int,
+                        help='Degree of the gmp backbone; fixed at 5, other values are refused.')
+    parser.add_argument('--gmp_memory_length', default=GMP_FIXED['gmp_memory_length'], type=int,
+                        help='Memory length of the gmp backbone; fixed at 11, other values are refused.')
     # Power Amplifier Model Settings
     parser.add_argument('--PA_user_definition', default=None, help='Template v1 network JSON; never Python source')
     parser.add_argument('--DPD_user_definition', default=None, help='Template v1 network JSON; never Python source')
@@ -94,8 +114,7 @@ def build_parser():
     parser.add_argument('--n_bits_a', default=8, type=int, help='Number of bits for activations')
     parser.add_argument('--pretrained_model', default='', help='Path to pretrained model')
     parser.add_argument('--quant_dir_label', default='', help='Directory label for quantization')
-    parser.add_argument('--q_pretrain', default=False, action='store_true', help='pretrain the model with \
-                        self-implementation float models for quantization')
+    parser.add_argument('--q_pretrain', default=False, action='store_true', help=_UNUSED_HELP)
 
 
     # Add to model arguments
@@ -126,6 +145,31 @@ def build_parser():
     return parser
 
 
+def check_arguments(args):
+    """Refuse values that argparse accepts but the requested step cannot honour."""
+    training = args.step in ('train_pa', 'train_dpd')
+    backbones = [args.PA_backbone] if args.step == 'train_pa' else [args.PA_backbone, args.DPD_backbone]
+    if 'gmp' in backbones and any(getattr(args, name) != value for name, value in GMP_FIXED.items()):
+        raise UsageError("the gmp backbone is fixed at degree 5 and memory length 11; "
+                         "remove --K and --gmp_memory_length")
+    if training and not args.eval_val:
+        raise UsageError("--eval_val 0 cannot be used for training: the best checkpoint and the "
+                         "learning-rate schedule come from the validation metric")
+    if training and args.opt_type == 'adabound' and find_spec('adabound') is None:
+        raise UsageError('--opt_type adabound needs an extra package: pip install "opendpd[adabound]"')
+
+
+def parse_arguments(parser, tokens=None):
+    """Parse and check ``tokens`` (``sys.argv`` when omitted)."""
+    args = parser.parse_args(tokens)
+    check_arguments(args)
+    for name in UNUSED_ARGUMENTS:
+        if getattr(args, name):
+            warnings.warn(f"--{name} has no effect and will be removed in the next release",
+                          FutureWarning, stacklevel=3)
+    return args
+
+
 def get_arguments():
     # Process Arguments
-    return build_parser().parse_args()
+    return parse_arguments(build_parser())

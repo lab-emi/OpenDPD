@@ -85,23 +85,22 @@ def main(proj: Project):
 
         # Load actual measured PA output from CSV for plotting
         # (not the PA model prediction, which smooths out spectral regrowth)
-        from modules.data_collector import load_dataset as _load_raw
+        from modules.data_collector import IQSegmentDataset, load_dataset as _load_raw
         if getattr(proj, 'dataset_path', None):
             _, _, _, y_val_raw, _, y_test_raw = _load_raw(dataset_path=proj.dataset_path)
         else:
             _, _, _, y_val_raw, _, y_test_raw = _load_raw(dataset_name=proj.dataset_name)
         nperseg = proj.args.nperseg
 
+        # Zero-padded like the evaluation loaders, so it lines up with the predictions
         pa_only_data = {}
         if proj.eval_val:
-            n_seg = len(y_val_raw) // nperseg
-            pa_only_data['val'] = y_val_raw[:n_seg * nperseg].reshape(n_seg, nperseg, 2)
+            pa_only_data['val'] = IQSegmentDataset(y_val_raw, y_val_raw, nperseg).targets.numpy()
         if proj.eval_test:
-            n_seg = len(y_test_raw) // nperseg
-            pa_only_data['test'] = y_test_raw[:n_seg * nperseg].reshape(n_seg, nperseg, 2)
+            pa_only_data['test'] = IQSegmentDataset(y_test_raw, y_test_raw, nperseg).targets.numpy()
 
         # Load full dataset for full-sequence plotting (constellation, PSD, AM/AM, AM/PM)
-        full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name)
+        full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name, getattr(proj, 'dataset_path', None))
         full_pa_only_c = full_output_iq[:, 0] + 1j * full_output_iq[:, 1]
 
     # Build metadata for dashboard

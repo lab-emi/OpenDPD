@@ -4,8 +4,10 @@ One construction site: a model parameter that only some steps pass (the delta
 thresholds, for example) silently scores a different model than was trained.
 """
 
+import os
 import torch
 import models as model
+from arguments import MissingFileError
 
 
 def build_network(proj, role, input_size=2):
@@ -23,6 +25,9 @@ def build_network(proj, role, input_size=2):
 
 def load_weights(net, path):
     """Load a checkpoint through the CPU, so it may come from a device this machine lacks."""
+    if not os.path.exists(path):
+        raise MissingFileError(f"no checkpoint at {path}; train that model first, with the same dataset, "
+                               "backbone, hidden size, frame length and seed (delta models: thresholds)")
     net.load_state_dict(torch.load(path, map_location='cpu', weights_only=True))
 
 

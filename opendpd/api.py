@@ -39,7 +39,8 @@ def train_pa(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder (e.g., 'DPA_200MHz')
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         PA_backbone: Type of neural network backbone ('gru', 'lstm', 'dgru', 'deltagru', etc.)
         PA_hidden_size: Hidden size of the PA model
         n_epochs: Number of training epochs
@@ -117,7 +118,8 @@ def train_dpd(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         DPD_backbone: Type of DPD neural network backbone
         DPD_hidden_size: Hidden size of the DPD model
         PA_backbone: Type of PA backbone (must match the pre-trained PA model)
@@ -191,7 +193,8 @@ def run_dpd(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         DPD_backbone: Type of DPD backbone (must match trained model)
         DPD_hidden_size: Hidden size of DPD model (must match trained model)
         accelerator: Device to use ('cpu', 'cuda', or 'mps')
@@ -275,7 +278,7 @@ def plot_dpd(
 
     return {
         'status': 'completed',
-        'plot_dir': f'plots/{dataset_name}/compare/',
+        'plot_dir': f'plots/{proj.dataset_name}/compare/',
     }
 
 

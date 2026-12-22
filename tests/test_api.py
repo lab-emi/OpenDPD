@@ -2,6 +2,7 @@
 
 import inspect
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -167,9 +168,69 @@ class TestApiTraining:
             namespace_from_kwargs('train_pa', {'dataset_name': 'test', 'typo': 1})
         assert sys.argv == original
 
-    def test_train_pa_smoke(self, tmp_path, monkeypatch, preserved_argv):
-        from pathlib import Path
+    def test_unusable_options_are_refused_before_training(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        budget = dict(n_epochs=1, frame_stride=512)
+        with pytest.raises(ValueError, match="validation metric"):
+            opendpd.train_pa(SMOKE_DATASET, eval_val=0, **budget)
+        with pytest.raises(ValueError, match="fixed at degree 5"):
+            opendpd.train_pa(SMOKE_DATASET, PA_backbone="gmp", K=7, **budget)
 
+    def test_project_refuses_to_train_without_validation(self, tmp_path, monkeypatch):
+        """Callers that build the namespace themselves (Studio) bypass the option checks."""
+        import project as project_module
+        from opendpd.services.legacy_adapter import namespace_from_kwargs
+        from steps import train_pa
+
+        monkeypatch.chdir(tmp_path)
+        args = namespace_from_kwargs("train_pa", dict(dataset_name=SMOKE_DATASET, accelerator="cpu", PA_backbone="gru",
+                                                      PA_hidden_size=4, frame_stride=128, n_epochs=1))
+        args.eval_val = 0
+        monkeypatch.setattr(project_module, "net_train", lambda **kwargs: pytest.fail("an epoch was trained"))
+        with pytest.raises(ValueError, match="validation metric"):
+            train_pa.main(project_module.Project(args=args))
+
+    def test_dataset_path_alone_names_the_results_after_the_folder(self, tmp_path, monkeypatch):
+        from utils import plotting
+
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(3000, 2)) / 5
+        pd.DataFrame(np.hstack([x, x - 0.1 * x ** 3]), columns=["I_in", "Q_in", "I_out", "Q_out"]).to_csv(
+            tmp_path / "capture.csv", index=False)
+        folder = opendpd.create_dataset(tmp_path / "capture.csv", tmp_path / "mine", "Bench.v2", nperseg=256,
+                                        input_signal_fs=800e6, bw_main_ch=200e6)
+        monkeypatch.chdir(tmp_path)
+        models = dict(PA_backbone="gru", PA_hidden_size=4, frame_length=50)
+        budget = dict(n_epochs=1, frame_stride=32)
+        pa = opendpd.train_pa(dataset_path=folder, **models, **budget)
+        assert "Bench.v2" in Path(pa["model_path"]).parts
+
+        # Plots describe the folder's own signals, never a built-in dataset of that name
+        drawn = []
+        for name in ("rerender_epochs_fixed_axes", "generate_epoch_gifs", "generate_dashboard_html", "plot_training_curves"):
+            monkeypatch.setattr(plotting, name, lambda *args, **kwargs: None)
+        monkeypatch.setattr(plotting, "generate_epoch_plots_train_dpd",
+                            lambda *args, **kwargs: drawn.append((args[2], kwargs)))
+        models.update(DPD_backbone="gru", DPD_hidden_size=4)
+        opendpd.train_dpd(dataset_path=folder, **models, **budget, plot=True)
+        prediction, kwargs = drawn[0]
+        np.testing.assert_allclose(kwargs["full_const_data"]["input_c"], x[:, 0] + 1j * x[:, 1])
+        assert kwargs["pa_only_prediction"].shape == prediction.shape     # 600 samples, segments of 256
+
+        opendpd.run_dpd(dataset_path=folder, **models)
+        result = opendpd.plot_dpd(dataset_path=folder, **models)
+        assert Path(result["plot_dir"]).is_dir() and "Bench.v2" in Path(result["plot_dir"]).parts
+
+    def test_missing_signal_description_is_reported_before_an_epoch(self, tmp_path, monkeypatch):
+        rng = np.random.default_rng(0)
+        pd.DataFrame(rng.normal(size=(2000, 4)), columns=["I_in", "Q_in", "I_out", "Q_out"]).to_csv(
+            tmp_path / "capture.csv", index=False)
+        folder = opendpd.create_dataset(tmp_path / "capture.csv", tmp_path, "NoRate", nperseg=256)
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(ValueError, match="'NoRate' lacks input_signal_fs, bw_main_ch"):
+            opendpd.train_pa(dataset_path=folder, PA_hidden_size=4, frame_stride=32, n_epochs=1)
+
+    def test_train_pa_smoke(self, tmp_path, monkeypatch, preserved_argv):
         monkeypatch.chdir(tmp_path)
         result = opendpd.train_pa(
             dataset_name=SMOKE_DATASET,

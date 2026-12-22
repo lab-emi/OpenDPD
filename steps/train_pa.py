@@ -66,7 +66,7 @@ def main(proj: Project):
             input_data_test = np.concatenate([b[0].numpy() for b in test_loader], axis=0)
         # Load full dataset for APA constellation plotting
         if needs_full_seq_constellation(proj.dataset_name):
-            full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name)
+            full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name, getattr(proj, 'dataset_path', None))
 
     # Build metadata for dashboard
     metadata = {
