@@ -293,6 +293,7 @@
   "run.measure.with.help": "PA output while u = DPD(x) was played. UTF-8 CSV with re,im or I_out,Q_out columns, up to 25 MiB. Required.",
   "run.measure.without": "Capture without DPD",
   "run.measure.without.help": "PA output while x was played directly, same conditions. Optional; it becomes the measured baseline.",
+  "run.measure.mock": "These captures come from the mock adapter (dry run, no physical PA); mark the result as mock",
   "run.measure.file.none": "no file chosen",
   "run.measure.pa": "Device under test (PA)",
   "run.measure.drive": "Drive",

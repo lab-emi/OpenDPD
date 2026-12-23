@@ -965,6 +965,12 @@ def test_cli_dry_run_refuses_unarmed_then_captures_through_the_mock_and_imports_
     plain.write_bytes((out / "with_dpd.npy").read_bytes())
     rc, result, _ = imported(plain, out / "without_dpd.npy")
     assert rc == 0 and result["is_mock"] is True
+    # a CSV copy without the record, the only form Studio takes, is recognised by the record kept in the workspace
+    copies = {name: tmp_path / f"{name}.csv" for name in ("with_dpd", "without_dpd")}
+    for name, path in copies.items():
+        np.savetxt(path, np.load(out / f"{name}.npy"), delimiter=",", fmt="%.9g", header="I_out,Q_out", comments="")
+    rc, result, err = imported(*copies.values())
+    assert rc == 0 and result["is_mock"] is True and "marked mock" in err
     # a real capture saved over an old dry run keeps its own origin
     samples = np.load(out / "with_dpd.npy")
     for name in ("with_dpd.npy", "without_dpd.npy"):

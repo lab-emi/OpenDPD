@@ -293,6 +293,7 @@
   "run.measure.with.help": "PA-uitgang tijdens u = DPD(x). UTF-8 CSV met kolommen re,im of I_out,Q_out, maximaal 25 MiB. Verplicht.",
   "run.measure.without": "Opname zonder DPD",
   "run.measure.without.help": "PA-uitgang bij rechtstreeks afspelen van x, onder dezelfde omstandigheden. Optioneel; wordt de gemeten basislijn.",
+  "run.measure.mock": "Deze opnamen komen van de mock-adapter (proefrun, geen fysieke PA); markeer het resultaat als mock",
   "run.measure.file.none": "geen bestand gekozen",
   "run.measure.pa": "Te testen apparaat (PA)",
   "run.measure.drive": "Aansturing",

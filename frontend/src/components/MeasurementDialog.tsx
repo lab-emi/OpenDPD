@@ -1,9 +1,11 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import Grid from '@mui/material/Grid'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
@@ -79,6 +81,7 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
   const idempotencyKey = useRef(crypto.randomUUID())
   const [withFile, setWithFile] = useState<File | null>(null)
   const [withoutFile, setWithoutFile] = useState<File | null>(null)
+  const [mock, setMock] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<unknown>(null)
   const [form, setForm] = useState<Form>({
@@ -136,7 +139,7 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
             operator: form.operator.trim() || null,
             notes: form.notes.trim() || null,
           },
-          source: 'manual',
+          source: mock ? 'mock_adapter' : 'manual',        // the service also recognises the captures of a dry run
           playback: form.playback,
           processing_version: form.processing_version,
         },
@@ -166,6 +169,7 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
           <Alert severity="info">{t('run.measure.attestation')}</Alert>
           <CaptureInput label={t('run.measure.with')} help={t('run.measure.with.help')} file={withFile} onFile={setWithFile} />
           <CaptureInput label={t('run.measure.without')} help={t('run.measure.without.help')} file={withoutFile} onFile={setWithoutFile} />
+          <FormControlLabel control={<Checkbox size="small" checked={mock} onChange={(e) => setMock(e.target.checked)} />} label={t('run.measure.mock')} />
           <Grid container spacing={2}>
             <Grid size={{ xs: 12 }}>
               <TextField fullWidth select label={t('measurement.processing')} value={form.processing_version} onChange={set('processing_version')} helperText={t('measurement.processing.help')}>

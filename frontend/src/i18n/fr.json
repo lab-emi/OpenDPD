@@ -293,6 +293,7 @@
   "run.measure.with.help": "Sortie PA pendant u = DPD(x). CSV UTF-8 avec colonnes re,im ou I_out,Q_out, 25 MiB maximum. Obligatoire.",
   "run.measure.without": "Acquisition sans DPD",
   "run.measure.without.help": "Sortie du PA pendant que x était joué directement, dans les mêmes conditions. Facultatif ; elle devient la base de comparaison mesurée.",
+  "run.measure.mock": "Ces captures proviennent de l’adaptateur simulé (essai à blanc, sans PA physique) ; marquer le résultat comme simulé",
   "run.measure.file.none": "aucun fichier choisi",
   "run.measure.pa": "Dispositif sous test (PA)",
   "run.measure.drive": "Excitation",

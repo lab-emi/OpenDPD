@@ -384,9 +384,9 @@ def cmd_measurements(args) -> int:
         without_dpd = CaptureRef(path=stage_capture(ws, Path(args.without_dpd)), columns=columns,
                                  declared_output_power_dbm=args.power_without) if args.without_dpd else None
         mock = args.mock
-        if not mock and any(is_mock_capture(Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
+        if not mock and any(is_mock_capture(ws, Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
             mock = True
-            print("note: the session record next to the capture names the mock adapter; the result is marked mock", file=sys.stderr)
+            print("note: the session record of the capture names the mock adapter; the result is marked mock", file=sys.stderr)
         config = measurement_config(ws, args.apply_run, with_dpd=with_dpd, without_dpd=without_dpd, conditions=conditions,
                                     source="mock_adapter" if mock else "manual", playback=args.playback,
                                     profile_id=args.profile, name=args.name)
@@ -442,7 +442,7 @@ def cmd_instruments(args) -> int:
     from opendpd.core.measurement import to_iq
     from opendpd.schemas import ArtifactKind
     from opendpd.services.experiments import load_artifacts, load_resolved
-    from opendpd.services.measurements import read_played
+    from opendpd.services.measurements import keep_session_record, read_played
     from opendpd.services.workspace import Workspace, WorkspaceError
 
     try:
@@ -471,6 +471,8 @@ def cmd_instruments(args) -> int:
     except InstrumentError as err:
         print(f"aborted (RF output off): {err}", file=sys.stderr)
         return 1
+    for path in (with_path, without_path):
+        keep_session_record(ws, path)
     conditions = {"pa": adapter.info.description if adapter.info.kind == "mock" else "fill in: device under test",
                   "capture_chain": f"{adapter.info.adapter_id} adapter: generator -> PA -> analyser"
                                    + (" (dry run, no RF)" if adapter.info.kind == "mock" else ""),

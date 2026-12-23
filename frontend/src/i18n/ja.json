@@ -293,6 +293,7 @@
   "run.measure.with.help": "u = DPD(x) 再生時の PA 出力。re,im または I_out,Q_out 列の UTF-8 CSV、最大 25 MiB。必須。",
   "run.measure.without": "DPD なしのキャプチャ",
   "run.measure.without.help": "同じ条件で x を直接再生した際の PA 出力。任意ですが、指定すると実測ベースラインになります。",
+  "run.measure.mock": "これらのキャプチャはモックアダプターによるもの（ドライラン、実物の PA なし）です。結果をモックとして記録します",
   "run.measure.file.none": "ファイルが選択されていません",
   "run.measure.pa": "被試験デバイス (PA)",
   "run.measure.drive": "ドライブ",

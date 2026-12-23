@@ -293,6 +293,7 @@
   "run.measure.with.help": "Salida del PA al reproducir u = DPD(x). CSV UTF-8 con columnas re,im o I_out,Q_out, hasta 25 MiB. Obligatorio.",
   "run.measure.without": "Captura sin DPD",
   "run.measure.without.help": "Salida del PA mientras se reproducía x directamente, en las mismas condiciones. Opcional; se convierte en la línea base medida.",
+  "run.measure.mock": "Estas capturas proceden del adaptador simulado (ensayo, sin PA físico); marcar el resultado como simulado",
   "run.measure.file.none": "ningún archivo elegido",
   "run.measure.pa": "Dispositivo bajo prueba (PA)",
   "run.measure.drive": "Excitación",

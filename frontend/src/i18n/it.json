@@ -293,6 +293,7 @@
   "run.measure.with.help": "Uscita PA durante u = DPD(x). CSV UTF-8 con colonne re,im o I_out,Q_out, fino a 25 MiB. Obbligatorio.",
   "run.measure.without": "Acquisizione senza DPD",
   "run.measure.without.help": "Uscita PA durante la riproduzione diretta di x, nelle stesse condizioni. Facoltativa; diventa il riferimento misurato.",
+  "run.measure.mock": "Queste acquisizioni provengono dall’adattatore simulato (prova a vuoto, senza PA fisico); contrassegnare il risultato come simulato",
   "run.measure.file.none": "nessun file selezionato",
   "run.measure.pa": "Dispositivo in prova (PA)",
   "run.measure.drive": "Pilotaggio",

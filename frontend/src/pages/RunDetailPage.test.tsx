@@ -124,7 +124,7 @@ test('a succeeded DPD run shows its lineage and can be applied through another s
   expect(screen.getByText(/there is no training history/)).toBeInTheDocument()
 })
 
-test('a succeeded run_dpd run offers the measured-capture import: files are uploaded, conditions declared, one evaluate_measured run submitted', async () => {
+test.each([[false, 'manual'], [true, 'mock_adapter']])('a succeeded run_dpd run offers the measured-capture import: files are uploaded, conditions declared, one evaluate_measured run submitted (mock %s)', async (mock, source) => {
   installFakeEventSource()
   const applied: RunView = { ...running, run_id: 'run-apply-0001', task: 'run_dpd', status: 'succeeded', finished_at: '2026-09-06T08:10:00Z', result_id: 'res-apply-0001', dataset_id: 'dpa-200mhz', model_key: 'gru', progress_epoch: null, progress_total_epochs: null }
   const created: RunView = { ...running, run_id: 'run-meas-0002', task: 'evaluate_measured', status: 'queued', started_at: null, worker: null, result_id: null, name: 'measured run-apply-0001' }
@@ -155,6 +155,7 @@ test('a succeeded run_dpd run offers the measured-capture import: files are uplo
   await user.click(within(dialog).getByLabelText(/^Drive/))
   await user.paste('generator -12 dBm')
   await userEvent.type(within(dialog).getByLabelText(/Output power with DPD/), '30')
+  if (mock) await user.click(within(dialog).getByRole('checkbox', { name: /mock adapter/ }))
   // the dataset rate is prefilled; the operator may overwrite it
   expect(within(dialog).getByLabelText(/Capture sample rate/)).toHaveValue(datasetMock.data.signal.sample_rate_hz)
   await waitFor(() => expect(submitButton).toBeEnabled())
@@ -170,7 +171,7 @@ test('a succeeded run_dpd run offers the measured-capture import: files are uplo
   expect(measurement.apply_run_id).toBe('run-apply-0001')
   expect(measurement.with_dpd).toEqual({ path: 'uploads/20260906-with.csv', declared_output_power_dbm: 30 })
   expect(measurement.without_dpd).toBeNull()
-  expect(measurement.source).toBe('manual')
+  expect(measurement.source).toBe(source)
   expect(measurement.playback).toBe('loop')
   expect(measurement.conditions).toMatchObject({ pa: 'GaN Doherty unit 2', capture_chain: 'SMW200A -> PA -> 30 dB pad -> FSW', drive: 'generator -12 dBm', sample_rate_hz: datasetMock.data.signal.sample_rate_hz, calibration: 'none' })
   expect(typeof measurement.conditions.measured_at).toBe('string')
