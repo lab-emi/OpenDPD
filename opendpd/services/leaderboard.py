@@ -187,11 +187,14 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
                                           f"available here ({'; '.join(report.missing)})")
             result = evaluate_run(ws, ref.run_id, card.result.metric_profile_id)
             got = {m.name: m.value for m in result.metrics}
-            for name, expected in seed.metrics.items():
-                if expected is None or got.get(name) is None:
-                    notes.append(f"{ref.run_id}: {name} has no value on one side")
+            for name in sorted({*seed.metrics, *got}):
+                expected, value = seed.metrics.get(name), got.get(name)
+                if expected is None and value is None:
+                    continue    # the profile has no value for this run, and the card says so
+                if expected is None or value is None:
+                    notes.append(f"{ref.run_id}: {name} has a value only {'in the recomputation' if expected is None else 'on the card'}")
                     continue
-                deltas.append(abs(got[name] - expected))
+                deltas.append(abs(value - expected))
     except (PackageError, WorkspaceError, FileNotFoundError) as err:
         return Recomputation(by=by, kind=kind, within_tolerance=False, note=f"recomputation failed: {err}")
     finally:

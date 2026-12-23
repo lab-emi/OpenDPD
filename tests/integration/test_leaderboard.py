@@ -192,6 +192,37 @@ def test_a_metric_without_a_value_on_every_seed_is_left_out_of_the_aggregate(ws,
     assert item(lb.check(card, path.parent), "aggregate").status == "ok"
 
 
+def test_the_recomputation_covers_every_metric_of_the_profile(submission, monkeypatch):
+    card, path = submission
+    card = filled(card)
+
+    def without_ibe(data):
+        for seed in data["result"]["seeds"]:
+            seed["metrics"].pop("IBE")
+        data["result"]["metrics"].pop("IBE")
+
+    # a metric taken off the card is consistent with the aggregate, but it is not what the package gives
+    selective = edited(card, without_ibe)
+    assert lb.check(selective, path.parent).passed
+    rec = lb.recompute(selective, path.parent, by="Reviewer", kind="external")
+    assert not rec.within_tolerance and rec.max_abs_delta == 0.0 and rec.note.count("IBE has a value only in the recomputation") == 2
+
+    # a metric the profile cannot score is None on both sides: that is agreement, not a failed recomputation
+    scored = lb.evaluate_run
+
+    def ibe_not_applicable(*args):
+        result = scored(*args)
+        return result.model_copy(update={"metrics": [
+            m if m.name != "IBE" else m.model_copy(update={"value": None, "status": MetricStatus.not_applicable, "reason": "test"}) for m in result.metrics]})
+
+    monkeypatch.setattr(lb, "evaluate_run", ibe_not_applicable)
+    rec = lb.recompute(card, path.parent, by="Reviewer", kind="external")
+    assert not rec.within_tolerance and "IBE has a value only on the card" in rec.note
+    unavailable = edited(card, lambda d: (without_ibe(d), [s["metrics"].update(IBE=None) for s in d["result"]["seeds"]]))
+    rec = lb.recompute(unavailable, path.parent, by="Reviewer", kind="external")
+    assert rec.within_tolerance and "IBE" not in rec.note
+
+
 def test_the_checked_in_boards_and_the_example_card_pass_the_aggregate_check():
     seen = 0
     for path in sorted(BOARDS.glob("*.json")):
