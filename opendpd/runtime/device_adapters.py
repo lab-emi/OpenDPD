@@ -7,9 +7,9 @@ Parameters, state dicts and results are those of the original module, up to floa
 ``adapt(net, device)`` follows every ``net.to(device)``. It covers
 
 * CPU, PyTorch 2.16: oneDNN refuses an LSTM with batch size 1 outside autograd (pytorch#210121) and generates invalid
-  code for a depthwise convolution over more than 32,769 samples. Both calls run without oneDNN; the gradient of such a
-  long convolution still fails, but no training frame is that long. Remove this once the lowest supported PyTorch
-  carries the fixes.
+  code for a depthwise convolution over more than 32,768 samples. Both calls run without oneDNN; the gradient of such a
+  long convolution still fails, but no training frame is that long. An MPS net gets these replacements too, because
+  parts of it return to the CPU with a plain ``.cpu()``. Remove them once the lowest supported PyTorch carries the fixes.
 * MPS: least-squares models need float64, ``gmp`` concatenates float with complex, and the GRU family has no native
   kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``).
 """
@@ -74,16 +74,20 @@ def _deltagru_forward(module, input, *states, **named):
 
 
 def _gmp_forward(self, x, h_0=None):
-    """``backbones/gmp.py`` without its loop over time: every output sample is the same weighted sum of window terms."""
+    """``backbones/gmp.py`` without its loop over time: every output sample is the same weighted sum of window terms. The
+    sums over the lags of the envelope are convolutions, because their windows would take ``taps ** 2`` numbers a sample."""
     taps, batch = self.memory_length, x.shape[0]
     signal = torch.complex(x[..., 0], x[..., 1])
     signal = torch.cat((signal.new_zeros((batch, taps - 1)), signal), dim=1)
     envelope = torch.abs(torch.cat((signal.new_zeros((batch, taps - 1)), signal), dim=1))
     weight = self.Weight.view(1 + (self.degree - 1) * taps, taps)
     gain = weight[0]                                                     # one coefficient per tap, then the envelope terms
-    for power in range(1, self.degree):
-        windows = torch.pow(envelope, power).unfold(1, taps, 1).unfold(1, taps, 1)          # batch, time, tap, lag
-        gain = gain + (windows * weight[1 + (power - 1) * taps:1 + power * taps].t()).sum(-1)
+    if self.degree > 1:
+        powers = torch.stack([torch.pow(envelope, power) for power in range(1, self.degree)], dim=1)
+        rows = weight[1:].t().reshape(taps, self.degree - 1, taps)                              # tap, power, lag
+        # Tap i sees the envelope i samples later.
+        kernels = torch.stack([nn.functional.pad(row, (i, taps - 1 - i)) for i, row in enumerate(rows)])
+        gain = gain + nn.functional.conv1d(powers, kernels).transpose(1, 2)
     windows = signal.unfold(1, taps, 1)
     return torch.stack(((windows.real * gain).sum(-1), (windows.imag * gain).sum(-1)), dim=-1)
 
@@ -106,15 +110,17 @@ def _replace(module: nn.Module, function) -> None:
 def adapt(net: nn.Module, device) -> nn.Module:
     """Install the replacements ``device`` needs on the modules of ``net`` (in place) and return ``net``."""
     kind = torch.device(device).type
+    if kind not in ("cpu", "mps"):
+        return net
     if kind == "mps":
         prepare_mps()
     for module in net.modules():
         name = (type(module).__module__, type(module).__name__)
-        if kind == "cpu" and type(module) is nn.LSTM:
+        if type(module) is nn.LSTM:
             _replace(module, _lstm_forward)
-        elif kind == "cpu" and type(module) is nn.Conv1d and module.groups > 1:
+        elif type(module) is nn.Conv1d and module.groups > 1:
             _replace(module, _convolution_forward)
-        elif kind != "mps":
+        elif kind == "cpu":
             continue
         elif name == ("opendpd.core.polynomial", "_Polynomial"):
             _replace(module, _on_cpu)

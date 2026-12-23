@@ -4,8 +4,9 @@ import copy
 
 import pytest
 import torch
+from torch.utils._python_dispatch import TorchDispatchMode
 
-from backbones import deltagru, metal_gru, tres_deltagru
+from backbones import deltagru, metal_deltagru, metal_gru, tres_deltagru
 from opendpd.runtime.device_adapters import adapt
 from tests.fixtures.devices import mps_usable
 
@@ -45,10 +46,12 @@ def operations(fn):
 
 
 def fused_calls(monkeypatch):
+    """The (first step, end, all steps) of every dispatch."""
     calls, original = [], metal_gru.dispatch
-    record = lambda *args: (calls.append(args[1:4]), original(*args))[1]        # noqa: E731
+    span = lambda args: next(a for a in args[4:] if isinstance(a, tuple) and len(a) == 3)      # noqa: E731
+    record = lambda *args: (calls.append(span(args)), original(*args))[1]                      # noqa: E731
     monkeypatch.setattr(metal_gru, "dispatch", record)
-    monkeypatch.setattr("backbones.metal_deltagru.dispatch", record)
+    monkeypatch.setattr(metal_deltagru, "dispatch", record)
     return calls
 
 
@@ -77,7 +80,7 @@ def delta_layer(kind, inputs, hidden, thresholds):
 
 
 @pytest.mark.parametrize("with_states", [False, True])
-@pytest.mark.parametrize("hidden, thresholds", [(16, (0, 0)), (3, (0.05, 0.02)), (15, (0.1, 0.05))])
+@pytest.mark.parametrize("hidden, thresholds", [(16, (0, 0)), (3, (0.05, 0.02)), (15, (0.1, 0.05)), (40, (0.05, 0.02))])
 @pytest.mark.parametrize("kind", ["tres", "delta"])
 def test_deltagru_outputs_gradients_and_sparsity(monkeypatch, kind, hidden, thresholds, with_states):
     reference = delta_layer(kind, 6, hidden, thresholds).double()
@@ -92,30 +95,81 @@ def test_deltagru_outputs_gradients_and_sparsity(monkeypatch, kind, hidden, thre
     assert len(calls) == 2
 
 
+def layer_of(kind, hidden=8, thresholds=(0.05, 0.02)):
+    return torch.nn.GRU(6, hidden, batch_first=True) if kind == "gru" else delta_layer(kind, 6, hidden, thresholds)
+
+
+def first(out):
+    return out[0] if isinstance(out, tuple) else out
+
+
+@pytest.mark.parametrize("batch, hidden", [(1, 8), (30, 8), (3, 40), (60, 40)])      # the wider layer stores its cotangents
 @pytest.mark.parametrize("kind", ["gru", "tres", "delta"])
-def test_long_inference_carries_its_state_between_dispatches(monkeypatch, kind):
-    layer = torch.nn.GRU(6, 8, batch_first=True) if kind == "gru" else delta_layer(kind, 6, 8, (0.05, 0.02))
-    fused = adapt(layer.to("mps"), "mps")
-    x = torch.cumsum(0.05 * torch.randn(2, 250, 6, device="mps"), 1)
-    first = lambda out: out[0] if isinstance(out, tuple) else out               # noqa: E731
+def test_split_dispatches_give_the_result_of_a_single_one(monkeypatch, kind, batch, hidden):
+    fused = adapt(layer_of(kind, hidden).to("mps"), "mps")
+    data = [torch.cumsum(0.05 * torch.randn(batch, 250, 6), 1)], [torch.randn(batch, 250, hidden)]
+    calls = fused_calls(monkeypatch)
+    whole = run(fused, *data, torch.float32, "mps")
+    assert calls == [(0, 250, 250)] * 2
+    fused.zero_grad(), calls.clear()
+    monkeypatch.setattr(metal_gru, "MAX_DISPATCH_US", 80 * metal_gru.step_us(20, 6, hidden, backward=True))
+    if hidden > metal_gru.REGISTER_HIDDEN:
+        monkeypatch.setattr(metal_gru, "MAX_GRADIENT_FLOATS", 60 * 30 * (5 * hidden + 6))
+    split = run(fused, *data, torch.float32, "mps")
+    assert torch.equal(split[0], whole[0])
+    assert_close(split, [None if t is None else t.cpu() for t in whole])
+    expected = []
+    for backward in (False, True):
+        size = metal_gru.span_steps(batch, 6, hidden, backward)
+        spans = [(start, min(start + size, 250), 250) for start in range(0, 250, size)]
+        expected += reversed(spans) if backward else spans
+    assert calls == expected and len(calls) > 3
+    calls.clear()
     with torch.no_grad():
-        whole = first(fused(x))
-        for module in ("metal_gru", "metal_deltagru"):
-            monkeypatch.setattr(f"backbones.{module}.MAX_STEPS", 100)
-        calls = fused_calls(monkeypatch)
-        assert torch.equal(first(fused(x)), whole)
-    assert len(calls) == 3
+        assert torch.equal(first(fused(data[0][0].to("mps"))), whole[0])
+    assert calls == [span for span in expected if span in calls] and calls[-1][1] == 250
+
+
+@pytest.mark.parametrize("kind", ["gru", "tres", "delta"])
+def test_a_long_inference_allocates_its_output_once(monkeypatch, kind):
+    """The parts of a long sequence used to be collected and then copied together."""
+    fused = adapt(layer_of(kind).to("mps"), "mps")
+    x = torch.randn(1, 50_000, 6, device="mps")
+    monkeypatch.setattr(metal_gru, "MAX_DISPATCH_US", 5000 * metal_gru.step_us(1, 6, 8, backward=True))
+    calls = fused_calls(monkeypatch)
+    sizes = []
+
+    class Allocations(TorchDispatchMode):
+        def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+            result = func(*args, **(kwargs or {}))
+            if isinstance(result, torch.Tensor) and not func.is_view:
+                sizes.append(result.numel())
+            return result
+    with torch.no_grad(), Allocations():
+        out = first(fused(x))
+    assert len(calls) > 2 and out.shape[1] == 50_000 and sum(sizes) < 1.01 * out.numel()
 
 
 @pytest.mark.parametrize("kind", ["gru", "tres", "delta"])
 def test_nan_reaches_every_later_output(kind):
-    layer = torch.nn.GRU(6, 8, batch_first=True) if kind == "gru" else delta_layer(kind, 6, 8, (0.05, 0.02))
-    fused = adapt(layer.to("mps"), "mps")
+    fused = adapt(layer_of(kind).to("mps"), "mps")
     x = torch.randn(1, 20, 6)
     x[0, 5, 2] = float("nan")
-    out = fused(x.to("mps"))
-    out = out[0] if isinstance(out, tuple) else out
+    out = first(fused(x.to("mps")))
     assert torch.isfinite(out[0, :5]).all() and torch.isnan(out[0, 5:]).all()
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("kind", ["gru", "tres", "delta"])
+def test_a_corrupt_sample_shows_where_it_shows_on_the_cpu(kind, value):
+    """An infinite input saturates the gates of a GRU for one step, but stays in the accumulators of a DeltaGRU."""
+    reference = layer_of(kind)
+    fused = adapt(copy.deepcopy(reference).to("mps"), "mps")
+    x = torch.randn(2, 12, 6)
+    x[0, 5, 2] = value
+    data = [x], [torch.randn(2, 12, 8)]
+    for a, e in zip(run(fused, *data, torch.float32, "mps"), run(reference, *data, torch.float32, "cpu")):
+        assert torch.equal(a.isfinite().cpu(), e.isfinite())
 
 
 def test_frozen_weights_and_plain_inputs_get_no_gradient():
@@ -136,8 +190,7 @@ def test_operation_count_does_not_grow_with_the_sequence():
         fused = adapt(layer.to("mps"), "mps")
 
         def step(steps):
-            out = fused(torch.zeros(2, steps, 6, device="mps", requires_grad=True))
-            (out[0] if isinstance(out, tuple) else out).sum().backward()
+            first(fused(torch.zeros(2, steps, 6, device="mps", requires_grad=True))).sum().backward()
         step(20)
         assert operations(lambda: step(20)) == operations(lambda: step(400)) < 250
 
@@ -155,6 +208,16 @@ def test_unsupported_calls_stay_with_pytorch(monkeypatch, change):
     else:
         assert torch.isfinite(net(x)[0]).all()
     assert not calls
+
+
+def test_a_batch_too_large_for_one_step_of_a_deeper_layer_stays_with_pytorch(monkeypatch):
+    """The input of a second layer is as wide as the layer, so one step of it can cost more than one of the first."""
+    net = adapt(torch.nn.GRU(1, 40, 2, batch_first=True).to("mps"), "mps")
+    monkeypatch.setattr(metal_gru, "MAX_DISPATCH_US", 1.01 * metal_gru.step_us(3, 1, 40, backward=True))
+    calls = fused_calls(monkeypatch)
+    out = net(torch.randn(3, 5, 1, device="mps"))[0]
+    out.sum().backward()
+    assert torch.isfinite(out).all() and not calls
 
 
 def test_second_order_gradients_are_refused_instead_of_wrong():

@@ -9,6 +9,7 @@ import sys
 import numpy as np
 import pytest
 import torch
+from torch.utils._python_dispatch import TorchDispatchMode
 
 from backbones.deltagru import DeltaGRULayer
 from backbones.gmp import GMP
@@ -47,6 +48,21 @@ def test_tcn_predicts_a_whole_test_split_as_one_sequence_on_the_cpu(hidden):
         assert torch.allclose(net(x)[:, :1000], net(x[:, :2000])[:, :1000], atol=1e-6)
 
 
+@pytest.mark.parametrize("backbone, steps", [("lstm", 50), ("vdlstm", 50), ("tcn", 40000), ("gmp", 50), ("tres_gru", 50),
+                                             ("deltagru", 50), ("tres_deltagru", 50)])
+def test_a_net_adapted_for_mps_still_works_after_a_plain_cpu(monkeypatch, backbone, steps):
+    """The evaluation of a streaming DPD on MPS moves the PA model back with ``.cpu()`` and scores a single segment."""
+    monkeypatch.setenv("PYTORCH_MPS_PREFER_METAL", "1")
+    reference = CoreModel(2, 8, 1, backbone).eval()
+    returned = adapt(copy.deepcopy(reference), "mps")
+    x = 0.3 * torch.randn(1, steps, 2)
+    if mps_usable():
+        returned = returned.to("mps").cpu()
+    with torch.no_grad():
+        expected = reference(x.repeat(2, 1, 1))[:1] if steps < 1000 else adapt(reference, "cpu")(x)
+        assert torch.allclose(returned(x), expected, atol=1e-6)
+
+
 def test_onednn_is_only_off_during_the_affected_call():
     seen, state = [], torch.backends.mkldnn.enabled
 
@@ -71,6 +87,22 @@ def test_gmp_replacement_is_the_same_function():
         results.append((out, leaf.grad, net.Weight.grad))
     for a, b in zip(*results):
         assert a.shape == b.shape and (a - b).norm() <= 1e-6 * a.norm()
+
+
+def test_gmp_replacement_does_not_expand_its_windows():
+    """A window of lags for every tap took 121 numbers per sample and power, over a gigabyte for 64 frames of 500."""
+    net, sizes = GMP(), []
+    net.reset_parameters()
+
+    class Allocations(TorchDispatchMode):
+        def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+            result = func(*args, **(kwargs or {}))
+            if isinstance(result, torch.Tensor) and not func.is_view:
+                sizes.append(result.numel())
+            return result
+    with Allocations():
+        device_adapters._gmp_forward(net, torch.randn(2, 300, 2)).sum().backward()
+    assert net.Weight.grad is not None and max(sizes) < 1.5 * net.memory_length * 600
 
 
 def test_adapting_keeps_parameters_and_does_not_nest():

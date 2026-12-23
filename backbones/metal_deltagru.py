@@ -15,37 +15,40 @@ from typing import Optional
 import torch
 from torch.autograd.function import once_differentiable
 
-from backbones.metal_gru import (MAX_STEPS, can_use_metal_rnn, compiled, dispatch, gradient_floats, split_gradient)
+from backbones.metal_gru import can_use_metal_rnn, compiled, dispatch, reverse, spans
 from quant.modules.ops import Add, Mul
 
+# Without KEEP only `out` covers the sequence; the held values `xs`, `hs` of every step serve the reverse kernel alone.
 SOURCE = """
 // A change passes unless it is below the threshold, so NaN passes, as in the eager comparison.
 inline bool passes(float v, float held, float threshold) { return !(abs(v - held) < threshold); }
 kernel void deltagru_forward(device float* out, device float* xs, device float* hs, device int* zeros,
-    device const float* x, device const float* xp0, device const float* h0, device const float* hp0,
-    device const float* wx, device const float* wh, device const float* base, constant long& base_stride,
-    constant long& steps, constant float2& threshold,
-    uint b [[threadgroup_position_in_grid]], uint k [[thread_position_in_threadgroup]]) {
+    device float* xp, device float* h0, device float* hp, device const float* x, device const float* wx,
+    device const float* wh, device const float* base, constant long& base_stride, constant long* span,
+    constant float2& threshold, uint b [[threadgroup_position_in_grid]], uint k [[thread_position_in_threadgroup]]) {
   threadgroup float xh[I]; threadgroup float hh[H];
-  const uint T = uint(steps);
-  x += ulong(b)*T*I; xs += ulong(b)*T*I; out += ulong(b)*T*H; hs += ulong(b)*T*H;
+  const uint start = uint(span[0]), stop = uint(span[1]), T = uint(span[2]);
+  x += (ulong(b)*T + start)*I; out += (ulong(b)*T + start)*H; xp += b*I; h0 += b*H; hp += b*H;
+  if (KEEP) { xs += (ulong(b)*T + start)*I; hs += (ulong(b)*T + start)*H; }
   float xk = 0, hk = 0, h = 0; float4 c = 0; int2 zero = 0;
-  if (FEATURE) xk = xp0[b*I + k];
-  if (UNIT) { hk = hp0[b*H + k]; h = h0[b*H + k]; c = offsets(k, base + b*uint(base_stride)); }
-  for (uint t = 0; t < T; t++, x += I, xs += I, out += H, hs += H) {
+  if (FEATURE) xk = xp[k];
+  if (UNIT) { hk = hp[k]; h = h0[k]; c = offsets(k, base + b*uint(base_stride)); }
+  for (uint t = start; t < stop; t++, x += I, out += H) {
     SYNC;
     if (FEATURE) {
       const float v = x[k];
       const bool pass = passes(v, xk, threshold.x);
       zero.x += !pass || v == xk;
-      if (pass) xk = v;
-      xh[k] = xk; xs[k] = xk;
+      if (pass) xk = isinf(xk) ? NAN : v;       // the eager accumulators hold an infinity that no change can remove
+      xh[k] = xk;
+      if (KEEP) { xs[k] = xk; xs += I; }
     }
     if (UNIT) {
       const bool pass = passes(h, hk, threshold.y);
       zero.y += !pass || h == hk;
       if (pass) hk = h;
-      hh[k] = hk; hs[k] = hk;
+      hh[k] = hk;
+      if (KEEP) { hs[k] = hk; hs += H; }
     }
     SYNC;
     if (UNIT) {
@@ -55,24 +58,28 @@ kernel void deltagru_forward(device float* out, device float* xs, device float* 
       out[k] = h;
     }
   }
+  if (FEATURE) xp[k] = xk;
+  if (UNIT) { hp[k] = hk; h0[k] = h; }
   const uint w = 2*(b*max(H, I) + k);
-  zeros[w] = zero.x; zeros[w + 1] = zero.y;
+  zeros[w] += zero.x; zeros[w + 1] += zero.y;
 }
-kernel void deltagru_backward(device float* gx, device float* gxp0, device float* gh0, device float* ghp0,
+kernel void deltagru_backward(device float* gx, device float* gxp, device float* gh, device float* ghp,
     device float* gw, device const float* g, device const float* out, device const float* xs, device const float* hs,
     device const float* x, device const float* xp0, device const float* h0, device const float* hp0,
     device const float* wx, device const float* wh, device const float* base, constant long& base_stride,
-    constant long& steps, constant float2& threshold,
+    constant long* span, constant float2& threshold,
     uint b [[threadgroup_position_in_grid]], uint k [[thread_position_in_threadgroup]]) {
   threadgroup float xh[I]; threadgroup float hh[H]; threadgroup float4 e[H];
-  const uint T = uint(steps);
+  const uint start = uint(span[0]), stop = uint(span[1]), T = uint(span[2]);
   x += ulong(b)*T*I; xs += ulong(b)*T*I; out += ulong(b)*T*H; hs += ulong(b)*T*H; g += ulong(b)*T*H;
-  xp0 += b*I; h0 += b*H; hp0 += b*H;
-  if (NEED_X) gx += ulong(b)*T*I;
+  xp0 += b*I; h0 += b*H; hp0 += b*H; gh += b*H; ghp += b*H;
+  if (NEED_X) { gx += ulong(b)*T*I; gxp += b*I; }
+  gw += ulong(b)*GW_STRIDE;
   float a = 0, ax = 0, ah = 0; float4 c = 0;                             // cotangents of state, held input, held state
-  if (UNIT) c = offsets(k, base + b*uint(base_stride));
-  Rows rows;
-  for (uint t = T; t-- > 0;) {
+  if (NEED_X && FEATURE) ax = gxp[k];
+  if (UNIT) { c = offsets(k, base + b*uint(base_stride)); a = gh[k]; ah = ghp[k]; }
+  ROWS
+  for (uint t = stop; t-- > start;) {
     SYNC; if (FEATURE) xh[k] = xs[t*I + k]; if (UNIT) hh[k] = hs[t*H + k]; SYNC;
     float hk = 0;
     if (UNIT) {
@@ -82,7 +89,7 @@ kernel void deltagru_backward(device float* gx, device float* gxp0, device float
       const float3 q = gates(k, xh, hh, wx, wh, c, hn);
       const float4 ek = pull(a, hk, q, hn);
       e[k] = ek; a *= q.y;
-      if (NEED_W) rows.add(ek, xh, hh);
+      ADD_ROWS(ek, xh, hh)
     }
     SYNC;
     if (UNIT) {
@@ -96,56 +103,54 @@ kernel void deltagru_backward(device float* gx, device float* gxp0, device float
       if (pass) ax = 0;
     }
   }
-  if (NEED_X && FEATURE) gxp0[b*I + k] = ax;
-  if (UNIT) {
-    gh0[b*H + k] = a; ghp0[b*H + k] = ah;
-    if (NEED_W) rows.store(k, gw + ulong(b)*(3*H*(I + H) + 4*H));
-  }
+  if (NEED_X && FEATURE) gxp[k] = ax;
+  if (UNIT) { gh[k] = a; ghp[k] = ah; STORE_ROWS }
 }
 """
 
 
 class _MetalDeltaGRU(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, x, xp0, h0, hp0, base, wx, wh, th_x, th_h):
+    def forward(ctx, x, xp0, h0, hp0, base, wx, wh, th_x, th_h, keep):
         batch, steps, inputs = x.shape
         hidden = h0.shape[-1]
-        out, hs = x.new_empty((batch, steps, hidden)), x.new_empty((batch, steps, hidden))
-        xs = torch.empty_like(x)
-        zeros = x.new_empty((batch, max(inputs, hidden), 2), dtype=torch.int32)
-        ctx.constants = (base.shape[-1] if base.ndim == 2 else 0, steps, (th_x, th_h))
-        dispatch(compiled(SOURCE, inputs, hidden).deltagru_forward, batch, inputs, hidden,
-                 out, xs, hs, zeros, x, xp0, h0, hp0, wx, wh, base, *ctx.constants)
-        ctx.save_for_backward(out, xs, hs, x, xp0, h0, hp0, wx, wh, base)
-        ctx.mark_non_differentiable(xs, hs, zeros)
-        return out, xs, hs, zeros
+        out = x.new_empty((batch, steps, hidden))
+        xs, hs = (torch.empty_like(x), torch.empty_like(out)) if keep else (x.new_empty(1), x.new_empty(1))
+        zeros = x.new_zeros((batch, max(inputs, hidden), 2), dtype=torch.int32)
+        states = xp0.clone(), h0.clone(), hp0.clone()                    # handed from each dispatch to the next
+        ctx.constants = base.shape[-1] if base.ndim == 2 else 0, (th_x, th_h)
+        kernel = compiled(SOURCE, inputs, hidden, keep=keep).deltagru_forward
+        for span in spans(batch, steps, inputs, hidden):
+            dispatch(kernel, batch, inputs, hidden, out, xs, hs, zeros, *states, x, wx, wh, base,
+                     ctx.constants[0], span, ctx.constants[1])
+        if keep:
+            ctx.save_for_backward(out, xs, hs, x, xp0, h0, hp0, wx, wh, base)
+        ctx.mark_non_differentiable(zeros)
+        return out, zeros
 
     @staticmethod
     @once_differentiable
-    def backward(ctx, g, *_):
+    def backward(ctx, g, _):
         saved = ctx.saved_tensors
-        x, wx, base = saved[3], saved[7], saved[9]
-        batch, inputs = x.shape[0], x.shape[2]
-        hidden = wx.shape[0] // 3
-        need_x = ctx.needs_input_grad[0] or ctx.needs_input_grad[1]
-        need_w = any(ctx.needs_input_grad[4:7])
-        gx, gxp0 = (torch.empty_like(x), x.new_empty((batch, inputs))) if need_x else (x.new_empty(1), x.new_empty(1))
-        gh0, ghp0 = x.new_empty((batch, hidden)), x.new_empty((batch, hidden))
-        gw = x.new_empty((batch, gradient_floats(inputs, hidden)) if need_w else 1)
-        dispatch(compiled(SOURCE, inputs, hidden, need_x, need_w).deltagru_backward, batch, inputs, hidden,
-                 gx, gxp0, gh0, ghp0, gw, g.contiguous(), *saved, *ctx.constants)
-        gwx = gwh = gb = None
-        if need_w:
-            gwx, gwh, gb = split_gradient(gw, inputs, hidden)
-            if base.ndim == 2:
-                gb = gw[:, -4 * hidden:]
-        return (gx, gxp0, gh0, ghp0, gb, gwx, gwh, None, None) if need_x else (None, None, gh0, ghp0, gb, gwx, gwh, None, None)
+        xs, hs, x, xp0, h0, base = *saved[1:6], saved[9]
+        batch, inputs, hidden = x.shape[0], x.shape[2], h0.shape[-1]
+        need_x, g = ctx.needs_input_grad[0] or ctx.needs_input_grad[1], g.contiguous()
+        gx, gxp = (torch.empty_like(x), torch.zeros_like(xp0)) if need_x else (x.new_empty(1), x.new_empty(1))
+        gh, ghp = torch.zeros_like(h0), torch.zeros_like(h0)             # like gxp, handed on between the dispatches
+
+        def run(weights, gw, span):
+            dispatch(compiled(SOURCE, inputs, hidden, need_x, weights).deltagru_backward, batch, inputs, hidden,
+                     gx, gxp, gh, ghp, gw, g, *saved, ctx.constants[0], span, ctx.constants[1])
+        gwx, gwh, gb = reverse(run, lambda start, stop: (hs[:, start:stop], xs[:, start:stop]), x, hidden,
+                               any(ctx.needs_input_grad[4:7]))
+        if gb is not None and base.ndim == 1:
+            gb = gb.sum(0)
+        return (*((gx, gxp) if need_x else (None, None)), gh, ghp, gb, gwx, gwh, None, None, None)
 
 
 def can_use_metal_deltagru(input: torch.Tensor, hidden_size: int, th_x: float, th_h: float,
                            *weights: Optional[torch.Tensor]) -> bool:
-    return (can_use_metal_rnn(input, hidden_size, *weights) and not (math.isnan(th_x) or math.isnan(th_h))
-            and (input.shape[1] <= MAX_STEPS or not torch.is_grad_enabled()))     # held values carry no gradient across
+    return can_use_metal_rnn(input, hidden_size, *weights) and not (math.isnan(th_x) or math.isnan(th_h))
 
 
 def metal_deltagru(input: torch.Tensor, x_p0: Optional[torch.Tensor], h0: Optional[torch.Tensor],
@@ -170,17 +175,12 @@ def metal_deltagru(input: torch.Tensor, x_p0: Optional[torch.Tensor], h0: Option
         base = torch.cat((dm0[:, :2 * hidden] - held_x[:, :2 * hidden] - held_h[:, :2 * hidden],
                           dm0[:, 2 * hidden:] - held_x[:, 2 * hidden:], dm_nh0 - held_h[:, 2 * hidden:]), dim=1)
         x_p0, h0, h_p0 = x_p0.contiguous(), h0.contiguous(), h_p0.contiguous()
-    parts, counts = [], []
-    for x in input.split(MAX_STEPS, dim=1):
-        out, xs, hs, zeros = _MetalDeltaGRU.apply(x.contiguous(), x_p0, h0, h_p0, base, weight_x, weight_h,
-                                                 float(th_x), float(th_h))
-        parts.append(out)
-        counts.append(zeros)
-        if x.shape[1] == MAX_STEPS:
-            x_p0, h0, h_p0 = xs[:, -1].contiguous(), out[:, -1].contiguous(), hs[:, -1].contiguous()
+    tensors = input.contiguous(), x_p0, h0, h_p0, base, weight_x, weight_h
+    keep = torch.is_grad_enabled() and any(t.requires_grad for t in tensors)
+    out, zeros = _MetalDeltaGRU.apply(*tensors, float(th_x), float(th_h), keep)
     if collect_stats:
-        stats[:2] = sum(z.sum((0, 1)) for z in counts)
-    return parts[0] if len(parts) == 1 else torch.cat(parts, dim=1)
+        stats[:2] = zeros.sum((0, 1))
+    return out
 
 
 def _states(layer, input: torch.Tensor, states):
