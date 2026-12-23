@@ -373,6 +373,53 @@ def test_session_end_cancels_lease_and_blocks_late_results(hosted):
     manager.slots.release()
 
 
+def cancel(client, auth, identifier):
+    return client.post(f"/api/v1/arena/submissions/{identifier}/cancel", json={}, headers=auth)
+
+
+def test_cancel_stops_a_leased_evaluation_frees_the_slot_and_keeps_the_charge(hosted):
+    client, manager = hosted
+    auth, other = session(client), session(client)
+    announce(manager)
+    submitted = client.post("/api/v1/arena/submissions", json=body(), headers=auth)
+    identifier = submitted.json()["submission_id"]
+    wait_for(lambda: manager.gpu.jobs)
+    polled = manager.gpu.poll("Test isolated GPU", arena_protocol_sha256=protocol().protocol_sha256)
+    job = manager.gpu.get(polled["id"], polled["lease"])
+    assert manager.gpu.update(job, {})["continue"] is True
+    assert cancel(client, other, identifier).status_code == 404              # another workspace's evaluation
+    assert cancel(client, {}, identifier).status_code == 401
+
+    cancelled = cancel(client, auth, identifier)
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "interrupted" and cancelled.json()["error"].startswith("Cancelled by the user")
+    assert manager.gpu.update(job, {})["continue"] is False                  # the agent kills the container
+    manager.gpu.result(job, b"a late result must be ignored", 0)
+    assert not (job.root / "result.json").exists()
+    assert manager.slots.acquire(blocking=False)
+    manager.slots.release()
+    controller = manager.authenticate(auth["Authorization"][7:]).app.state.arena
+    assert controller.pending_count() == 0 and controller.admitted_units == manager.total_runs == DPA_UNITS
+    assert cancel(client, auth, identifier).json() == cancelled.json()
+    assert client.post("/api/v1/arena/submissions", json=body(), headers=auth).status_code == 202
+
+
+def test_cancel_takes_a_queued_evaluation_out_of_the_shared_queue(hosted):
+    client, manager = hosted
+    auth = session(client)
+    announce(manager)
+    assert manager.slots.acquire(blocking=False)                             # another workspace is computing
+    try:
+        identifier = client.post("/api/v1/arena/submissions", json=body(), headers=auth).json()["submission_id"]
+        cancelled = cancel(client, auth, identifier).json()
+        assert cancelled["status"] == "interrupted" and cancelled["error"].startswith("Cancelled by the user")
+    finally:
+        manager.slots.release()
+    manager.scheduler_wake.set()
+    time.sleep(0.3)
+    assert not manager.gpu.jobs
+
+
 def test_invalid_protocol_does_not_charge_compute(hosted):
     client, manager = hosted
     auth = session(client)
