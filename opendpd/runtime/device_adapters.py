@@ -7,9 +7,9 @@ Parameters, state dicts and results are those of the original module, up to floa
 ``adapt(net, device)`` follows every ``net.to(device)``. It covers
 
 * CPU, PyTorch 2.16: oneDNN refuses an LSTM with batch size 1 outside autograd (pytorch#210121) and generates invalid
-  code for a depthwise convolution over more than 32,769 samples. Both calls run without oneDNN; the gradient of such a
-  long convolution still fails, but no training frame is that long. Remove this once the lowest supported PyTorch
-  carries the fixes.
+  code for a depthwise convolution over more than 32,768 samples. Both calls run without oneDNN; the gradient of such a
+  long convolution still fails, but no training frame is that long. An MPS net gets these replacements too, because
+  parts of it return to the CPU with a plain ``.cpu()``. Remove them once the lowest supported PyTorch carries the fixes.
 * MPS: least-squares models need float64, ``gmp`` concatenates float with complex, and the GRU family has no native
   kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``).
 """
@@ -106,15 +106,17 @@ def _replace(module: nn.Module, function) -> None:
 def adapt(net: nn.Module, device) -> nn.Module:
     """Install the replacements ``device`` needs on the modules of ``net`` (in place) and return ``net``."""
     kind = torch.device(device).type
+    if kind not in ("cpu", "mps"):
+        return net
     if kind == "mps":
         prepare_mps()
     for module in net.modules():
         name = (type(module).__module__, type(module).__name__)
-        if kind == "cpu" and type(module) is nn.LSTM:
+        if type(module) is nn.LSTM:
             _replace(module, _lstm_forward)
-        elif kind == "cpu" and type(module) is nn.Conv1d and module.groups > 1:
+        elif type(module) is nn.Conv1d and module.groups > 1:
             _replace(module, _convolution_forward)
-        elif kind != "mps":
+        elif kind == "cpu":
             continue
         elif name == ("opendpd.core.polynomial", "_Polynomial"):
             _replace(module, _on_cpu)

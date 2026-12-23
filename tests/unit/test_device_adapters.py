@@ -46,6 +46,21 @@ def test_tcn_predicts_a_whole_test_split_as_one_sequence_on_the_cpu(hidden):
         assert torch.allclose(net(x)[:, :1000], net(x[:, :2000])[:, :1000], atol=1e-6)
 
 
+@pytest.mark.parametrize("backbone, steps", [("lstm", 50), ("vdlstm", 50), ("tcn", 40000), ("gmp", 50), ("tres_gru", 50),
+                                             ("deltagru", 50), ("tres_deltagru", 50)])
+def test_a_net_adapted_for_mps_still_works_after_a_plain_cpu(monkeypatch, backbone, steps):
+    """The evaluation of a streaming DPD on MPS moves the PA model back with ``.cpu()`` and scores a single segment."""
+    monkeypatch.setenv("PYTORCH_MPS_PREFER_METAL", "1")
+    reference = CoreModel(2, 8, 1, backbone).eval()
+    returned = adapt(copy.deepcopy(reference), "mps")
+    x = 0.3 * torch.randn(1, steps, 2)
+    if mps_usable():
+        returned = returned.to("mps").cpu()
+    with torch.no_grad():
+        expected = reference(x.repeat(2, 1, 1))[:1] if steps < 1000 else adapt(reference, "cpu")(x)
+        assert torch.allclose(returned(x), expected, atol=1e-6)
+
+
 def test_onednn_is_only_off_during_the_affected_call():
     seen, state = [], torch.backends.mkldnn.enabled
 
