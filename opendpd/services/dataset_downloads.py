@@ -56,7 +56,7 @@ def _replay(ws, manifests, filenames):
         path = _safe_file(root, root / "kernel.py")
         if not result.kernel_sha256 or sha256_file(path) != result.kernel_sha256:
             raise WorkspaceError("The frozen PA formula is unavailable for this capture.")
-        source = path.read_text()
+        source = path.read_text(encoding="utf-8")
         if kernel is not None and source != kernel:
             raise WorkspaceError("Captures use different formula versions. Download captures separately.")
         kernel = source

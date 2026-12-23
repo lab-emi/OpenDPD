@@ -16,7 +16,7 @@ def verify_directory(root):
     manifest_path = contained_path(root, "manifest.json")
     if manifest_path.stat().st_size > MAX_MANIFEST_BYTES:
         raise ValueError("bundle manifest exceeds size limit")
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     files = manifest["files"]
     if not isinstance(files, dict) or len(files) > MAX_PACKAGE_MEMBERS:
         raise ValueError("invalid bundle member list")
@@ -79,8 +79,8 @@ def replay_bundle(path, output):
     from opendpd.services.figure_render import render_figure
     from opendpd.schemas.review import SavedFigure
     with read_bundle(path) as root:
-        figure = SavedFigure.model_validate_json((root / "figure.json").read_text())
-        plots = json.loads((root / "plot-data.json").read_text())
+        figure = SavedFigure.model_validate_json((root / "figure.json").read_text(encoding="utf-8"))
+        plots = json.loads((root / "plot-data.json").read_text(encoding="utf-8"))
         from opendpd.schemas.plot_input import validate_plot
         for plot in plots.values():
             validate_plot(plot)

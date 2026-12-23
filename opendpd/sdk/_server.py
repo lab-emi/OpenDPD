@@ -47,7 +47,7 @@ def main():
             watcher.join()
             stop_file.unlink(missing_ok=True)
             try:
-                if json.loads(meta_file.read_text())["pid"] == pid:
+                if json.loads(meta_file.read_text(encoding="utf-8"))["pid"] == pid:
                     meta_file.unlink()
             except (OSError, ValueError, KeyError):
                 pass

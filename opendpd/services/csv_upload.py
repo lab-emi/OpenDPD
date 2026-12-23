@@ -119,7 +119,7 @@ def validated_source(ws, source):
     proof = path.with_suffix('.json')
     if path.is_symlink() or proof.is_symlink() or not path.is_file() or not proof.is_file():
         raise CsvUploadRejected('The validated CSV is unavailable. Upload it again.')
-    validation = json.loads(proof.read_text())
+    validation = json.loads(proof.read_text(encoding="utf-8"))
     if path.stat().st_size > MAX_UPLOAD_BYTES or sha256_file(path) != validation['sha256']:
         path.unlink(missing_ok=True)
         proof.unlink(missing_ok=True)
