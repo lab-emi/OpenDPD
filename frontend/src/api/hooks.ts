@@ -1,5 +1,5 @@
 import { loadSession } from './client'
-import { getLanguage } from '@/i18n'
+import { datasetLabel, getLanguage, t } from '@/i18n'
 /**
  * Server state lives in TanStack Query; URL state in the router; only
  * transient interaction state is kept in components. Nothing here caches a
@@ -78,6 +78,14 @@ export function useUpdateSettings() {
 export const useModels = () => useQuery({ queryKey: keys.models, queryFn: ({ signal }: { signal: AbortSignal }) => api.get<ModelInfo[]>('/models', signal), staleTime: Infinity })
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: ({ signal }: { signal: AbortSignal }) => api.get<RecipeInfo[]>('/recipes', signal), staleTime: Infinity })
 export const useDatasets = () => useQuery({ queryKey: keys.datasets, queryFn: ({ signal }: { signal: AbortSignal }) => api.get<DatasetManifest[]>('/datasets', signal) })
+/** Name of a dataset by its internal id; an id that is no longer registered is shown as it is. */
+export function useDatasetName() {
+  const { data } = useDatasets()
+  return (id: string | null | undefined) => {
+    const dataset = data?.find((d) => d.dataset_id === id)
+    return dataset ? datasetLabel(dataset) : id || t('common.na')
+  }
+}
 export const useDataset = (id: string) =>
   useQuery({ queryKey: keys.dataset(id), queryFn: ({ signal }: { signal: AbortSignal }) => api.get<DatasetManifest>(`/datasets/${encodeURIComponent(id)}`, signal) })
 
