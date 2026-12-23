@@ -1,13 +1,16 @@
 """Replacements that let the hash-frozen model files run on every device (opendpd/runtime/device_adapters.py)."""
 
 import copy
+import io
 import os
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 import torch
 
+from backbones.deltagru import DeltaGRULayer
 from backbones.gmp import GMP
 from models import CascadedModel, CoreModel
 from opendpd.core.polynomial import PolynomialModel, coefficient_count
@@ -45,8 +48,12 @@ def test_tcn_predicts_a_whole_test_split_as_one_sequence_on_the_cpu(hidden):
 
 def test_onednn_is_only_off_during_the_affected_call():
     seen, state = [], torch.backends.mkldnn.enabled
-    run = device_adapters._without_onednn(lambda x: seen.append(torch.backends.mkldnn.enabled), lambda x: x)
-    run(None, True), run(None, False)
+
+    class Probe(torch.nn.Module):
+        def forward(self, x):
+            seen.append(torch.backends.mkldnn.enabled)
+    for affected in (True, False):
+        device_adapters._without_onednn(lambda x: affected, Probe(), None)
     assert seen == [False, state] and torch.backends.mkldnn.enabled == state
 
 
@@ -73,9 +80,62 @@ def test_adapting_keeps_parameters_and_does_not_nest():
     adapt(net, "cpu")
     assert [m.forward for m in net.modules()] == forwards
     assert net.state_dict().keys() == before.keys() and all(torch.equal(v, before[k]) for k, v in net.state_dict().items())
-    copied = copy.deepcopy(net)
-    lstm = next(m for m in copied.modules() if isinstance(m, torch.nn.LSTM))
-    assert lstm.forward.__self__ is lstm
+
+
+def first(out):
+    return out[0] if isinstance(out, tuple) else out
+
+
+def build_replaced(kind):
+    """A module whose replacement ends in the original forward, its input shape and the device it is replaced on."""
+    if kind == "polynomial":
+        return PolynomialModel("mp_ls", {"K": 3, "Q": 2, "rcond": 0.0}, np.ones(6, dtype=np.complex128)), (2, 30, 2), "mps"
+    if kind == "deltagru":
+        layer = DeltaGRULayer(6, 8, 2, 0.05, 0.02)                              # the kernel takes one layer
+        layer.debug = 0
+        return layer, (2, 30, 6), "mps"
+    return {"lstm": lambda: (torch.nn.LSTM(3, 8, batch_first=True), (1, 30, 3), "cpu"),
+            "conv": lambda: (torch.nn.Conv1d(8, 8, 3, groups=8), (2, 8, 30), "cpu"),
+            "gru": lambda: (torch.nn.GRU(3, 8, batch_first=True, bidirectional=True), (2, 30, 3), "mps")}[kind]()
+
+
+REPLACED = ["lstm", "conv"] + [pytest.param(k, marks=needs_mps) for k in ("gru", "deltagru", "polynomial")]
+
+
+@pytest.mark.parametrize("kind", REPLACED)
+def test_a_copy_of_an_adapted_net_computes_with_its_own_weights(kind):
+    """The live preview copies the net it trains. The copy used to run the weights of the original."""
+    module, shape, device = build_replaced(kind)
+    fresh = copy.deepcopy(module).to(device)
+    copied = copy.deepcopy(adapt(module.to(device), device))
+    changed = {k: 0.5 * v + 0.1 for k, v in module.state_dict().items()}
+    copied.load_state_dict(changed), adapt(fresh, device).load_state_dict(changed)
+    x = 0.3 * torch.randn(shape, device=device)
+    with torch.no_grad():
+        assert torch.equal(first(copied(x)), first(fresh(x))) and not torch.equal(first(copied(x)), first(module(x)))
+    assert copied.state_dict().keys() == module.state_dict().keys() and type(copied) is type(module)
+
+
+@pytest.mark.parametrize("kind", REPLACED[:-1])            # the polynomial class is local to a function
+def test_an_adapted_net_can_be_pickled(kind):
+    module, shape, device = build_replaced(kind)
+    adapt(module.to(device), device)
+    buffer = io.BytesIO()
+    torch.save(module, buffer)
+    buffer.seek(0)
+    loaded, x = torch.load(buffer, weights_only=False), torch.randn(shape, device=device)
+    with torch.no_grad():
+        assert torch.equal(first(loaded(x)), first(module(x)))
+        for p in module.parameters():
+            p.zero_()
+        assert not torch.equal(first(loaded(x)), first(module(x)))
+
+
+@needs_mps
+def test_an_adapted_gru_takes_its_arguments_by_name():
+    net = adapt(torch.nn.GRU(3, 8, batch_first=True).to("mps"), "mps")
+    x, state = torch.randn(2, 10, 3, device="mps"), torch.randn(1, 2, 8, device="mps")
+    assert torch.equal(net(input=x, hx=state)[0], net(x, state)[0])
 
 
 def test_a_matrix_backend_chosen_by_the_user_is_kept(monkeypatch):

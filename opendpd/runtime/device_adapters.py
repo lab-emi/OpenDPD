@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import functools
 import os
-import types
 
 import torch
 from torch import nn
@@ -33,13 +32,13 @@ def prepare_mps() -> None:
     os.environ.setdefault("PYTORCH_MPS_PREFER_METAL", "1")
 
 
-def _without_onednn(forward, applies):
-    def run(self, input, *args, **kwargs):
-        if applies(input):
-            with torch.backends.mkldnn.flags(enabled=False, deterministic=None, allow_tf32=None, fp32_precision=None):
-                return forward(input, *args, **kwargs)
-        return forward(input, *args, **kwargs)
-    return run
+# A replacement calls the class's forward with the module it is given. It must not capture ``module.forward``: a copy of
+# the net would then compute with the original's weights.
+def _without_onednn(applies, module, input, *args, **kwargs):
+    if applies(input):
+        with torch.backends.mkldnn.flags(enabled=False, deterministic=None, allow_tf32=None, fp32_precision=None):
+            return type(module).forward(module, input, *args, **kwargs)
+    return type(module).forward(module, input, *args, **kwargs)
 
 
 def _lstm_fails(input) -> bool:
@@ -51,10 +50,27 @@ def _convolution_fails(input) -> bool:
     return input.device.type == "cpu" and input.shape[-1] >= ONEDNN_CONV_STEPS
 
 
-def _on_cpu(forward):
-    def run(self, x, h_0=None):
-        return forward(x.cpu()).to(x.device)
-    return run
+def _lstm_forward(module, input, *args, **kwargs):
+    return _without_onednn(_lstm_fails, module, input, *args, **kwargs)
+
+
+def _convolution_forward(module, input, *args, **kwargs):
+    return _without_onednn(_convolution_fails, module, input, *args, **kwargs)
+
+
+def _on_cpu(module, x, h_0=None):
+    return type(module).forward(module, x.cpu()).to(x.device)
+
+
+def _gru_forward(module, input, hx=None):
+    from backbones.metal_gru import metal_gru_forward
+    return metal_gru_forward(module, input, hx, fallback=functools.partial(type(module).forward, module))
+
+
+def _deltagru_forward(module, input, *states, **named):
+    from backbones.metal_deltagru import metal_layer_forward
+    fallback = functools.partial(type(module).forward, module)
+    return fallback(input, *states, **named) if named else metal_layer_forward(module, input, *states, fallback=fallback)
 
 
 def _gmp_forward(self, x, h_0=None):
@@ -72,9 +88,19 @@ def _gmp_forward(self, x, h_0=None):
     return torch.stack(((windows.real * gain).sum(-1), (windows.imag * gain).sum(-1)), dim=-1)
 
 
-def _replace(module: nn.Module, forward) -> None:
+class _Replacement:
+    """``forward`` of one module. Unlike a bound method it is copied and pickled together with the module."""
+
+    def __init__(self, function, module: nn.Module):
+        self.function, self.module = function, module
+
+    def __call__(self, *args, **kwargs):
+        return self.function(self.module, *args, **kwargs)
+
+
+def _replace(module: nn.Module, function) -> None:
     if "forward" not in vars(module):        # adapting twice must not nest the replacements
-        module.forward = types.MethodType(forward, module)
+        module.forward = _Replacement(function, module)
 
 
 def adapt(net: nn.Module, device) -> nn.Module:
@@ -85,23 +111,18 @@ def adapt(net: nn.Module, device) -> nn.Module:
     for module in net.modules():
         name = (type(module).__module__, type(module).__name__)
         if kind == "cpu" and type(module) is nn.LSTM:
-            _replace(module, _without_onednn(module.forward, _lstm_fails))
+            _replace(module, _lstm_forward)
         elif kind == "cpu" and type(module) is nn.Conv1d and module.groups > 1:
-            _replace(module, _without_onednn(module.forward, _convolution_fails))
+            _replace(module, _convolution_forward)
         elif kind != "mps":
             continue
         elif name == ("opendpd.core.polynomial", "_Polynomial"):
-            _replace(module, _on_cpu(module.forward))
+            _replace(module, _on_cpu)
         elif name == ("backbones.gmp", "GMP"):
             _replace(module, _gmp_forward)
         elif type(module) is nn.GRU:
-            from backbones.metal_gru import metal_gru_forward
-            _replace(module, functools.partial(_call, metal_gru_forward, module.forward))
+            _replace(module, _gru_forward)
         elif name in (("backbones.tres_deltagru", "DeltaGRULayer"), ("backbones.deltagru", "DeltaGRULayer")):
-            from backbones.metal_deltagru import metal_layer_forward
-            _replace(module, functools.partial(_call, metal_layer_forward, module.forward))
+            _replace(module, _deltagru_forward)
     return net
 
-
-def _call(kernel, fallback, module, *args):
-    return kernel(module, *args, fallback=fallback)
