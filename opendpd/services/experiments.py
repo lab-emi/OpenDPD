@@ -28,6 +28,7 @@ from opendpd.schemas import (
     ArtifactManifest,
     BaselineScore,
     DatasetEvidence,
+    DatasetManifest,
     DatasetSourceKind,
     DPDReference,
     EvaluationResult,
@@ -72,6 +73,7 @@ from opendpd.services.legacy_adapter import (
     run_step,
 )
 from opendpd.services.workspace import (
+    Conflict,
     Workspace,
     WorkspaceError,
     read_json,
@@ -163,6 +165,34 @@ def _checkpoint_of(ws: Workspace, run_id: str, expected_task: TaskType, field: s
     return record, load_resolved(ws, run_id), checkpoints[0]
 
 
+def _data_problem(ws: Workspace, config: ExperimentConfig, manifest: DatasetManifest) -> Optional[ConfigIssue]:
+    """Data no run can use: without a segment length nothing is scored, and NaN or silent signals only fail (or
+    "succeed" with meaningless numbers) after the training time is spent."""
+    from opendpd.services.datasets import scan_samples
+
+    name, version = manifest.dataset_id, config.dataset.preprocessing_version
+    if config.task != TaskType.evaluate_measured:
+        spec = ws.dataset_version_dir(name, version) / "spec.json"      # what the trainer reads
+        if manifest.signal.nperseg is None or not spec.is_file() or not read_json(spec).get("nperseg"):
+            in_folder = manifest.source.kind == DatasetSourceKind.legacy_dir_import
+            return ConfigIssue("dataset.id", f"dataset '{name}' has no PSD segment length (nperseg); training and evaluation need it",
+                               hint="add nperseg to the spec.json of the split folder and import it again" if in_folder else
+                               "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg")
+    try:
+        bad, input_zero, output_zero = scan_samples(ws, name, version)
+    except (OSError, ValueError) as err:
+        return ConfigIssue("dataset.id", f"the samples of dataset '{name}' version '{version}' cannot be read: {err}",
+                           hint="restore the dataset files or import the data again")
+    if bad:
+        return ConfigIssue("dataset.id", f"dataset '{name}' version '{version}' has {bad:,} samples that are NaN or infinite",
+                           hint="create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME "
+                                "--interpolate-non-finite) and use it, or correct the capture")
+    if input_zero or output_zero:
+        return ConfigIssue("dataset.id", f"the {'input' if input_zero else 'output'} of dataset '{name}' is all zero; nothing can be modelled",
+                           hint="check the column mapping and the capture")
+    return None
+
+
 def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[ConfigIssue], List[ConfigIssue]]:
     """Checks the pure resolver cannot make: the device exists on this machine, the
     data version exists, and the split guard covers the frame context (plan S07:
@@ -176,6 +206,10 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
     if not getattr(ws, "device_available", capabilities.device_available)(device):
         errors.append(ConfigIssue("execution.device", f"device '{device}' is not available on this machine",
                                   hint="choose cpu or a detected device; OpenDPD never switches devices silently"))
+    from opendpd.core.registry import STREAMING, get_model
+    if config.execution.device != "cpu" and get_model(config.model.key).execution_semantics == STREAMING:
+        errors.append(ConfigIssue("execution.device", f"streaming variants are computed on the CPU; the result would name '{device}' "
+                                                      "for numbers it did not produce", hint="set the device to cpu"))
     manifest = ws.get_dataset(config.dataset.id)
     version = config.dataset.preprocessing_version
     dv = manifest.version(version)
@@ -185,6 +219,9 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
                                   f"dataset '{manifest.dataset_id}' has no version '{version}'",
                                   hint=f"available: {names}"))
         return errors, warnings
+    problem = _data_problem(ws, config, manifest)
+    if problem is not None:
+        return errors + [problem], warnings
     split = dv.split if dv is not None else manifest.split
     from opendpd.core.polynomial import POLYNOMIAL_KEYS, context_samples
 
@@ -198,7 +235,6 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
                                     hint=f"re-import with a guard of at least {frame} samples or use a shorter frame"))
     # The gradient DPD trainer selects checkpoints using validation ACLR. A
     # padded loader batch cannot supply the missing real samples for Welch.
-    from opendpd.core.registry import get_model
     if (config.task == TaskType.train_dpd
             and get_model(config.model.key).training_method == "gradient"
             and config.evaluation.profile_id == "opendpd-spectral-v2"
@@ -374,12 +410,27 @@ def find_by_idempotency_key(ws: Workspace, key: str) -> Optional[RunRecord]:
     return None
 
 
+def require_same_config(ws: Workspace, existing: RunRecord, config: ExperimentConfig) -> None:
+    """An idempotency key names one request: a different configuration is never answered with the run of an earlier
+    one. ``name`` and ``notes`` are labels and may differ."""
+    labels = {"name", "notes"}
+    try:
+        stored = ExperimentConfig.model_validate(read_json(ws.run_dir(existing.run_id) / USER_CONFIG_FILE))
+        same = stored.model_dump(mode="json", exclude=labels) == config.model_dump(mode="json", exclude=labels)
+    except (OSError, ValueError):
+        same = False
+    if not same:
+        raise Conflict(f"idempotency key '{existing.idempotency_key}' was already used by run {existing.run_id} with a "
+                       "different configuration; use a new key for a new run")
+
+
 def create_run(ws: Workspace, config: ExperimentConfig, *, name: Optional[str] = None,
                idempotency_key: Optional[str] = None, parent_run_id: Optional[str] = None) -> RunRecord:
     """Validate, resolve and persist a queued run. Raises ConfigError / WorkspaceError."""
     if idempotency_key:
         existing = find_by_idempotency_key(ws, idempotency_key)
         if existing is not None:
+            require_same_config(ws, existing, config)
             return existing
     problems = ws.preflight()
     if problems:

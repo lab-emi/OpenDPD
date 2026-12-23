@@ -17,7 +17,7 @@ from opendpd.runtime.supervisor import Supervisor
 from opendpd.schemas import RunEventType, RunStatus, TERMINAL_STATUSES, WorkerInfo
 from opendpd.services import experiments
 from opendpd.services.recipes import instantiate
-from opendpd.services.workspace import Workspace
+from opendpd.services.workspace import Conflict, Workspace
 
 pytestmark = pytest.mark.integration
 
@@ -93,6 +93,10 @@ def test_run_completes_through_worker_with_events(runtime):
     record = sup.submit(smoke(), idempotency_key="k1")
     assert record.status == RunStatus.queued
     assert sup.submit(smoke(), idempotency_key="k1").run_id == record.run_id   # idempotent
+    changed = smoke()
+    changed.training.seed += 1
+    with pytest.raises(Conflict, match=record.run_id):
+        sup.submit(changed, idempotency_key="k1")
     final = wait_for(lambda: (r := store.get_run(record.run_id)) and r.status in TERMINAL_STATUSES and r)
     assert final.status == RunStatus.succeeded, final.error
     assert final.worker and final.exit_code == 0 and final.result_id and final.progress_epoch == 3

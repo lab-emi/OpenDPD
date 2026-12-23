@@ -418,10 +418,13 @@ def runs_submit(body: SubmitRunRequest, request: Request, response: Response):
     if body.idempotency_key:
         existing = request.app.state.store.find_idempotent(body.idempotency_key)
         if existing is not None:
+            experiments.require_same_config(_ws(request), existing, body.config)
             response.status_code = 200
             return _view(existing)
     try:
         record = sup.submit(body.config, name=body.name, idempotency_key=body.idempotency_key)
+    except WorkspaceError:
+        raise                       # also a RuntimeError; it carries its own status and code (404, 409, 422)
     except RuntimeError as err:
         raise _error(503, "shutting_down", str(err))
     return _view(record)

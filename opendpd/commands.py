@@ -64,6 +64,13 @@ def _print_report(report) -> None:
             print(f"            -> {item.suggestion}")
 
 
+def _pairs(flag: str, values, kind=str) -> dict:
+    try:
+        return {key: kind(value) for key, value in (pair.split("=", 1) for pair in values or [])}
+    except ValueError:
+        raise ValueError(f"{flag} takes {'ROLE=INDEX' if kind is int else 'LOGICAL=COLUMN'}, got {' '.join(values)}") from None
+
+
 def cmd_datasets(args) -> int:
     from opendpd.services.workspace import Workspace, WorkspaceError
 
@@ -77,12 +84,14 @@ def cmd_datasets(args) -> int:
             from opendpd.schemas import DatasetOrigin
             from opendpd.services import datasets as ds
 
-            mapping = dict(pair.split("=", 1) for pair in (args.map or []))
+            mapping = _pairs("--map", args.map)
             from opendpd.schemas.importing import CsvOptions, DatasetImportDefaults
             csv_options = None
-            if args.csv_format or args.inspect_csv:
+            if args.csv_format or args.inspect_csv or args.csv_map or args.csv_header != "auto":
+                if mapping:
+                    raise ValueError("--map cannot be combined with the --csv options or --inspect-csv; use --csv-map ROLE=INDEX")
                 csv_options = CsvOptions(format=args.csv_format or "auto", header=args.csv_header,
-                                         mapping={k: int(v) for k, v in (pair.split("=", 1) for pair in (args.csv_map or []))})
+                                         mapping=_pairs("--csv-map", args.csv_map, int))
             split = DatasetImportDefaults(guard_samples=args.guard, **({"ratios": dict(zip(("train", "val", "test"), args.ratios))} if args.ratios else {}))
             if args.inspect_csv:
                 from opendpd.services.csv_import import inspect_csv
@@ -158,7 +167,7 @@ def cmd_datasets(args) -> int:
                 print(f"{d.dataset_id:<24} {d.origin.value:<9} {d.n_samples or '?':>8} samples  "
                       f"{'metadata missing: ' + ','.join(missing) if missing else 'evaluable'}")
         return 0
-    except WorkspaceError as err:
+    except (WorkspaceError, ValueError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
 
@@ -168,11 +177,15 @@ def _load_config(args):
     from opendpd.services.recipes import instantiate
 
     if args.config:
+        ignored = [flag for flag, value in (("--recipe", args.recipe), ("--dataset", args.dataset), ("--pa-run", args.pa_run),
+                                            ("--device", args.device), ("--seed", args.seed)) if value is not None]
+        if ignored:
+            raise ValueError(f"{', '.join(ignored)} cannot be combined with --config; set the value in {args.config} instead")
         return ExperimentConfig.model_validate(json.loads(Path(args.config).read_text(encoding="utf-8")))
     if args.recipe:
         if not args.dataset:
             raise ValueError("--dataset is required with --recipe")
-        return instantiate(args.recipe, args.dataset, pa_run_id=args.pa_run, device=args.device,
+        return instantiate(args.recipe, args.dataset, pa_run_id=args.pa_run, device=args.device or "cpu",
                            seed=args.seed, name=args.name)
     raise ValueError("provide --config PATH or --recipe ID --dataset ID")
 
@@ -1018,7 +1031,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("run_id", help="a succeeded train_pa or train_dpd run whose model has a streaming variant (gru, gmp)")
     p.add_argument("--workspace", required=True)
     p.add_argument("--chunk", type=int, default=None, help="samples per chunk (default: the contract's 1024)")
-    p.add_argument("--device", default="cpu")
+    p.add_argument("--device", default="cpu", help="cpu only: streaming variants are computed on the CPU")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_stream)
 
@@ -1311,8 +1324,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--recipe", help="reference recipe id (see `opendpd recipes`)")
         p.add_argument("--dataset", help="workspace dataset id (with --recipe)")
         p.add_argument("--pa-run", dest="pa_run", help="PA run id for DPD recipes")
-        p.add_argument("--device", default="cpu", choices=["cpu", "cuda", "mps"])
-        p.add_argument("--seed", type=int, default=None)
+        p.add_argument("--device", default=None, choices=["cpu", "cuda", "mps"], help="with --recipe (default: cpu)")
+        p.add_argument("--seed", type=int, default=None, help="with --recipe")
         p.add_argument("--name", default=None)
         p.add_argument("--json", action="store_true")
         if name == "run":

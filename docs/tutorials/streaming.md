@@ -27,6 +27,8 @@ Train a PA as in the headless tutorial (`pa-gru-smoke-v1`), then:
 opendpd stream <pa-run-id> --workspace ws --chunk 512
 ```
 
+Streaming variants are computed on the CPU, whatever device the run was trained on; `--device` accepts only `cpu`.
+
 This submits an `evaluate_pa` run with model `gru_stream` bound to the PA
 run's weights, feeds the test split in chunks of 512 samples with the hidden
 state carried across chunks, and prints:

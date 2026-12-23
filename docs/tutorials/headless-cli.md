@@ -38,6 +38,10 @@ Results live in `my-workspace/runs/<run_id>/`:
 | `result.json` | the formal `EvaluationResult` (metrics, evidence, reference, limitations) |
 | `save/`, `log/`, `dpd_out/` | the unchanged legacy layout, confined to this run |
 
+`--idempotency-key KEY` makes a repeated command return the run it already created instead of training again. The
+same key with a different configuration is an error (exit code 2; the HTTP API answers 409), so an old result is
+never shown for a new configuration.
+
 Train a DPD model through that PA surrogate, then generate the pre-distorted
 signal:
 
@@ -65,6 +69,10 @@ are refused with the reason. The same run always gives the same bytes. In MATLAB
 `model = opendpd.load("apa-dpd.opendpd.zip"); opendpd.verify(model); u = opendpd.apply(model, x);` (a `gru` or `gmp` runs as
 a stream by default, the other models the way the run was scored; `Execution=` chooses explicitly).
 
+A finished run does not need the accelerator it was trained on. `opendpd evaluate` scores it on the CPU when the
+device is absent, and the result names `cpu` as its device and says so in its limitations; `export-model`,
+`deploy` and the SDK's `apply_waveform` always load the weights on the CPU.
+
 ## 3. Write your own configuration
 
 ```bash
@@ -82,6 +90,9 @@ opendpd run --config experiment.json --workspace ./my-workspace
   "execution": {"device": "cpu"}
 }
 ```
+
+The file is the whole configuration: `--recipe`, `--dataset`, `--pa-run`, `--device` and `--seed` belong to the
+recipe form and are refused next to `--config`.
 
 Model keys and their parameters come from the registry (`opendpd models`).
 Checkpoint selection is fixed by protocol (validation NMSE for PA models,
@@ -107,8 +118,16 @@ opendpd datasets import capture.csv --id mine --fs 800e6 --bandwidth 200e6 --n-s
 opendpd datasets doctor mine --json --workspace ./my-workspace
 ```
 
+A CSV without a header, or with two complex columns (`0.1+0.2j,0.3-0.4j`), needs `--csv-format auto`; a file
+without a header is read in the order `I_in,Q_in,I_out,Q_out` or `input,output`. Columns whose names OpenDPD does
+not know are never assigned by position. Name them with `--csv-map I_in=2 --csv-map Q_in=3 ...` (column indices,
+counting from 0) or `--map I_in=<column name>`. Add `--inspect-csv` to the `--csv` options to check the whole file without
+importing it.
+
 Import records the raw data, hashes, metadata and split boundaries. Inspect the
-Doctor findings before training. If alignment is needed, use its estimate to
+Doctor findings before training. Runs on data with NaN or infinite samples, an all-zero input or output, or no
+`nperseg` are refused when they are submitted; `datasets preprocess --interpolate-non-finite` creates a version
+without the NaN samples. If alignment is needed, use its estimate to
 preview a new preprocessing version; `6` below is only an example delay:
 
 ```bash

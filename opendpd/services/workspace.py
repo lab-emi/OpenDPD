@@ -177,6 +177,12 @@ def software_provenance() -> SoftwareProvenance:
     torch_version = None
     if "torch" in sys.modules:
         torch_version = getattr(sys.modules["torch"], "__version__", None)
+    else:                                   # a run is created before torch is loaded: read the version, skip the import
+        from importlib import metadata
+        try:
+            torch_version = metadata.version("torch")
+        except metadata.PackageNotFoundError:
+            pass
     commit, dirty = _git_state()
     return SoftwareProvenance(
         opendpd_version=__version__,

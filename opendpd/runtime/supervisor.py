@@ -186,6 +186,7 @@ class Supervisor:
             if idempotency_key:
                 existing = self.store.find_idempotent(idempotency_key)
                 if existing is not None:
+                    experiments.require_same_config(self.ws, existing, config)
                     return existing
             record = experiments.create_run(self.ws, config, name=name, idempotency_key=None,
                                             parent_run_id=parent_run_id)

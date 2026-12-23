@@ -30,7 +30,7 @@ from opendpd.services.experiments import (
 )
 from opendpd.services.legacy_adapter import build_namespace, legacy_cli_tokens
 from opendpd.services.recipes import instantiate, run_dpd_config
-from opendpd.services.workspace import Workspace
+from opendpd.services.workspace import Conflict, Workspace
 
 pytestmark = pytest.mark.integration
 
@@ -45,13 +45,17 @@ def workspace(tmp_path_factory):
     return ws
 
 
+def pa_config():
+    config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
+    config.evaluation.profile_id = "legacy-opendpd-v1"  # The PA fixture checks historical trainer equivalence.
+    config.training.epochs = 3  # Fixed regression budget, independent of UI presets.
+    return config
+
+
 @pytest.fixture(scope="module")
 def pa_run(workspace):
     argv_before = list(sys.argv)
-    config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
-    config.evaluation.profile_id = "legacy-opendpd-v1"  # This fixture checks historical trainer equivalence.
-    config.training.epochs = 3  # Fixed regression budget, independent of UI presets.
-    record = create_run(workspace, config, idempotency_key="pa-smoke")
+    record = create_run(workspace, pa_config(), idempotency_key="pa-smoke")
     record = execute_run(workspace, record.run_id)
     assert sys.argv == argv_before, "the explicit-config path must not touch sys.argv"
     assert record.status == RunStatus.succeeded, record.error
@@ -132,6 +136,33 @@ def test_result_metrics_come_from_the_registry_and_agree_with_the_training_log(w
     assert "legacy-opendpd-v1 v1 (frozen)" in out and "general-spectral-v1 v1" in out and "ACPR_L" in out
 
 
+def test_a_run_is_usable_on_a_machine_without_its_accelerator(workspace, pa_run, monkeypatch, capsys):
+    """Weights trained on CUDA / MPS are scored and loaded on the CPU elsewhere, and the result names the CPU."""
+    import torch
+    from opendpd.services import capabilities
+    from opendpd.services.evaluation import trained_model
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(capabilities, "_device_cache", {"cuda": {"detected": False, "count": 0}, "mps": {"detected": False}})
+    path = workspace.run_dir(pa_run.run_id) / "config.resolved.json"
+    original = path.read_text()
+    moved = json.loads(original)
+    moved["execution"].update(device="cuda", device_index=1)
+    path.write_text(json.dumps(moved))
+    try:
+        core = trained_model(workspace, pa_run.run_id).evaluated
+        assert {p.device.type for p in core.parameters()} == {"cpu"}
+        capsys.readouterr()
+        assert studio_main(["evaluate", pa_run.run_id, "--workspace", str(workspace.root), "--profile", "legacy-opendpd-v1", "--json"]) == 0
+    finally:
+        path.write_text(original)
+    scored = json.loads(capsys.readouterr().out)
+    assert scored["device"] == "cpu" and any("re-scored on cpu" in lim and "cuda:1" in lim for lim in scored["limitations"])
+    stored = load_result(workspace, pa_run.run_id)
+    assert {m["name"]: m["value"] for m in scored["metrics"]} == pytest.approx({m.name: m.value for m in stored.metrics}, abs=1e-9)
+    assert not any("re-scored" in lim for lim in stored.limitations)
+
+
 def test_thread_budget_is_applied_by_the_executor(workspace):
     """``execution.num_threads`` is not decoration: the executor hands it to torch before training,
     on every launch path (CLI, API and the GUI worker all call ``execute_run``)."""
@@ -151,9 +182,22 @@ def test_thread_budget_is_applied_by_the_executor(workspace):
         torch.set_num_threads(before)
 
 
-def test_idempotency_key_returns_existing_run(workspace, pa_run):
-    again = create_run(workspace, instantiate("pa-gru-smoke-v1", "dpa-200mhz"), idempotency_key="pa-smoke")
-    assert again.run_id == pa_run.run_id
+def test_idempotency_key_returns_existing_run_for_the_same_configuration_only(workspace, pa_run, tmp_path, capsys):
+    relabelled = pa_config().model_copy(update={"name": "another label", "notes": "why"})
+    for config in (pa_config(), relabelled):
+        assert create_run(workspace, config, idempotency_key="pa-smoke").run_id == pa_run.run_id
+    changed = pa_config()
+    changed.training.seed = 5
+    before = workspace.list_run_ids()
+    with pytest.raises(Conflict, match=f"already used by run {pa_run.run_id}"):
+        create_run(workspace, changed, idempotency_key="pa-smoke")
+    path = tmp_path / "changed.json"
+    path.write_text(changed.model_dump_json())
+    capsys.readouterr()
+    assert studio_main(["run", "--config", str(path), "--workspace", str(workspace.root), "--idempotency-key", "pa-smoke"]) == 2
+    out = capsys.readouterr()
+    assert "different configuration" in out.err and "NMSE" not in out.out
+    assert workspace.list_run_ids() == before
 
 
 def test_sequential_runs_do_not_leak_configuration(workspace, pa_run):
@@ -484,6 +528,25 @@ def test_cli_run_and_validate(workspace, tmp_path, capsys):
     assert studio_main(["run", "--config", str(tmp_path / "bad.json"), "--workspace", str(workspace.root)]) == 2
     err = capsys.readouterr().err
     assert "model.key" in err and "unknown model" in err
+
+
+@pytest.mark.parametrize("flags", [["--device", "cpu"], ["--seed", "3"], ["--dataset", "other"], ["--recipe", "pa-gru-smoke-v1"],
+                                   ["--pa-run", "run-x", "--seed", "0"]])
+def test_options_a_config_file_would_override_are_refused(workspace, tmp_path, capsys, flags):
+    path = tmp_path / "exp.json"
+    path.write_text(instantiate("pa-gru-smoke-v1", "dpa-200mhz").model_dump_json())
+    before = workspace.list_run_ids()
+    for command in ("validate", "run"):
+        assert studio_main([command, "--config", str(path), "--workspace", str(workspace.root), *flags]) == 2
+        err = capsys.readouterr().err
+        assert "cannot be combined with --config" in err and all(f in err for f in flags if f.startswith("--"))
+    assert workspace.list_run_ids() == before
+    assert studio_main(["validate", "--config", str(path), "--name", "label", "--workspace", str(workspace.root)]) == 0
+
+
+def test_a_recipe_still_runs_on_the_cpu_by_default(workspace, capsys):
+    assert studio_main(["validate", "--recipe", "pa-gru-smoke-v1", "--dataset", "dpa-200mhz", "--workspace", str(workspace.root), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["resolved"]["execution"]["device"] == "cpu"
 
 
 def test_qat_binds_float_weights_runs_reconstructs_and_packages(workspace, pa_run, tmp_path):
