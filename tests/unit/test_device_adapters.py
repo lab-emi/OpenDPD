@@ -171,6 +171,24 @@ def test_an_adapted_gru_takes_its_arguments_by_name():
     assert torch.equal(net(input=x, hx=state)[0], net(x, state)[0])
 
 
+@pytest.mark.parametrize("bias", [True, False])
+@pytest.mark.parametrize("shape", [(5, 4), (3, 7, 4)])
+def test_linear_layers_get_their_gradient_from_a_plain_product_where_pytorch_needs_it(monkeypatch, bias, shape):
+    """PyTorch 2.13, the lowest supported version, never returned from the gradient of a width-4 output layer on MPS."""
+    reference = torch.nn.Linear(4, 2, bias=bias)
+    monkeypatch.setattr(device_adapters, "LINEAR_IGNORES_METAL", False)
+    assert "forward" not in vars(adapt(copy.deepcopy(reference), "mps"))
+    monkeypatch.setattr(device_adapters, "LINEAR_IGNORES_METAL", True)
+    moved = adapt(copy.deepcopy(reference), "mps")
+    assert "forward" in vars(moved) and moved.state_dict().keys() == reference.state_dict().keys()
+    x = torch.randn(shape)
+    for net in (reference, moved):
+        net(x).square().sum().backward()
+    assert torch.allclose(moved(x), reference(x))
+    for p, q in zip(moved.parameters(), reference.parameters()):
+        assert torch.allclose(p.grad, q.grad, rtol=1e-5)
+
+
 def test_a_matrix_backend_chosen_by_the_user_is_kept(monkeypatch):
     monkeypatch.setenv("PYTORCH_MPS_PREFER_METAL", "0")
     device_adapters.prepare_mps()

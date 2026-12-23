@@ -87,3 +87,27 @@ def test_hardware_report_nested_deeper_than_the_limit_is_refused_like_other_inva
         with pytest.raises(WorkspaceError, match="valid UTF-8 text or JSON"):
             attachment(ws, "cost.json", body)
     assert attachment(ws, "cost.json", b'{"power_w": 0.5}').size_bytes == 16
+
+
+@pytest.mark.parametrize("command", [["validate", "--config"], ["benchmark", "run"], ["leaderboard", "check"]], ids=" ".join)
+def test_files_named_on_the_command_line_follow_the_same_limit(command, tmp_path, capsys):
+    """On Python 3.11 the parser's RecursionError reached the terminal as a traceback."""
+    from opendpd.cli import studio_main
+    from opendpd.services.workspace import Workspace
+    Workspace.create(tmp_path / "ws")
+    path = tmp_path / "nested.json"
+    path.write_bytes(nested(5000, '{"a":', "}").replace(b":}", b":1}"))
+    argv = [*command, str(path)] + (["--workspace", str(tmp_path / "ws")] if command[0] != "leaderboard" else [])
+    assert studio_main(argv) == 2
+    assert f"nested deeper than {MAX_JSON_DEPTH} levels" in capsys.readouterr().err
+
+
+def test_stored_json_follows_the_same_limit(tmp_path):
+    from opendpd.services.workspace import read_json, write_json_atomic
+    path = tmp_path / "stored.json"
+    write_json_atomic(path, {"name": "Verstärker 功放", "points": [[i, -i] for i in range(2000)]})
+    assert read_json(path)["name"] == "Verstärker 功放"
+    for refused in (nested(MAX_JSON_DEPTH + 1), b"\xed\xa0\x80", b'"\xed\xa0\x80"'):         # the last two: a surrogate is not UTF-8
+        path.write_bytes(refused)
+        with pytest.raises(ValueError):
+            read_json(path)

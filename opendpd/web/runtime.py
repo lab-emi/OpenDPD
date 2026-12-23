@@ -41,7 +41,7 @@ def prepare_root(root: Path):
         if any(root.iterdir()):
             raise ValueError("web root is not empty and has no disposable-workspace marker")
         marker.write_text(MARKER)
-    if marker.is_symlink() or marker.read_text() != MARKER:
+    if marker.is_symlink() or marker.read_text(encoding="utf-8") != MARKER:
         raise ValueError("invalid disposable-workspace marker")
     os.chmod(root, 0o700)
     lock = open(root / ".lock", "a")

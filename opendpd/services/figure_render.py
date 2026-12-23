@@ -131,8 +131,8 @@ def replay(directory):
     root = Path(directory)
     from opendpd.services.figure_bundle import verify_directory
     verify_directory(root)
-    figure = json.loads((root / "figure.json").read_text())
-    plots = json.loads((root / "plot-data.json").read_text())
+    figure = json.loads((root / "figure.json").read_text(encoding="utf-8"))
+    plots = json.loads((root / "plot-data.json").read_text(encoding="utf-8"))
     render_figure(figure, plots, root / "replayed")
 
 

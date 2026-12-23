@@ -13,7 +13,7 @@ def main():
     result = Path(args.workspace) / "runs" / args.run_id / ".gpu-result"
     while not result.exists():
         time.sleep(0.2)
-    return int(json.loads(result.read_text())["exit_code"])
+    return int(json.loads(result.read_text(encoding="utf-8"))["exit_code"])
 
 
 if __name__ == "__main__":

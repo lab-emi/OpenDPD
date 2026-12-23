@@ -301,7 +301,7 @@ async def dataset_upload(request: Request, file: BinaryUpload):
     except CsvUploadRejected as err:
         raise _error(422, 'csv_rejected', str(err))
     return UploadResult(root_id="imports", path=path.relative_to(ws.imports_dir).as_posix(),
-                        size_bytes=path.stat().st_size, validation=json.loads(path.with_suffix('.json').read_text()))
+                        size_bytes=path.stat().st_size, validation=json.loads(path.with_suffix('.json').read_text(encoding="utf-8")))
 
 
 @router.post("/datasets/csv/preview", response_model=CsvInspection, tags=["datasets"],

@@ -558,7 +558,7 @@ def available_profiles(ws: Workspace, run_id: str) -> List[str]:
     run_dir = ws.run_dir(run_id)
     primary: List[str] = []
     if (run_dir / RESULT_FILE).exists():
-        primary.append(EvaluationResult.model_validate_json((run_dir / RESULT_FILE).read_text()).metric_profile_id)
+        primary.append(EvaluationResult.model_validate_json((run_dir / RESULT_FILE).read_text(encoding="utf-8")).metric_profile_id)
     others = sorted(p.stem for p in (run_dir / RESULTS_DIR).glob("*.json")) if (run_dir / RESULTS_DIR).exists() else []
     return primary + [o for o in others if o not in primary]
 

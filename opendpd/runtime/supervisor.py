@@ -255,7 +255,7 @@ class Supervisor:
     def retry(self, run_id: str, *, name: Optional[str] = None) -> RunRecord:
         """Create a *new* run from the parent's user config (the failed record is kept)."""
         run_dir = self.ws.run_dir(run_id)
-        config = ExperimentConfig.model_validate(json.loads((run_dir / experiments.USER_CONFIG_FILE).read_text()))
+        config = ExperimentConfig.model_validate(json.loads((run_dir / experiments.USER_CONFIG_FILE).read_text(encoding="utf-8")))
         return self.submit(config, name=name, parent_run_id=run_id)
 
     @property

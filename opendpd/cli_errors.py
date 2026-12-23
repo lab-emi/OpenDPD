@@ -66,7 +66,7 @@ def explain(err: Exception, args) -> Optional[List[str]]:
     if isinstance(err, UnicodeDecodeError):
         return [_line(f"not UTF-8 text{notes and ' ' + notes}: {err.reason} at byte {err.start}")]
     if isinstance(err, (ValueError, KeyError)) and _on_purpose(err):
-        return [_line(str(err.args[0]) if err.args else type(err).__name__, getattr(err, "hint", None))]
+        return [_line((str(err.args[0]) if err.args else type(err).__name__) + (notes and " " + notes), getattr(err, "hint", None))]
     return None
 
 

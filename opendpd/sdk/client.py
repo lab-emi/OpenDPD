@@ -193,7 +193,7 @@ class Project:
             lock = Lock.read(self.workspace / LOCK_FILE)
             if lock is not None and lock.alive():
                 try:
-                    meta = json.loads((self.workspace / SERVICE_FILE).read_text())
+                    meta = json.loads((self.workspace / SERVICE_FILE).read_text(encoding="utf-8"))
                     valid = (meta["pid"] == lock.pid and meta["create_time"] == lock.create_time
                              and re.fullmatch(r"\.sdk-stop-[0-9a-f]{32}", meta["stop_file"]))
                 except (OSError, ValueError, KeyError, TypeError):
@@ -476,11 +476,11 @@ class Job:
             if completed.returncode:
                 error_path = directory / "error.json"
                 if error_path.is_file():
-                    error = json.loads(error_path.read_text())
+                    error = json.loads(error_path.read_text(encoding="utf-8"))
                     raise SDKError(error["code"], error["message"])
                 raise SDKError("inference_failed", completed.stdout.decode("utf-8", errors="replace")[-2000:])
             return (np.load(directory / "output.npy", allow_pickle=False),
-                    json.loads((directory / "metadata.json").read_text()))
+                    json.loads((directory / "metadata.json").read_text(encoding="utf-8")))
 
     def export(self, destination, *, timeout=300.0):
         """Write this run as an ``opendpd-model-v1`` package (weights, manifest, golden test vector; no executable code).
@@ -504,10 +504,10 @@ class Job:
             if completed.returncode:
                 error_path = directory / "error.json"
                 if error_path.is_file():
-                    error = json.loads(error_path.read_text())
+                    error = json.loads(error_path.read_text(encoding="utf-8"))
                     raise SDKError(error["code"], error["message"])
                 raise SDKError("export_failed", completed.stdout.decode("utf-8", errors="replace")[-2000:])
-            return json.loads((directory / "summary.json").read_text())
+            return json.loads((directory / "summary.json").read_text(encoding="utf-8"))
 
 
 def open_project(workspace, *, start=True, timeout=30.0) -> Project:

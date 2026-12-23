@@ -25,7 +25,7 @@ def reproduce(root, destination, use_bundled_source=False, *, output=None):
     from opendpd.schemas import TaskType
     from opendpd.schemas.review import SavedFigure
     from opendpd.safe_paths import contained_path
-    for name, expected in json.loads((root / 'implementation.json').read_text()).items():
+    for name, expected in json.loads((root / 'implementation.json').read_text(encoding="utf-8")).items():
         path = contained_path(PACKAGE_ROOT, name)
         if not path.is_relative_to(PACKAGE_ROOT.resolve()) or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f'OpenDPD source differs: {name}. Install the exact recorded implementation before re-evaluation.')
