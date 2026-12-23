@@ -112,3 +112,19 @@ The MATLAB Linux job includes the registered 115-case LTE v2 cross-validation
 and fails unless all scored comparisons pass. The workflow runs for every main
 PR so its required status cannot be absent for dependency or documentation PRs.
 Its evidence is uploaded as `LTE-parity-Linux-R2026a`.
+
+## Temporary Pillow assessment
+
+[GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+affects integer division and modulo in Pillow ImageMath. OpenDPD uses Pillow
+for generated frames and application icons. It has no ImageMath computation
+on incoming images. Hosted uploads are restricted to validated data formats.
+
+The strict scans still report the finding. Until 15 January 2027 at 00:00 UTC,
+`scripts/check_dependency_audit.py` allows only that single finding on Pillow
+13.0.0 with no reported fix. It checks the Python sources for references to
+ImageMath and its native module and verifies that PyPI still advertises 13.0.0.
+A new release, a reported fix, other findings, a failed lookup or a changed
+code path blocks the build. Update both deployment locks and the package lower
+bound, rebuild the image and wheelhouse, rerun both audits and remove the
+assessment as soon as the patched release is available.
