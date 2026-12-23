@@ -24,11 +24,23 @@ python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu
 python main.py --dataset_name DPA_200MHz --step plot --accelerator cpu
 ```
 
-For an installed core package, substitute `opendpd-cli` for `python main.py`. Use `--accelerator cuda` or `--accelerator mps` only with a working backend on your machine. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
+For an installed core package, substitute `opendpd-cli` for `python main.py`. Without `--accelerator` the pipeline takes CUDA if present, else the Apple GPU for the models it does not slow down, else the CPU, and prints its choice. A device you name but do not have is refused before any folder is created. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
 
-The original pipeline writes checkpoints under `save/`, logs under `log/` and predistorted I/Q CSVs under `dpd_out/`. The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
+The original pipeline writes checkpoints under `save/`, logs under `log/` and the predistorted I/Q signal to `dpd_out/<dataset>/<PA model>/[quantization label/]<DPD model>.csv`. Versions up to 2.4.3 wrote `dpd_out/[quantization label/]<DPD model>.csv`, so another dataset or PA replaced the file. The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
 
 When changing a model, keep the PA checkpoint, dataset, seed and framing settings consistent between stages. Studio and `opendpd run` validate these references for you. Query `opendpd models` for the current registry and `opendpd recipes` for preset experiments; the [model guide](tutorials/adding-a-model.md) explains how backbones are registered.
+
+### Your own data and option limits
+
+`--dataset_path FOLDER` trains on a dataset outside the package. The folder needs a `spec.json`; results are stored under the folder name unless you also pass `--dataset_name`. A single CSV has no sample rate or channel plan and is refused: turn it into a folder first with [`opendpd.create_dataset`](api.md), including `input_signal_fs` and `bw_main_ch`.
+
+Options and data are checked before training starts. The command stops with one line and exit code 2 when a number is out of range, `spec.json` or a CSV cannot be used, or a split is too short, and in these cases:
+
+- The `gmp` backbone is fixed at degree 5 and memory length 11. Other values of `--K` and `--gmp_memory_length` are refused. The [least-squares GMP baseline](#classical-baselines) has configurable orders.
+- `--eval_val 0` cannot be used for training, because the validation metric selects the checkpoint and drives the learning-rate schedule.
+- `--opt_type adabound` needs an extra package: `pip install "opendpd[adabound]"`.
+
+`--filename`, `--use_segments`, `--q_pretrain` and `--window_size` have no effect. They still parse, with a deprecation warning, and will be removed in the next release.
 
 ## Classical baselines
 
@@ -60,7 +72,7 @@ python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --DP
 python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu --DPD_backbone qgru --quant --n_bits_w 16 --n_bits_a 16 --quant_dir_label w16a16
 ```
 
-Keep the backbone, bit widths and label consistent when applying the quantized checkpoint. For paper-specific settings use the [reproduction scripts](reproducing.md); for a checked fixed-point C99 package see [deployment export](tutorials/deployment-export.md).
+If the quantized model cannot be built, for example because the float checkpoint is missing or the backbone has no layer that can be quantized (`gmp`, `tcn`), the command stops; it does not continue with a float model. `--quant` converts linear and GRU layers only; a warning states how many parameters stay in floating point, which is most of `lstm`, `vdlstm` and `mcldnn` and the small input filter of the `tres_` models. `--quant` applies to the DPD only. Keep the backbone, bit widths and label consistent when applying the quantized checkpoint. For paper-specific settings use the [reproduction scripts](reproducing.md); for a checked fixed-point C99 package see [deployment export](tutorials/deployment-export.md).
 
 ## Inspect training
 

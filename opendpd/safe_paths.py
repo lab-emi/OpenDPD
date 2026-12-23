@@ -1,6 +1,18 @@
 """Portable lexical checks before touching paths supplied by imported metadata."""
 from pathlib import Path, PureWindowsPath
 import re
+import stat
+
+
+def regular_file(path: Path, *, follow_symlinks: bool = True) -> bool:
+    """Whether ``path`` is a regular file; raises OSError when that cannot be determined.
+
+    ``Path.is_file()`` answers False in that case since Python 3.14, which turns "not readable" into "absent".
+    """
+    try:
+        return stat.S_ISREG(path.stat(follow_symlinks=follow_symlinks).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
 
 
 def relative_parts(value: str) -> tuple[str, ...]:

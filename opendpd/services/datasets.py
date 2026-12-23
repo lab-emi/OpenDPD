@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import shutil
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -31,8 +32,8 @@ from opendpd.schemas import (
     SignalSpec,
     SplitSpec,
 )
-from opendpd.services.workspace import Workspace, WorkspaceError, checked_identifier, combined_sha256, read_json, \
-    sha256_file, slugify, write_json_atomic
+from opendpd.services.workspace import IDENTIFIER, InvalidInput, Workspace, WorkspaceError, checked_identifier, \
+    combined_sha256, read_json, sha256_file, slugify, write_json_atomic
 from opendpd.schemas.importing import CsvOptions, DatasetImportDefaults
 from opendpd.safe_paths import contained_path
 from opendpd.schemas.legacy_spec import validate_spec
@@ -40,6 +41,7 @@ from opendpd.schemas.legacy_spec import validate_spec
 LOGICAL = ("I_in", "Q_in", "I_out", "Q_out")
 SUPPORTED_SUFFIXES = (".csv", ".npy", ".npz")
 CSV_CHUNK_ROWS = 200_000
+MAX_GAIN_DB = 200                 # float32 still holds the result
 LEGACY_SPLIT_FILES = tuple(f"{s}_{k}.csv" for s in ("train", "val", "test") for k in ("input", "output"))
 
 # Column-name heuristics -> logical names (lower-cased, punctuation removed).
@@ -187,7 +189,7 @@ def inspect_source(path: Path) -> SourceInfo:
         try:
             from opendpd.services.numpy_input import inspect_numpy
             info.arrays = inspect_numpy(path)
-        except (ValueError, OSError) as err:
+        except (ValueError, OSError, zipfile.BadZipFile) as err:
             info.problems.append(f"refused: {err} (object arrays are never loaded)")
             return info
         info.columns = list(info.arrays)
@@ -210,7 +212,8 @@ def _read_csv_arrays(path: Path, mapping: Dict[str, str]) -> Tuple[np.ndarray, n
 
     missing = [k for k in LOGICAL if k not in mapping]
     if missing:
-        raise ImportError_("mapping is incomplete for " + ", ".join(missing))
+        raise ImportError_("mapping is incomplete for " + ", ".join(missing) + "; name the columns (command line: --map "
+                           f"{missing[0]}=COLUMN), or use --csv-format auto for a file without a header or with two complex columns")
     with open(path, newline="") as f:
         header = next(csv.reader(f), [])
     unknown = [c for c in mapping.values() if c not in header]
@@ -284,6 +287,28 @@ def load_version_arrays(ws: Workspace, dataset_id: str, version: str = "raw-v1")
     return (np.concatenate((xt, xv, xe)).astype(np.float32),
             np.concatenate((yt, yv, ye)).astype(np.float32),
             v.split if v else manifest.split)
+
+
+_SCANNED: Dict[str, Tuple[int, bool, bool]] = {}
+
+
+def scan_samples(ws: Workspace, dataset_id: str, version: str = "raw-v1") -> Tuple[int, bool, bool]:
+    """(NaN or infinite samples, all-zero input, all-zero output) of a data version. The answer is kept under the
+    content hash of the version: the Studio form and the sweep board validate many configurations over the same data."""
+    manifest = ws.get_dataset(dataset_id)
+    v = manifest.version(version)
+    key = v.sha256 if v is not None else manifest.raw_sha256
+    if key is None or key not in _SCANNED:
+        x, y, _ = load_version_arrays(ws, dataset_id, version)
+        bad, x_zero, y_zero = 0, True, True
+        for start in range(0, len(x), CSV_CHUNK_ROWS):
+            a, b = np.asarray(x[start:start + CSV_CHUNK_ROWS]), np.asarray(y[start:start + CSV_CHUNK_ROWS])
+            bad += int(np.count_nonzero(~(np.isfinite(a).all(axis=1) & np.isfinite(b).all(axis=1))))
+            x_zero, y_zero = x_zero and not a.any(), y_zero and not b.any()
+        if key is None:
+            return bad, x_zero, y_zero
+        _SCANNED[key] = (bad, x_zero, y_zero)
+    return _SCANNED[key]
 
 
 # --- writing versions ------------------------------------------------------------------
@@ -364,17 +389,24 @@ def import_dataset(ws: Workspace, source: Path, *, dataset_id: Optional[str] = N
     was captured from: the waveform is regenerated and correlated with the input; an input that is not the
     waveform is refused, so a binding never rests on a guess."""
     source = Path(source)
-    if not source.exists():
-        raise ImportError_(f"{source} does not exist")
-    info = (SourceInfo(kind=DatasetSourceKind.csv_import, path=str(source))
-            if csv_options is not None else inspect_source(source))
+    try:
+        source.stat()                  # not exists(): it also answers False when access is denied (Python 3.14+)
+    except (FileNotFoundError, NotADirectoryError):
+        raise ImportError_(f"{source} does not exist") from None
+    except OSError as err:
+        raise ImportError_(f"{source} cannot be read: {err.strerror}") from None
+    try:
+        info = (SourceInfo(kind=DatasetSourceKind.csv_import, path=str(source))
+                if csv_options is not None else inspect_source(source))
+    except UnicodeDecodeError:
+        raise ImportError_(f"{source} is not a text file; export the capture as CSV (UTF-8), .npy or .npz") from None
     mapping = dict(info.suggested_mapping, **(mapping or {}))
     signal = signal or SignalSpec()
     ratios = dict(DEFAULT_RATIOS if ratios is None else ratios)
-    dataset_id = dataset_id or slugify(source.stem if source.is_file() else source.name)
-    from pydantic import TypeAdapter
-    from opendpd.schemas.common import Slug
-    TypeAdapter(Slug).validate_python(dataset_id)
+    if dataset_id is None and not IDENTIFIER.fullmatch(slugify(source.stem if source.is_file() else source.name)):
+        raise InvalidInput(f"the file name '{source.name}' gives no dataset id, which takes the letters a-z, digits, '.', '_' "
+                           "and '-' only; choose an id (command line: --id my-capture)")
+    dataset_id = checked_identifier(dataset_id or slugify(source.stem if source.is_file() else source.name), "dataset id")
     display_name = display_name or (source.stem if source.is_file() else source.name)
     if origin == DatasetOrigin.synthetic and "synthetic" not in display_name.lower():
         display_name = f"{display_name} (synthetic)"
@@ -437,10 +469,14 @@ def import_dataset(ws: Workspace, source: Path, *, dataset_id: Optional[str] = N
                 where += f"column {detail.column}: " if detail.column else ""
                 raise ImportError_(f"{where}{detail.message} {detail.fix}")
             mapping = {key: report.columns[index] for key, index in report.options.mapping.items()}
-        elif info.kind == DatasetSourceKind.csv_import:
-            x, y = _read_csv_arrays(copied, mapping)
         else:
-            x, y = _read_numpy_arrays(copied, mapping)
+            read = _read_csv_arrays if info.kind == DatasetSourceKind.csv_import else _read_numpy_arrays
+            try:
+                x, y = read(copied, mapping)
+            except (ValueError, zipfile.BadZipFile) as err:        # the parser's own words: a line, a cell, a header
+                raise ImportError_(f"{source.name} cannot be read: {err}; correct the file and import it again") from None
+        if not len(x) and not len(y):
+            raise ImportError_(f"{source.name} holds no samples")
         if len(x) != len(y):
             raise ImportError_(f"input has {len(x)} samples but output has {len(y)}; they must be paired")
         if waveform is not None:
@@ -567,12 +603,22 @@ def latest_report(ws: Workspace, dataset_id: str) -> Optional[DiagnosticReport]:
     return DiagnosticReport.model_validate(data)
 
 
+def _preprocessed(x: np.ndarray, y: np.ndarray, split: SplitSpec, params: PreprocessingParams):
+    """``preprocess-v1`` on the whole capture (in RAM), fitted on the training split."""
+    if abs(params.delay_samples) > len(x) - 3:                   # a fractional delay costs two samples at the ends
+        raise ImportError_(f"a delay of {params.delay_samples:g} samples leaves nothing of the {len(x)} samples; "
+                           "Dataset Doctor reports the delay it measures")
+    if abs(params.gain_db) > MAX_GAIN_DB:
+        raise ImportError_(f"a gain of {params.gain_db:g} dB is out of range; give a value from -{MAX_GAIN_DB} to {MAX_GAIN_DB} dB")
+    fit_range = split.boundaries["train"] if split.boundaries else contiguous_boundaries(len(x), split.ratios, split.guard_samples)["train"]
+    return pp.apply(np.array(x), np.array(y), params, fit_range=fit_range)
+
+
 def preview_preprocess(ws: Workspace, dataset_id: str, params: PreprocessingParams, base_version: str = "raw-v1") -> Dict[str, object]:
     """What the version would contain and what the doctor says afterwards; nothing is written."""
     manifest = ws.get_dataset(dataset_id)
     x, y, split = load_version_arrays(ws, dataset_id, base_version)
-    fit_range = split.boundaries["train"] if split.boundaries else contiguous_boundaries(len(x), split.ratios, split.guard_samples)["train"]
-    x2, y2, record = pp.apply(np.array(x), np.array(y), params, fit_range=fit_range)
+    x2, y2, record = _preprocessed(x, y, split, params)
     xw, yw, window = _windowed(x2, y2)
     after = _with_window_note(diagnose(xw, yw, manifest.signal, dataset_id=dataset_id, raw_sha256=manifest.raw_sha256),
                               window, len(x2))
@@ -587,8 +633,7 @@ def create_version(ws: Workspace, dataset_id: str, version: str, params: Preproc
     if manifest.version(version) is not None or version == "raw-v1":
         raise ImportError_(f"version '{version}' already exists")
     x, y, split = load_version_arrays(ws, dataset_id, base_version)
-    fit_range = split.boundaries["train"] if split.boundaries else contiguous_boundaries(len(x), split.ratios, split.guard_samples)["train"]
-    x2, y2, record = pp.apply(np.array(x), np.array(y), params, fit_range=fit_range)      # whole capture in RAM, as before
+    x2, y2, record = _preprocessed(x, y, split, params)
     guard = split.guard_samples if manifest.source.kind != DatasetSourceKind.builtin else DEFAULT_GUARD_SAMPLES
     dv = _materialise(ws, manifest, version, x2, y2, base_version=base_version, params=params, record=record,
                       guard=guard, ratios=dict(split.ratios))

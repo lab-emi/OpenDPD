@@ -65,7 +65,7 @@ def local_commit():
     root = Path(__file__).resolve().parents[2]
     release = root / "release-commit"
     if release.is_file():
-        return release.read_text().strip()
+        return release.read_text(encoding="utf-8").strip()
     try:
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root,
             text=True, stderr=subprocess.DEVNULL, timeout=2).strip()

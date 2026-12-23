@@ -6,13 +6,13 @@ import { useMemo, useRef, useState } from 'react'
 import { API, api, WEB_MODE } from '@/api/client'
 import { artifactJsonQuery, reviewQuery } from '@/api/hooks'
 import type { EvaluationResult, FigureSpec, FigureTrace, SavedFigure } from '@/api/types'
-import { t } from '@/i18n'
+import { message, t } from '@/i18n'
 import { useStudioColors } from '@/theme'
 import { DownloadLink } from './DownloadLink'
 import type { PlotViewport } from './plotInteractions'
 import type { SpectrumData } from './ResultCharts'
 import { SpectrumPanels, type SpectrumViews } from './SpectrumPanels'
-import { spectrumGroups, spectrumLegend, signalNode, hasDPD, type SignalNode } from './spectrumNodes'
+import { spectrumGroups, spectrumLegend, signalNode, hasDPD, traceTitle, type SignalNode } from './spectrumNodes'
 import { PublicationFigureDialog } from './PublicationFigureDialog'
 
 /** A cursor reads the actual nearest saved bin, with a binary search on its own frequency axis. */
@@ -23,8 +23,12 @@ export function nearestBin(values: number[], requested: number): number {
   return lo > 0 && requested - values[lo - 1]! <= values[lo]! - requested ? lo - 1 : lo
 }
 
-export function SpectrumReview({ results, referenceRunId, mode = 'same_condition', onReference, onRestore }: {
-  results: EvaluationResult[]; referenceRunId: string; mode?: 'same_condition' | 'cross_condition'; onReference?: (id: string, mode: 'same_condition' | 'cross_condition') => void; onRestore?: (figure: SavedFigure) => void
+/** The catalogue key 'reference' is the training preset "Full training". */
+const traceRole = (trace: { role?: string }) => message(trace.role === 'reference' ? 'Reference' : trace.role)
+
+/** `titled` names a run for the reader; without it the run id is shown. */
+export function SpectrumReview({ results, referenceRunId, titled = id => id, mode = 'same_condition', onReference, onRestore }: {
+  results: EvaluationResult[]; titled?: (id: string) => string; referenceRunId: string; mode?: 'same_condition' | 'cross_condition'; onReference?: (id: string, mode: 'same_condition' | 'cross_condition') => void; onRestore?: (figure: SavedFigure) => void
 }) {
   const colors = useStudioColors()
   const qc = useQueryClient()
@@ -48,7 +52,7 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
   const traceRows = useMemo(() => spectra.flatMap((q, i) => (q.data?.traces ?? []).map((tr, j) => {
     const result = results.find(r => r.run_id === ids[i])!
     const id = `${ids[i]}:${tr.name}`
-    const measured = tr.source?.startsWith('measured') || ['measured PA without DPD', 'measured PA output'].includes(tr.name)
+    const measured = tr.source ? tr.source.startsWith('measured') : ['measured PA without DPD', 'measured PA output'].includes(tr.name)
     const node = signalNode(tr, hasDPD(q.data!.traces))
     const opt = options[id] ?? { run_id: ids[i]!, trace_name: tr.name, color: colors.chart[(ids.length === 1 ? j : i) % colors.chart.length]!, dash: result.is_mock || tr.role === 'reference' ? 'dot' : measured ? 'solid' : tr.role === 'input' ? 'longdash' : tr.role === 'baseline' ? 'dashdot' : ['dpd_surrogate', 'pa_modeling'].includes(result.evidence_type) ? 'dash' : 'solid', visible: ids.length === 1 || node === 'dpd_input' || node === 'pa_input' || tr.role === 'primary' || (ids[i] === referenceRunId && tr.role === 'reference') }
     return { id, opt: opt as FigureTrace, trace: tr, data: q.data!, result }
@@ -111,7 +115,7 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
         {matchesSaved && <DownloadLink button href={`${API}/figures/${encodeURIComponent(savedId)}/export`} download>{t('review.export')}</DownloadLink>}
         <Button variant="outlined" disabled={mismatch || !traceRows.some(r => r.opt.visible !== false)} onClick={() => setPublication(makeSpec())}>{t('publication.title')}</Button>
       </Stack>}
-      {(save.isError || restore.isError) && <Alert severity="error">{save.error?.message ?? restore.error?.message}</Alert>}
+      {(save.isError || restore.isError) && <Alert severity="error">{message(save.error?.message ?? restore.error?.message)}</Alert>}
       <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
         <FormControlLabel control={<Checkbox checked={showBands} onChange={e => { setShowBands(e.target.checked); dirty() }} />} label={t('review.bands')} />
         <TextField size="small" type="number" label={`${t('review.cursor')} (${first.axis === 'hz' ? 'MHz' : 'cycles/sample'})`} value={cursor} onChange={e => { setCursor(e.target.value); dirty() }} slotProps={{ htmlInput: { step: 'any' } }} />
@@ -124,19 +128,19 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
         }}
         onVisibilityChange={visible => { setOptions(Object.fromEntries(traceRows.map((r, i) => [r.id, { ...r.opt, visible: visible[i] ?? true }]))); dirty() }}
       />}
-      {ids.length > 1 && <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{t('spectrum.runKey')}: {ids.map((id, i) => `R${i + 1} = ${id}`).join(' · ')}</Typography>}
-      <Typography variant="caption" color="text.secondary">{context?.band_note ?? first.estimator}</Typography>
+      {ids.length > 1 && <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{t('spectrum.runKey')}: {ids.map((id, i) => `R${i + 1} = ${titled(id)}`).join(' · ')}</Typography>}
+      <Typography variant="caption" color="text.secondary">{message(context?.band_note ?? first.estimator)}</Typography>
       <Accordion disableGutters elevation={0}><AccordionSummary expandIcon={<ExpandMoreIcon />}>{t('review.trace')}</AccordionSummary><AccordionDetails>
-        <Stack>{traceRows.map(r => <FormControlLabel key={r.id} control={<Checkbox size="small" checked={r.opt.visible !== false} onChange={e => { setOptions({ ...options, [r.id]: { ...r.opt, visible: e.target.checked } }); dirty() }} />} label={`${r.opt.run_id} · ${r.trace.name} · ${r.trace.source ?? r.trace.role}${r.trace.capture_id ? ` · ${r.trace.capture_id}` : ''}`} />)}</Stack>
+        <Stack>{traceRows.map(r => <FormControlLabel key={r.id} control={<Checkbox size="small" checked={r.opt.visible !== false} onChange={e => { setOptions({ ...options, [r.id]: { ...r.opt, visible: e.target.checked } }); dirty() }} />} label={`${titled(r.opt.run_id)} · ${message(traceTitle(r.trace))} · ${r.trace.source ? message(r.trace.source) : traceRole(r.trace)}${r.trace.capture_id ? ` · ${r.trace.capture_id}` : ''}`} />)}</Stack>
       </AccordionDetails></Accordion>
-      {(context?.bands ?? []).some(b => !b.available) && <Alert severity="warning">{context?.bands?.filter(b => !b.available).map(b => `${b.label}: ${b.reason}`).join('; ')}</Alert>}
-      {context?.bands?.length ? <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>{context.bands.filter(b => b.role !== 'subchannel').map(b => <Typography key={b.label} variant="caption">{b.label}: [{(b.edges_hz[0]! / 1e6).toFixed(3)}, {(b.edges_hz[1]! / 1e6).toFixed(3)}) MHz</Typography>)}</Box> : null}
+      {(context?.bands ?? []).some(b => !b.available) && <Alert severity="warning">{context?.bands?.filter(b => !b.available).map(b => `${message(b.label)}: ${message(b.reason)}`).join('; ')}</Alert>}
+      {context?.bands?.length ? <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>{context.bands.filter(b => b.role !== 'subchannel').map(b => <Typography key={b.label} variant="caption">{message(b.label)}: [{(b.edges_hz[0]! / 1e6).toFixed(3)}, {(b.edges_hz[1]! / 1e6).toFixed(3)}) MHz</Typography>)}</Box> : null}
       {cursorValue !== undefined && <>
         <Typography variant="caption">{t('review.cursorHelp')}</Typography>
         <TableContainer tabIndex={0}><Table size="small" aria-label={t('review.cursor')}><TableHead><TableRow><TableCell>{t('review.trace')}</TableCell><TableCell>MHz / cycles/sample</TableCell><TableCell>PSD (dB)</TableCell></TableRow></TableHead><TableBody>
           {traceRows.filter(r => r.opt.visible !== false).map(r => {
             const index = nearestBin(r.data.frequency, cursorValue * (first.axis === 'hz' ? 1e6 : 1))
-            return <TableRow key={r.id}><TableCell>{r.opt.run_id} · {r.trace.name} · {r.trace.role}</TableCell><TableCell>{index < 0 ? t('review.missing') : (r.data.frequency[index]! / (first.axis === 'hz' ? 1e6 : 1)).toFixed(5)}</TableCell><TableCell>{index < 0 ? t('review.missing') : r.trace.psd_db[index]?.toFixed(3)}</TableCell></TableRow>
+            return <TableRow key={r.id}><TableCell>{titled(r.opt.run_id)} · {message(traceTitle(r.trace))} · {traceRole(r.trace)}</TableCell><TableCell>{index < 0 ? t('review.missing') : (r.data.frequency[index]! / (first.axis === 'hz' ? 1e6 : 1)).toFixed(5)}</TableCell><TableCell>{index < 0 ? t('review.missing') : r.trace.psd_db[index]?.toFixed(3)}</TableCell></TableRow>
           })}
         </TableBody></Table></TableContainer>
       </>}

@@ -28,18 +28,19 @@ export function SignalImport({ disabled = false }: { disabled?: boolean }) {
   const [format, setFormat] = useState<'iq' | 'complex' | 'real'>('iq')
   const [iColumn, setIColumn] = useState(0)
   const [qColumn, setQColumn] = useState(1)
-  const [rate, setRate] = useState('80')
-  const [bandwidth, setBandwidth] = useState('20')
+  // Never prefilled: a CSV carries no rate or bandwidth, and every frequency in the PA model and its results depends on them.
+  const [rate, setRate] = useState('')
+  const [bandwidth, setBandwidth] = useState('')
   const busy = disabled || upload.isPending || admit.isPending
   const columns = source?.columns ?? []
   const fs = Number(rate) * 1e6, bw = Number(bandwidth) * 1e6
-  const validRate = Number.isFinite(fs) && fs >= 1 && fs <= 2e9
-  const validBandwidth = Number.isFinite(bw) && bw > 0 && bw <= fs
+  const validRate = rate.trim() !== '' && Number.isFinite(fs) && fs >= 1 && fs <= 2e9
+  const validBandwidth = bandwidth.trim() !== '' && Number.isFinite(bw) && bw > 0 && (!validRate || bw <= fs)
   const validColumns = !!source && iColumn < columns.length && (format !== 'iq' || (qColumn < columns.length && iColumn !== qColumn))
     && (format === 'complex' || !source.complex_columns?.includes(iColumn))
     && (format !== 'iq' || !source.complex_columns?.includes(qColumn))
   const receive = (file: File) => {
-    setSource(null); admit.reset()
+    setSource(null); admit.reset(); setRate(''); setBandwidth('')
     upload.mutate(file, { onSuccess: info => {
       setSource(info)
       const firstComplex = info.complex_columns?.[0]
@@ -63,9 +64,11 @@ export function SignalImport({ disabled = false }: { disabled?: boolean }) {
         <TextField label={t('generator.datasetName')} value={name} disabled={busy} error={!validDatasetName(name, 'in')}
           helperText={t('signalImport.nameHelp')} onChange={e => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 96 } }} />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-          <TextField fullWidth type="number" label={t('generator.fs') + ' (MHz)'} value={rate} disabled={busy} error={!validRate}
+          <TextField fullWidth type="number" label={t('generator.fs') + ' (MHz)'} value={rate} disabled={busy} required error={!!rate && !validRate}
+            helperText={t(rate && !validRate ? 'signalImport.rateInvalid' : 'signalImport.rateHelp')}
             onChange={e => setRate(e.target.value)} slotProps={{ htmlInput: { min: .000001, max: 2000, step: 'any' } }} />
-          <TextField fullWidth type="number" label={t('generator.bandwidth') + ' (MHz)'} value={bandwidth} disabled={busy} error={!validBandwidth}
+          <TextField fullWidth type="number" label={t('generator.bandwidth') + ' (MHz)'} value={bandwidth} disabled={busy} required error={!!bandwidth && !validBandwidth}
+            helperText={t(bandwidth && !validBandwidth ? 'signalImport.bandwidthInvalid' : 'signalImport.bandwidthHelp')}
             onChange={e => setBandwidth(e.target.value)} slotProps={{ htmlInput: { min: .000001, max: 2000, step: 'any' } }} />
         </Stack>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>

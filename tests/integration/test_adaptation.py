@@ -14,7 +14,7 @@ from opendpd.schemas import Condition, ConditionSet, DatasetOrigin, RunStatus, S
 from opendpd.schemas.conditions import MIN_CONDITIONS_FOR_EVIDENCE
 from opendpd.services import adaptation as ad
 from opendpd.services import datasets as ds
-from opendpd.services.experiments import lineage, load_result
+from opendpd.services.experiments import lineage, load_result, save_run
 from opendpd.services.workspace import Workspace, WorkspaceError
 from tests.fixtures.synthetic import Impairments, synthesize
 
@@ -72,6 +72,21 @@ def test_the_plan_is_hash_bound_and_lists_every_cell(plan):
     assert key == f"adapt-{plan.plan_sha256[:12]}-dpd-few_shot-drive-2-b2000-s0"
 
 
+def test_names_that_no_cell_accepts_are_refused_before_the_plan_is_sealed(ws, tmp_path, capsys):
+    card, out = tmp_path / "card.json", tmp_path / "plan.json"
+    card.write_text(_card().model_dump_json())
+    base = ["adaptation", "plan", str(card), "--workspace", str(ws.root), "--out", str(out)]
+    for flags, said in ((["--pa-recipe", "no-such-recipe"], "unknown recipe 'no-such-recipe'"), (["--profile", "nope"], "'nope' is not registered"),
+                        (["--device", "tpu"], "'cpu', 'cuda' or 'mps'"),
+                        (["--target-metric", "NMSEE", "--target-threshold", "-20"], "target metric 'NMSEE' is not in profile")):
+        flags = flags if "--pa-recipe" in flags else ["--pa-recipe", "pa-gru-smoke-v1", *flags]
+        assert main([*base, *flags]) == 2
+        err = capsys.readouterr().err
+        assert said in err and not out.exists(), flags
+    assert main(["adaptation", "plan", str(tmp_path / "absent.json"), "--workspace", str(ws.root), "--pa-recipe", "pa-gru-smoke-v1", "--out", str(out)]) == 2
+    assert "absent.json" in capsys.readouterr().err
+
+
 def test_every_cell_is_an_ordinary_run_and_rerunning_creates_nothing(ws, plan, runs):
     assert len(runs) == 14, sorted(runs)                      # 18 cells - 4 refused budgets
     assert all(r.status == RunStatus.succeeded for r in runs.values()), {k: r.error for k, r in runs.items() if r.error}
@@ -80,6 +95,39 @@ def test_every_cell_is_an_ordinary_run_and_rerunning_creates_nothing(ws, plan, r
     assert all("train_samples" in why or "frame" in why for why in refusals.values()), refusals
     again = ad.run_plan(ws, plan)
     assert {r.run_id for r in again.values()} == {r.run_id for r in runs.values()}
+
+
+def test_a_stopped_plan_continues_and_keeps_its_refusals(ws, tmp_path, monkeypatch, capsys):
+    from opendpd.services.live import LiveMonitor
+
+    plan = ad.make_plan(ws, _card(), pa_recipe="pa-gru-smoke-v1", budgets=[20], tasks=["few_shot"], seeds=[5])
+    path = tmp_path / "plan.json"
+    ad.write_plan(plan, path)
+    command = ["adaptation", "run", str(path), "--workspace", str(ws.root)]
+    assert main(command) == 1                                    # the 20-sample budget is refused on both targets
+    assert "3 of 5 cells succeeded; 2 refused" in capsys.readouterr().out
+    refused = json.loads(ad.refusals_path(ws, plan).read_text())
+    assert len(refused) == 2
+
+    key = ad.cell_key(plan, "pa", "full_retrain", "drive-1", None, 5)
+    first = ad.find_runs(ws, plan)[key]
+    save_run(ws, first.model_copy(update={"status": RunStatus.cancelled, "result_id": None}))
+
+    def interrupted(*_):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        patch.setattr(LiveMonitor, "stage", interrupted)
+        assert main(command) == 130
+    out = capsys.readouterr().out
+    assert "2 of 5 cells succeeded; 2 not run" in out and "stopped by Ctrl+C" in out
+    second = ad.find_runs(ws, plan)[key]
+    assert second.status == RunStatus.cancelled and second.parent_run_id == first.run_id
+    assert json.loads(ad.refusals_path(ws, plan).read_text()) == refused, "cells it did not reach keep their reason"
+    assert main(command) == 1
+    third = ad.find_runs(ws, plan)[key]
+    assert third.status == RunStatus.succeeded and third.parent_run_id == second.run_id
+    assert third.idempotency_key == f"{key}:attempt-3"
+    assert json.loads(ad.refusals_path(ws, plan).read_text()) == refused
 
 
 def test_zero_update_cells_move_the_source_model_without_new_samples(ws, plan, runs):

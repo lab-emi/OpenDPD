@@ -2,33 +2,72 @@
 
 ``train_dpd --quant --pretrained_model <float DPD>`` replaces the ``torch.nn.GRU`` of the float model by the
 cell-based GRU of ``quant.modules.gru`` before loading the checkpoint, so the parameter names have to be
-translated; without that the quantization environment silently fell back to a float model.
+translated. A model that cannot be quantized is an error, never a float result under the quantized label.
 """
 import contextlib
 import io
+import warnings
+from types import SimpleNamespace
 
 import torch
 import torch.nn as nn
 import pytest
 
+import opendpd
+import quant
+from conftest import SMOKE_DATASET
 from models import CoreModel
 from quant.modules.gru import GRU as CellGRU
 from quant.quant_envs import AttrDict, Base_GRUQuantEnv, convert_gru_state_dict
 
 
-def test_studio_quantization_refuses_float_fallback(monkeypatch):
-    import quant
-    from types import SimpleNamespace
-
+def test_failed_quantization_setup_is_an_error(monkeypatch):
+    """The CLI used to train the float model instead; Studio already refused."""
     def failed(*args, **kwargs):
         raise ValueError("unsupported quantizer")
 
     monkeypatch.setattr(quant, "Base_GRUQuantEnv", failed)
     model = nn.Linear(2, 2)
-    with pytest.raises(RuntimeError, match="will not substitute a float model"):
-        quant.get_quant_model(SimpleNamespace(quant=True, studio_strict_quantization=True), model)
-    assert quant.get_quant_model(SimpleNamespace(quant=True), model) is model
-    assert quant.get_quant_model(SimpleNamespace(quant=False, studio_strict_quantization=True), model) is model
+    with pytest.raises(RuntimeError, match="unsupported quantizer; OpenDPD will not substitute a float model"):
+        quant.get_quant_model(SimpleNamespace(quant=True), model)
+    assert quant.get_quant_model(SimpleNamespace(quant=False), model) is model
+
+
+@pytest.mark.parametrize("backbone", ["gmp", "tcn"])
+def test_backbone_without_quantizable_layers_is_refused(backbone):
+    model = CoreModel(input_size=2, hidden_size=4, num_layers=1, backbone_type=backbone)
+    with pytest.raises(RuntimeError, match=f"'{backbone}' has no layer that can be quantized"):
+        quant.get_quant_model(SimpleNamespace(quant=True), model)
+
+
+@pytest.mark.parametrize("backbone, floating", [("lstm", "LSTM"), ("tres_deltagru", "Conv1d"), ("qgru", None)])
+def test_layers_that_stay_in_floating_point_are_named(backbone, floating):
+    """--quant converts linear and GRU layers only: 95 % of a "w16a16" lstm is float."""
+    model = CoreModel(input_size=2, hidden_size=8, num_layers=1, backbone_type=backbone)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        network = quant.get_quant_model(SimpleNamespace(quant=True), model)
+    messages = [str(w.message) for w in caught if "floating point" in str(w.message)]
+    if floating is None:
+        assert not messages
+        return
+    left = sum(p.numel() for m in network.modules() if type(m).__name__ == floating
+               for p in m.parameters(recurse=False))
+    assert len(messages) == 1 and f"{left} of {sum(p.numel() for p in network.parameters())}" in messages[0]
+    assert floating in messages[0]
+
+
+def test_quantized_training_without_its_float_checkpoint_stores_nothing(tmp_path, monkeypatch):
+    options = dict(dataset_name=SMOKE_DATASET, PA_backbone="gru", PA_hidden_size=4, frame_length=50,
+                   n_epochs=1, frame_stride=128)
+    quantized = dict(quant=True, quant_dir_label="w16a16")
+    monkeypatch.chdir(tmp_path)
+    opendpd.train_pa(**options)
+    with pytest.raises(RuntimeError, match="nowhere.pt"):
+        opendpd.train_dpd(**options, **quantized, DPD_backbone="qgru", pretrained_model="nowhere.pt")
+    assert not list((tmp_path / "save").rglob("DPD_*.pt"))
+    with pytest.raises(ValueError, match="--quant applies to the DPD only"):
+        opendpd.train_pa(**options, **quantized)
 
 
 def test_convert_gru_state_dict_reproduces_torch_gru():

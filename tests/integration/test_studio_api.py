@@ -185,7 +185,24 @@ def test_validate_reports_structured_errors_without_starting(client, session):
     r = client.post("/api/v1/runs", json={"config": bad})
     assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_config"
     assert r.json()["error"]["details"][0]["field"] == "model.key"
+    # an unknown dataset is the caller's mistake, not a service that is shutting down (503 invites a retry)
+    bad = smoke_config()
+    bad["dataset"]["id"] = "missing-dataset"
+    r = client.post("/api/v1/runs", json={"config": bad})
+    assert r.status_code == 404 and r.json()["error"]["code"] == "not_found" and "missing-dataset" in r.json()["error"]["message"]
     assert client.get("/api/v1/runs").json() == []
+
+
+@pytest.mark.parametrize("body, code", [
+    (b'{"config": {"name": "\xff\xfe"}}', "invalid_json"),
+    (b'{"config": {"task": "train_pa", "dataset": {"id": "dpa-200mhz"}, "model": {"key": "gru"}, "training": {"learning_rate": 1e999}}}',
+     "invalid_request"),
+])
+def test_bodies_that_could_not_be_stored_are_refused(client, session, body, code):
+    before = client.get("/api/v1/runs/count").json()
+    r = client.post("/api/v1/runs", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code in (400, 422) and r.json()["error"]["code"] == code
+    assert client.get("/api/v1/runs/count").json() == before
 
 
 def test_run_lifecycle_events_logs_artifacts_result(client, session):
@@ -195,6 +212,11 @@ def test_run_lifecycle_events_logs_artifacts_result(client, session):
     assert r.json()["status"] == "queued"
     again = client.post("/api/v1/runs", json={"config": smoke_config(), "idempotency_key": "api-1"})
     assert again.status_code == 200 and again.json()["run_id"] == run_id
+    changed = smoke_config()
+    changed["training"]["seed"] = 7
+    refused = client.post("/api/v1/runs", json={"config": changed, "idempotency_key": "api-1"})
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "conflict" and run_id in refused.json()["error"]["message"]
+    assert [r["run_id"] for r in client.get("/api/v1/runs").json()] == [run_id]
 
     final = wait_terminal(client, run_id)
     assert final["status"] == "succeeded", final
@@ -260,6 +282,17 @@ def test_artifact_download_by_id_only(client, session):
     assert client.get("/api/v1/results/run-none").status_code == 404
 
 
+def test_the_event_stream_of_a_deleted_run_closes(client, session, monkeypatch):
+    store, app = client.app.state.store, client.app
+    run_id = store.list_runs(limit=1)[0].run_id
+    known = [store.get_run(run_id)]                                # known when the stream opens, gone afterwards
+    monkeypatch.setattr(store, "get_run", lambda _run_id: known.pop() if known else None)
+    deadline = time.monotonic() + 5
+    monkeypatch.setattr(app.state, "stopping", lambda: time.monotonic() > deadline, raising=False)
+    assert client.get(f"/api/v1/runs/{run_id}/events").status_code == 200
+    assert time.monotonic() < deadline, "the stream stayed open"
+
+
 def test_cancel_through_api(client, session):
     r = client.post("/api/v1/runs", json={"config": smoke_config(epochs=40)})
     run_id = r.json()["run_id"]
@@ -283,7 +316,10 @@ def test_cancel_through_api(client, session):
 def test_openapi_is_exportable_and_committed(client):
     schema = client.app.openapi()
     assert "/api/v1/runs/{run_id}/events" in schema["paths"]
+    import pydantic
     from pathlib import Path
+    if tuple(map(int, pydantic.VERSION.split(".")[:2])) < (2, 13):
+        pytest.skip("pydantic 2.12 names the input and output variants of some schemas apart; the document is generated with 2.13 or newer")
     target = Path(__file__).resolve().parents[2] / "docs" / "contracts" / "openapi.json"
     committed = json.loads(target.read_text())
     assert committed == json.loads(json.dumps(schema)), "docs/contracts/openapi.json is stale; run scripts/export_openapi.py"
@@ -451,7 +487,7 @@ def test_gpu_index_validated_before_submission(client, session, monkeypatch):
     config["execution"]["device_index"] = -1
     assert client.post("/api/v1/runs", json={"config": config}).status_code == 422
 
-def test_measured_captures_are_uploaded_bound_and_scored_as_dpd_measured(client, session):
+def test_measured_captures_are_uploaded_bound_and_scored_as_dpd_measured(client, session, tmp_path):
     import numpy as np
 
     from opendpd.core.measurement import to_iq
@@ -519,8 +555,62 @@ def test_measured_captures_are_uploaded_bound_and_scored_as_dpd_measured(client,
     assert compare.status_code == 200, compare.text
     assert compare.json()["comparable"] is False
     assert any("evidence type: dpd_surrogate vs dpd_measured" in reason for pair in compare.json()["pairs"] for reason in pair["incompatibilities"])
+    # a dry-run capture converted for the upload has no session record next to it; its samples still name the mock adapter
+    from opendpd.commands import main as studio_main
+    dry = tmp_path / "dry"
+    assert studio_main(["instruments", "dry-run", "--apply-run", applied["run_id"], "--out", str(dry), "--workspace", str(ws.root), "--arm", "api"]) == 0
+    buf = io.StringIO()
+    np.savetxt(buf, np.load(dry / "with_dpd.npy"), delimiter=",", header="I,Q", comments="")
+    mock_up = client.post("/api/v1/datasets/upload", files={"file": ("converted.csv", buf.getvalue().encode(), "text/csv")}).json()
+    mock_cfg = dict(cfg, measurement=dict(cfg["measurement"], with_dpd={"path": mock_up["path"]}))
+    checked = client.post("/api/v1/experiments/validate", json={"config": mock_cfg}).json()
+    assert checked["ok"] and checked["resolved"]["measurement"]["source"] == "mock_adapter"
+    assert [w["field"] for w in checked["warnings"]] == ["measurement.source"] and "mock" in checked["warnings"][0]["message"]
+    assert validated["resolved"]["measurement"]["source"] == "manual" and validated["warnings"] == []
+    mocked = wait_terminal(client, client.post("/api/v1/runs", json={"config": mock_cfg}).json()["run_id"])
+    assert mocked["status"] == "succeeded" and client.get(f"/api/v1/results/{mocked['run_id']}").json()["is_mock"] is True
+    listed = {r["run_id"]: r["is_mock"] for r in client.get("/api/v1/runs").json()}
+    assert listed[mocked["run_id"]] is True and listed[run["run_id"]] is False and listed[applied["run_id"]] is False
+
     report = client.get(f"/api/v1/results/{run['run_id']}/report", params={"format": "md"})
     assert report.status_code == 200 and "not independently verified" in report.text
+
+
+def test_an_uploaded_copy_of_a_mock_capture_is_never_a_real_measurement(client, session, tmp_path):
+    """Studio takes CSV only, so the session record of the dry run does not arrive with the capture."""
+    import numpy as np
+
+    from opendpd.commands import main
+
+    pa = client.post("/api/v1/runs", json={"config": smoke_config(), "idempotency_key": "s16-pa"}).json()
+    assert wait_terminal(client, pa["run_id"])["status"] == "succeeded"
+    dpd_cfg = json.loads(instantiate("dpd-gru-smoke-v1", "dpa-200mhz", pa_run_id=pa["run_id"]).model_dump_json())
+    dpd = client.post("/api/v1/runs", json={"config": dpd_cfg, "idempotency_key": "s16-dpd"}).json()
+    assert wait_terminal(client, dpd["run_id"])["status"] == "succeeded"
+    apply_cfg = {"task": "run_dpd", "dataset": {"id": "dpa-200mhz"}, "model": {"key": "gru"},
+                 "evaluation": {"evidence_type": "dpd_surrogate"}, "dpd_reference": {"run_id": dpd["run_id"]}}
+    applied = client.post("/api/v1/runs", json={"config": apply_cfg, "idempotency_key": "s16-apply"}).json()
+    assert wait_terminal(client, applied["run_id"])["status"] == "succeeded"
+    assert main(["instruments", "dry-run", "--apply-run", applied["run_id"], "--out", str(tmp_path / "dry"), "--arm", "ci",
+                 "--workspace", str(client.app.state.ws.root)]) == 0
+    samples = np.load(tmp_path / "dry" / "with_dpd.npy")
+    conditions = json.loads((tmp_path / "dry" / "conditions.json").read_text())
+
+    def submitted(capture):
+        buf = io.StringIO()
+        np.savetxt(buf, capture, delimiter=",", fmt="%.9g", header="re,im", comments="")
+        up = client.post("/api/v1/datasets/upload", files={"file": ("capture.csv", buf.getvalue().encode(), "text/csv")})
+        cfg = {"task": "evaluate_measured", "dataset": {"id": "dpa-200mhz"}, "model": {"key": "gru"},
+               "evaluation": {"evidence_type": "dpd_measured"},
+               "measurement": {"apply_run_id": applied["run_id"], "with_dpd": {"path": up.json()["path"]}, "conditions": conditions,
+                               "source": "manual"}}
+        run = wait_terminal(client, client.post("/api/v1/runs", json={"config": cfg}).json()["run_id"])
+        assert run["status"] == "succeeded", run
+        return client.get(f"/api/v1/results/{run['run_id']}").json()
+
+    result = submitted(samples)
+    assert result["is_mock"] is True and result["source"] == "mock" and "mock instrument adapter" in result["measurement"]["attestation"]
+    assert submitted(samples * np.float32(1.01))["is_mock"] is False
 
 
 def test_reference_validation_matches_submission_and_cli(client, session, capsys, monkeypatch):

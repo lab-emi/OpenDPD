@@ -23,7 +23,7 @@ from opendpd.services.workspace import WorkspaceError
 
 def namespace_from_kwargs(step: str, options: dict) -> argparse.Namespace:
     """Validate public API options through parser actions without modifying process arguments."""
-    from arguments import build_parser
+    from arguments import build_parser, parse_arguments
     parser = build_parser()
     actions = {a.dest: a for a in parser._actions}
     tokens = ['--step', step]
@@ -33,7 +33,7 @@ def namespace_from_kwargs(step: str, options: dict) -> argparse.Namespace:
         if value is None:
             continue
         action = actions.get(name)
-        if action is None or name in {'help', 'step'}:
+        if action is None or name in {'help', 'step', 'version'}:
             raise ValueError(f'Unknown training option: {name}')
         if isinstance(action, argparse._StoreTrueAction):
             if not isinstance(value, bool):
@@ -43,7 +43,7 @@ def namespace_from_kwargs(step: str, options: dict) -> argparse.Namespace:
         else:
             tokens.extend([action.option_strings[0], str(value)])
     try:
-        return parser.parse_args(tokens)
+        return parse_arguments(parser, tokens)
     except SystemExit as exc:
         raise ValueError('Invalid training options') from exc
 
@@ -92,11 +92,13 @@ def build_namespace(resolved: ResolvedExperimentConfig, *, dataset_dir: Path,
     ns.cuda_graph_training = e.cuda_graph_training
 
     role = "pa" if resolved.task in (TaskType.train_pa, TaskType.evaluate_pa) else "dpd"
-    _apply_model(ns, resolved.model.key, resolved.model.parameters, role)
     if role == "dpd":
         assert resolved.pa_reference is not None and resolved.pa_reference.model is not None
         pa = resolved.pa_reference.model
-        _apply_model(ns, pa.key, pa.parameters, "pa", skip_shared=True)
+        # Preserve PA-only options. Resolution rejects conflicting values for
+        # parameters the legacy trainer shares between both networks.
+        _apply_model(ns, pa.key, pa.parameters, "pa")
+    _apply_model(ns, resolved.model.key, resolved.model.parameters, role)
 
     q = resolved.quantization
     if q is not None and q.enabled:
@@ -107,16 +109,13 @@ def build_namespace(resolved: ResolvedExperimentConfig, *, dataset_dir: Path,
     return ns
 
 
-def _apply_model(ns: argparse.Namespace, key: str, parameters: Dict, role: str, skip_shared: bool = False) -> None:
+def _apply_model(ns: argparse.Namespace, key: str, parameters: Dict, role: str) -> None:
     model = get_model(key)
     setattr(ns, "PA_backbone" if role == "pa" else "DPD_backbone", model.legacy_backbone)
     for spec in model.params:
         target = spec.legacy_arg.get(role)
         if target is None:
             continue
-        shared = spec.legacy_arg.get("pa") == spec.legacy_arg.get("dpd")
-        if skip_shared and shared:
-            continue   # thx/thh/num_dvr_units are global in the legacy parser; the primary model wins
         setattr(ns, target, parameters.get(spec.name, spec.default))
 
 
@@ -155,7 +154,36 @@ def run_in_directory(run_dir: Path) -> Iterator[Path]:
 
 
 class RunCancelled(Exception):
-    """Raised inside the training loop at a safe stop point (end of an epoch)."""
+    """Raised at a safe stop point: between two batches, or once the last epoch is saved."""
+
+
+class CancellableLoader:
+    """Poll before each batch is drawn, the first one included, but never after the last one.
+
+    Every optimizer step is complete at that point. An epoch whose batches are all done is logged and its
+    best checkpoint saved before the next poll, which is the first batch of the following epoch.
+    """
+
+    def __init__(self, loader, should_cancel: Callable[[], bool], phase: str):
+        self.loader, self.should_cancel, self.phase = loader, should_cancel, phase
+
+    def __len__(self):
+        return len(self.loader)
+
+    def __getattr__(self, name):
+        return getattr(self.loader, name)
+
+    def __iter__(self):
+        total = len(self)
+        self._poll(1, total)
+        for done, batch in enumerate(self.loader, 1):
+            yield batch
+            if done < total:
+                self._poll(done + 1, total)
+
+    def _poll(self, number, total):
+        if self.should_cancel():
+            raise RunCancelled(f"stopped before {self.phase} batch {number} of {total}")
 
 
 def attach_epoch_hooks(project, on_epoch: Callable[[dict], None],
@@ -163,7 +191,8 @@ def attach_epoch_hooks(project, on_epoch: Callable[[dict], None],
     """Observe the legacy logger without changing what it writes.
 
     ``on_epoch`` receives the per-epoch log dict after it has been written to
-    the CSV history; ``should_cancel`` is polled at the same safe point.
+    the CSV history; ``should_cancel`` is polled between the batches of
+    training, validation and test, and after the last epoch.
     """
     original_build_logger = project.build_logger
 
@@ -175,20 +204,37 @@ def attach_epoch_hooks(project, on_epoch: Callable[[dict], None],
         def write_log(log_stat):
             original_write_log(log_stat)
             on_epoch(dict(log_stat))
-            if should_cancel is not None and should_cancel():
-                raise RunCancelled(f"cancel requested after epoch {log_stat.get('EPOCH')}")
 
         logger.write_log = write_log
 
     project.build_logger = build_logger
+    if should_cancel is None:
+        return
+    original_train = project.train
+
+    def train(**kwargs):
+        for name, phase in (("train_loader", "training"), ("val_loader", "validation"), ("test_loader", "test")):
+            kwargs[name] = CancellableLoader(kwargs[name], should_cancel, phase)
+        original_train(**kwargs)
+        if should_cancel():
+            raise RunCancelled("stopped after the last epoch")
+
+    project.train = train
 
 
 def run_step(ns: argparse.Namespace, on_epoch: Optional[Callable[[dict], None]] = None,
-             should_cancel: Optional[Callable[[], bool]] = None, observer=None):
-    """Execute one legacy step in the current directory and return the Project."""
+             should_cancel: Optional[Callable[[], bool]] = None, observer=None,
+             on_project: Optional[Callable] = None):
+    """Execute one legacy step in the current directory and return the Project.
+
+    ``on_project`` receives the Project before the step starts: a step that is stopped never returns it, and
+    the files of its finished epochs are only known through it.
+    """
     from project import Project
 
     project = Project(args=ns)
+    if on_project is not None:
+        on_project(project)
     if observer is not None:
         observer.attach(project)
     if on_epoch is not None or should_cancel is not None:
@@ -213,6 +259,8 @@ def load_checkpoint(path):
     """
     import torch
 
+    if not Path(path).is_file():
+        raise CheckpointRefused(f"the checkpoint {path} is missing; restore the file or train the model again")
     try:
         return torch.load(path, map_location="cpu", weights_only=True)
     except Exception as err:  # noqa: BLE001 - UnpicklingError, RuntimeError or zip errors from the restricted loader

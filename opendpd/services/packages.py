@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from opendpd import __version__
+from opendpd.core.json_limits import loads_limited
 from opendpd.schemas import (
     ArtifactKind,
     ArtifactManifest,
@@ -321,8 +322,11 @@ def _member_sha256(zf: zipfile.ZipFile, name: str, expected_size: int) -> Tuple[
 def inspect_package(path: Path) -> PackageManifest:
     """Validate a package without importing anything: version, member list, every hash."""
     path = Path(path)
-    if not path.is_file() or not zipfile.is_zipfile(path):
-        raise PackageError("not_a_package", f"{path} is not an OpenDPD experiment package (zip)")
+    if not path.is_file():
+        raise PackageError("not_a_package", f"{path.name} does not exist or is not a file")
+    with path.open("rb") as stream:                      # an unreadable file is not called a bad package
+        if not zipfile.is_zipfile(stream):
+            raise PackageError("not_a_package", f"{path.name} is not an OpenDPD experiment package (zip)")
     with zipfile.ZipFile(path) as zf:
         infos = zf.infolist()
         if (path.stat().st_size > MAX_PACKAGE_UNPACKED_BYTES or
@@ -338,11 +342,11 @@ def inspect_package(path: Path) -> PackageManifest:
             _safe_member(info.filename, info)
         names = set(zf.namelist())
         if MANIFEST_NAME not in names:
-            raise PackageError("manifest_missing", f"{path.name} has no {MANIFEST_NAME}")
+            raise PackageError("manifest_missing", f"not an OpenDPD experiment package: the zip file has no {MANIFEST_NAME}")
         if zf.getinfo(MANIFEST_NAME).file_size > MAX_MANIFEST_BYTES:
             raise PackageError("manifest_invalid", f"{MANIFEST_NAME} is larger than {MAX_MANIFEST_BYTES} bytes")
         try:
-            raw = json.loads(zf.read(MANIFEST_NAME))
+            raw = loads_limited(zf.read(MANIFEST_NAME))
         except ValueError as err:
             raise PackageError("manifest_invalid", f"{MANIFEST_NAME} is not valid JSON: {err}") from None
         version = raw.get("package_version") if isinstance(raw, dict) else None
@@ -380,7 +384,7 @@ def _json_member(zf, name):
         raise PackageError("missing_file", f"package member '{name}' is missing")
     if zf.getinfo(name).file_size > MAX_MANIFEST_BYTES:
         raise PackageError("manifest_invalid", "package metadata exceeds size limit")
-    return json.loads(zf.read(name))
+    return loads_limited(zf.read(name))
 
 
 def _validate_metadata(zf, manifest):
@@ -467,11 +471,14 @@ def import_package(ws: Workspace, path: Path, *, expected_sha256: str | None = N
     """Validate a private snapshot, stage all data, then publish with rollback."""
     from opendpd.services.workspace import workspace_lock
     if not Path(path).is_file():
-        raise PackageError("not_a_package", "package file does not exist")
+        raise PackageError("not_a_package", f"{Path(path).name} does not exist or is not a file")
     with workspace_lock(ws), tempfile.TemporaryDirectory(prefix=".import-", dir=ws.root) as temporary:
         staging = Path(temporary)
         snapshot = staging / "package.zip"
         with open(path, "rb") as source, snapshot.open("xb") as target:
+            if not zipfile.is_zipfile(source):
+                raise PackageError("not_a_package", f"{Path(path).name} is not an OpenDPD experiment package (zip)")
+            source.seek(0)
             total = 0
             while chunk := source.read(1024 * 1024):
                 total += len(chunk)
@@ -495,7 +502,7 @@ def _import_snapshot(ws: Workspace, path: Path, staging: Path, *, required_kind=
                                                  f"volume has {free} bytes free")
     if ws.run_dir(run_id).exists():
         raise PackageError("run_exists", f"run '{run_id}' already exists in {ws.root}",
-                           hint="import into another workspace, or remove the existing run directory first")
+                           hint="import into another workspace, or delete the run here first (`opendpd runs delete`)")
     with zipfile.ZipFile(path) as zf:
         packaged_dataset = json.loads(zf.read("dataset/manifest.json"))
         ds = manifest.dataset

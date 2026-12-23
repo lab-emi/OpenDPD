@@ -78,6 +78,9 @@ quant_n_bits_w=${QUANT_BITS_W:-16}
 quant_n_bits_a=${QUANT_BITS_A:-16}
 quant_opts=(--quant --n_bits_w "${quant_n_bits_w}" --n_bits_a "${quant_n_bits_a}")
 
+# ${name^^} needs bash 4; macOS ships bash 3.2
+upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
+
 # Optional: force creation of float models before QAT
 q_pretrain=${Q_PRETRAIN:-True}
 
@@ -86,6 +89,30 @@ run_python() {
 }
 
 for i_seed in "${seed_values[@]}"; do
+  # The DPD steps look up the PA checkpoint by seed, backbone, hidden size and frame length
+  log_info "Training PA ${PA_backbone} hidden=${PA_hidden_size}"
+  run_python \
+    --dataset_name "${dataset_name}" \
+    --seed "${i_seed}" \
+    --step train_pa \
+    --accelerator "${accelerator}" \
+    --devices "${devices}" \
+    --PA_backbone "${PA_backbone}" \
+    --PA_hidden_size "${PA_hidden_size}" \
+    --PA_num_layers "${PA_num_layers}" \
+    --frame_length "${frame_length}" \
+    --frame_stride "${frame_stride}" \
+    --loss_type "${loss_type}" \
+    --opt_type "${opt_type}" \
+    --batch_size "${batch_size}" \
+    --batch_size_eval "${batch_size_eval}" \
+    --n_epochs "${n_epochs}" \
+    --lr_schedule "${lr_schedule}" \
+    --lr "${lr}" \
+    --lr_end "${lr_end}" \
+    --decay_factor "${decay_factor}" \
+    --patience "${patience}"
+
   for ((i=0; i<${#DPD_backbone[@]}; i++)); do
     if [[ "${q_pretrain}" == "True" ]]; then
       log_info "Pre-training (float) DPD backbone ${DPD_backbone[$i]} hidden=${DPD_hidden_size[$i]}"
@@ -116,8 +143,9 @@ for i_seed in "${seed_values[@]}"; do
     fi
 
     quant_dir_label="amp_qgru_h${DPD_hidden_size[$i]}_w${quant_n_bits_w}a${quant_n_bits_a}"
-    float_model_path="./save/${dataset_name}/train_dpd"
-    float_model_pattern="${float_model_path}/DPD_S_${i_seed}_M_${DPD_backbone[$i]^^}_H_${DPD_hidden_size[$i]}_F_${frame_length}"
+    pa_subdir="PA_S_${i_seed}_M_$(upper "${PA_backbone}")_H_${PA_hidden_size}_F_${frame_length}"
+    float_model_path="./save/${dataset_name}/train_dpd/${pa_subdir}"
+    float_model_pattern="${float_model_path}/DPD_S_${i_seed}_M_$(upper "${DPD_backbone[$i]}")_H_${DPD_hidden_size[$i]}_F_${frame_length}"
     pretrained_model=""
     if pretrained_model=$(resolve_pretrained_model "${float_model_pattern}"); then
       log_info "Using pretrained model: ${pretrained_model}"

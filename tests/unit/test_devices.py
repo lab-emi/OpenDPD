@@ -6,11 +6,12 @@ import pytest
 import torch
 
 from opendpd.runtime.supervisor import Supervisor
-from opendpd.schemas import ExecutionConfig
+from opendpd.schemas import ExecutionConfig, ModelSpec
 from opendpd.schemas.examples import experiment_train_pa_smoke
 from opendpd.services import capabilities
 from opendpd.services.config import resolve
 from opendpd.services.legacy_adapter import build_namespace, legacy_cli_tokens
+from tests.fixtures.devices import mps_usable
 
 
 def test_discovery_reports_each_visible_cuda_device_and_caches(monkeypatch):
@@ -84,3 +85,60 @@ def test_nonzero_gpu_reaches_legacy_parser_and_project(tmp_path, monkeypatch):
     assert project.set_device() == torch.device("cuda:2")
     name.assert_called_once_with(2)
     select.assert_called_once_with(torch.device("cuda:2"))
+
+
+@pytest.mark.parametrize("detected, models, options, expected", [
+    ("mps", ["gru"], {}, "mps"),
+    ("mps", ["tres_deltagru", "tres_gru"], {}, "mps"),
+    ("mps", ["lstm"], {}, "mps"),
+    ("mps", ["pgjanet"], {}, "cpu"),
+    ("mps", ["gru", "dvrjanet"], {}, "cpu"),                    # a DPD trains through its PA
+    ("mps", ["gru"], {"quantized": True}, "cpu"),               # fake-quantised cells are stepped through
+    ("mps", ["mp_ls"], {}, "cpu"),
+    ("mps", ["user_template"], {}, "cpu"),
+    ("mps", ["no_such_model"], {}, "cpu"),
+    ("cuda", ["pgjanet"], {}, "cuda"),
+    ("cuda", ["gmp_ls"], {}, "cpu"),
+    ("cpu", ["gru"], {}, "cpu"),
+    ("mps", ["gru_stream"], {}, "cpu"),                         # submission refuses any other device for a streaming variant
+    ("cuda", ["gmp_stream"], {}, "cpu"),
+])
+def test_recommended_device_depends_on_every_model_of_the_run(detected, models, options, expected):
+    found = {"cuda": {"detected": detected == "cuda", "count": 1}, "mps": {"detected": detected == "mps"}}
+    assert capabilities.recommended_device(models, detected=found, **options) == expected
+
+
+def test_gru_models_prefer_the_cpu_without_their_metal_kernel(monkeypatch):
+    monkeypatch.setenv("OPENDPD_DISABLE_METAL_RNN", "1")
+    assert not capabilities.runs_well_on("mps", "tres_gru") and capabilities.runs_well_on("mps", "lstm")
+
+
+def test_mps_check_reports_a_hang_and_a_failure(monkeypatch):
+    monkeypatch.setattr(capabilities, "MPS_CHECK", "import time; time.sleep(30)")
+    assert "did not finish within 1 s" in capabilities.check_mps(timeout=1)
+    monkeypatch.setattr(capabilities, "MPS_CHECK", "raise SystemExit('no such kernel')")
+    assert capabilities.check_mps().endswith("no such kernel")
+
+
+@pytest.mark.skipif(not mps_usable(), reason="needs an Apple GPU")
+def test_mps_check_passes_here():
+    assert capabilities.check_mps() is None
+
+
+def test_the_mps_tests_count_as_evidence_and_a_fit_says_where_it_is_computed():
+    """The registry text is frozen with the Arena, so the models covered by the MPS tests are added when it is shown."""
+    from opendpd.core.registry import list_models
+
+    shown = {m.key: capabilities.model_info(m) for m in list_models()}
+    assert "mps" in shown["tres_gru"]["devices_tested"] and "test_device_adapters" in shown["tres_gru"]["evidence"]
+    for key in ("mp_ls", "gru_stream"):                          # solved by NumPy; streamed on the CPU
+        assert "mps" not in shown[key]["devices_tested"]
+
+    def warnings(model, **parameters):
+        config = experiment_train_pa_smoke()
+        config.model = ModelSpec(key=model, parameters=parameters)
+        config.execution = ExecutionConfig(device="mps")
+        return " ".join(resolve(config).resolution.warnings)
+
+    assert "execution.device" not in warnings("tres_gru")
+    assert "'mp_ls' is fitted and applied on the CPU in double precision; mps only runs" in warnings("mp_ls")

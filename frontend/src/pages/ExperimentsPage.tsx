@@ -10,20 +10,21 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Link as RouterLink, useSearchParams } from 'react-router'
-import { useCustomDatasetImports, useImportPackage, useRunCount, useRuns } from '@/api/hooks'
+import { useCustomDatasetImports, useDatasetName, useImportPackage, useRunCount, useRuns } from '@/api/hooks'
 import { WEB_MODE } from '@/api/client'
 import type { RunStatus } from '@/api/types'
-import { t } from '@/i18n'
+import { message, t } from '@/i18n'
 import { statusLabel } from '@/components/StatusChip'
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateBlock'
 import { ExperimentTasks } from '@/components/ExperimentTasks'
 
-const FILTERS: Array<RunStatus | 'all'> = ['all', 'running', 'queued', 'succeeded', 'failed']
+const FILTERS: Array<RunStatus | 'all'> = ['all', 'running', 'queued', 'succeeded', 'failed', 'cancelled', 'interrupted']
 
 /** Package import: a hidden file input behind a button; the report says what arrived and what is still missing. */
 function ImportPackage() {
   const customDatasets = useCustomDatasetImports() && !WEB_MODE
   const importPackage = useImportPackage()
+  const datasetName = useDatasetName()
   const report = importPackage.data
   const missing = report?.missing ?? []
   const imported = report?.imported_runs ?? []
@@ -46,13 +47,13 @@ function ImportPackage() {
       {importPackage.isError && <ErrorState error={importPackage.error} />}
       {report && (
         <Alert severity={missing.length > 0 ? 'warning' : 'success'} data-testid="import-report">
-          {t('experiments.import.done', { runs: imported.join(', '), dataset: report.dataset_id, status: report.dataset_status.replace('_', ' ') })} {report.note}
+          {t('experiments.import.done', { runs: imported.join(', '), dataset: datasetName(report.dataset_id), status: message(report.dataset_status) })} {message(report.note)}
           {missing.length > 0 && (
             <Typography variant="body2" component="div" sx={{ mt: 1 }}>
               <strong>{t('experiments.import.missing')}:</strong>
               <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
                 {missing.map((line) => (
-                  <li key={line}>{line}</li>
+                  <li key={line}>{message(line)}</li>
                 ))}
               </ul>
               <code>{report.evaluate_command}</code>

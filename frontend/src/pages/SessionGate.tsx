@@ -27,15 +27,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
   const idleExpiresAt = session.data?.idle_expires_at
   const serverTime = session.data?.server_time
   useEffect(() => {
-    if (!WEB_MODE) return
     let stopped = false
     let timer: number | undefined
     const controller = new AbortController()
     const reset = () => {
-      clearWebSession()
+      if (WEB_MODE) clearWebSession()
       void qc.cancelQueries()
       qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
-      qc.setQueryData(['session'], { authenticated: false, mode: 'web', version: '' })
+      qc.setQueryData(['session'], { authenticated: false, version: '', ...(WEB_MODE ? { mode: 'web' } : {}) })
     }
     window.addEventListener('opendpd-session-expired', reset)
     const deadlines = [expiresAt, idleExpiresAt].filter(Boolean).map(value => Date.parse(value!)).filter(Number.isFinite)

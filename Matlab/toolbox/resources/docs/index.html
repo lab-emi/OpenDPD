@@ -38,9 +38,34 @@ PyTorch. Base MATLAB is sufficient for the synthetic example. The earlier 0.2
 integration was exercised on Linux with MATLAB R2026a and Python 3.13.14 using
 CPU. MATLINK adds a new browser-to-MATLAB path; see the development validation
 record for its current checks. R2024b is the candidate minimum. Other releases,
-operating systems and CUDA bridge workflows need their own execution checks.
-Consult the <a href="https://www.mathworks.com/support/requirements/python-compatibility.html">MathWorks Python compatibility table</a>
-for your MATLAB release.</p>
+operating systems and CUDA bridge workflows need their own execution checks.</p>
+<p>OpenDPD needs Python 3.11 or newer. MATLAB supports only the Python versions
+MathWorks lists for its release:</p>
+<table>
+<thead>
+<tr>
+<th>MATLAB</th>
+<th>Python for OpenDPD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>R2026b</td>
+<td>3.11, 3.12, 3.13, 3.14</td>
+</tr>
+<tr>
+<td>R2026a</td>
+<td>3.11, 3.12, 3.13</td>
+</tr>
+<tr>
+<td>R2024b, R2025a, R2025b</td>
+<td>3.11, 3.12</td>
+</tr>
+</tbody>
+</table>
+<p>This is the state of December 2026; the <a href="https://www.mathworks.com/support/requirements/python-compatibility.html">MathWorks Python compatibility table</a>
+is authoritative. No release lists Python 3.15. <code>opendpd.fit</code> starts Python as a
+separate process and does not depend on the table.</p>
 <p>Install the <code>.mltbx</code> by opening it in MATLAB, or:</p>
 <pre><code class="language-matlab">matlab.addons.toolbox.installToolbox(&quot;/path/to/OpenDPD-2.4.0.mltbx&quot;);
 opendpd.studio(&quot;/path/to/experiment-workspace&quot;, ...

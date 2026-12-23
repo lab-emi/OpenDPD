@@ -1,24 +1,19 @@
 import { ApiConnectionError, ApiError } from '@/api/client'
-import { formatNumber, message as localize, t } from '@/i18n'
-
-/** pydantic prefixes the text of a ValueError raised in a validator ("Value error, Carrier 1: …"); the user does not need the class name. */
-const PYDANTIC_PREFIX = /^(?:Value|Assertion) error, /
-
-export const plainMessage = (text: string) => text.trim().replace(PYDANTIC_PREFIX, '')
+import { formatNumber, message as localize, plainMessage, t } from '@/i18n'
 
 /**
  * A server refusal as readable lines. Two envelopes occur: pydantic validation errors (`request validation failed` plus `details[]`, whose
  * `field` is empty for model-level validators and whose text starts with "Value error, ") and plain refusals (`{ code: 'invalid_signal', message }`
  * without details). When details exist they carry the information, so the generic summary line is left out.
  */
-export function describeApiError(error: unknown, format: (field: string, message: string) => string = (field, message) => `${field ? field + ': ' : ''}${localize(plainMessage(message))}`): string[] {
+export function describeApiError(error: unknown, format: (field: string, message: string) => string = (field, message) => `${field ? field + ': ' : ''}${localize(message)}`): string[] {
   if (error instanceof ApiError) {
     const details = error.details.flatMap(d => d.message ? [format(d.field ?? '', d.message)] : [])
-    const lines = details.length ? details : [localize(plainMessage(error.message))]
+    const lines = details.length ? details : [localize(error.message)]
     return error.hint ? [...lines, localize(error.hint)] : lines
   }
   if (error instanceof ApiConnectionError) return [t('web.connection.body', { origin: error.origin })]
-  return [error instanceof Error ? localize(plainMessage(error.message)) : String(error)]
+  return [error instanceof Error ? localize(error.message) : String(error)]
 }
 
 /** The batch endpoint refuses more than this many I/Q samples in total (GeneratorBatchRequest). */

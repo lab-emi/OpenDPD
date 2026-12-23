@@ -20,6 +20,7 @@ CORE_MODULES = [
     "steps.train_dpd",
     "steps.run_dpd",
     "steps.plot",
+    "steps.networks",
     "modules.data_collector",
     "modules.train_funcs",
     "modules.paths",

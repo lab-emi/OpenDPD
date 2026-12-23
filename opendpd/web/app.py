@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import ipaddress
-import json
 import logging
 import re
 import secrets
@@ -16,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from starlette.responses import JSONResponse, Response
 
 from opendpd import __version__
+from opendpd.core.json_limits import loads_limited
 from opendpd.server import NO_FASTAPI_TELEMETRY
 from opendpd.server.security import CSRF_HEADER, SESSION_COOKIE
 from opendpd.web.policy import STATELESS_POSTS, WebConfig, allowed, check_body, check_query, expensive_request, reject
@@ -202,8 +202,8 @@ class PublicBoundary:
 
             try:
                 data = await asyncio.wait_for(read_body(), timeout=10)
-                body = json.loads(data) if data else {}
-            except (ValueError, RecursionError):
+                body = loads_limited(data) if data else {}
+            except ValueError:
                 reject(422, "invalid_json", "invalid JSON body")
             except asyncio.TimeoutError:
                 reject(408, "request_timeout", "request body took too long")
@@ -250,10 +250,11 @@ class PublicBoundary:
                 return
             if path in {"/models", "/recipes"}:
                 from opendpd.core.registry import list_models
+                from opendpd.services.capabilities import model_info
                 from opendpd.services.recipes import list_recipes
                 models = [m for m in list_models() if (m.status == "supported" and m.training_method == "gradient") or m.key in {"ilc_dpd", "user_template", "mp_ls", "gmp_ls"}]
                 keys = {m.key for m in models}
-                payload = [m.to_dict() for m in models] if path == "/models" else [
+                payload = [model_info(m) for m in models] if path == "/models" else [
                     r.to_dict() for r in list_recipes() if r.model.key in keys
                     and (r.model.key not in {"mp_ls", "gmp_ls"}
                          or r.recipe_id in {"pa-mp-studio-v1", "pa-gmp-studio-v1"})]
@@ -439,10 +440,10 @@ class PublicBoundary:
             raw = b""
         try:
             if scope["path"] == '/_gpu/resources' and request.method == 'POST':
-                broker.record_resources(json.loads(raw))
+                broker.record_resources(loads_limited(raw))
                 result = {'ok': True}
             elif scope["path"] == "/_gpu/poll" and request.method == "POST":
-                body = json.loads(raw)
+                body = loads_limited(raw)
                 result = {"job": broker.poll(body["name"], arena_protocol_sha256=body.get("arena_protocol_sha256"))}
             else:
                 if len(path) != 5 or path[2] != "jobs":
@@ -454,9 +455,9 @@ class PublicBoundary:
                     await Response(data, media_type="application/zip")(scope, receive, send)
                     return
                 if path[4] == "update" and request.method == "POST":
-                    result = broker.update(job, json.loads(raw))
+                    result = broker.update(job, loads_limited(raw))
                 elif path[4] == 'checkpoint' and request.method == 'POST':
-                    result = await asyncio.to_thread(broker.checkpoint, job, json.loads(raw))
+                    result = await asyncio.to_thread(broker.checkpoint, job, loads_limited(raw))
                 elif path[4] == "result" and request.method == "POST":
                     code = int(headers.get("x-opendpd-exit", "1"))
                     if code not in {0, 1, 3}:

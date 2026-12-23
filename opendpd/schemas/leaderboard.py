@@ -15,7 +15,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import Field, model_validator
 
-from .benchmark import MetricStats, SeedScore, canonical_sha256
+from .benchmark import MetricStats, SeedScore, canonical_sha256, seal_holds
 from .common import SCHEMA_VERSION, EvidenceType, Sha256, Slug, StrictModel, utcnow
 
 PROTOCOL_ID = "leaderboard-v1"
@@ -38,7 +38,7 @@ SubmitterKind = Literal["external", "maintainer"]
 EntryStatus = Literal["submitted", "under_review", "accepted", "rejected", "retracted", "corrected"]
 EvidenceGrade = Literal["self_reported", "reviewed", "independently_recomputed"]
 TRANSITIONS: Dict[str, List[str]] = {"submitted": ["under_review", "accepted", "rejected"], "under_review": ["accepted", "rejected"],
-                                     "accepted": ["retracted", "corrected"], "corrected": ["retracted", "corrected"],
+                                     "accepted": ["retracted", "corrected"], "corrected": ["retracted", "corrected", "accepted"],
                                      "rejected": [], "retracted": []}
 
 
@@ -101,6 +101,8 @@ class ResultSummary(StrictModel):
         seeds = [s.seed for s in self.seeds]
         if len(set(seeds)) != len(seeds):
             raise ValueError("seeds must be distinct")
+        if len({s.run_id for s in self.seeds}) != len(self.seeds):
+            raise ValueError("every seed needs its own run; one run cannot count as several seeds")
         for name, stats in self.metrics.items():
             if stats.n != len(self.seeds):
                 raise ValueError(f"metric '{name}' aggregates {stats.n} values, the card lists {len(self.seeds)} seeds")
@@ -247,7 +249,7 @@ class Leaderboard(StrictModel):
         for e in self.entries:
             if e.entry_id == entry_id:
                 return e
-        raise KeyError(entry_id)
+        raise KeyError(f"board {self.board_id} {self.version} has no entry '{entry_id}'")
 
     @property
     def external_accepted(self) -> int:
@@ -274,7 +276,7 @@ class Leaderboard(StrictModel):
 
     @property
     def intact(self) -> bool:
-        return self.board_sha256 is not None and self.board_sha256 == self.content_sha256()
+        return seal_holds(self, "board_sha256")
 
 
 class CheckItem(StrictModel):

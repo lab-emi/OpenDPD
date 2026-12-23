@@ -8,8 +8,10 @@ import historyMock from '@mocks/history_points_mock.json'
 import datasetMock from '@mocks/dataset_builtin.json'
 import { vi } from 'vitest'
 import type { RunEvent, RunView } from '@/api/types'
+import { t } from '@/i18n'
 import { installFakeEventSource, mockApi, renderWithProviders } from '@/test/utils'
 import { RunDetailPage } from './RunDetailPage'
+import { SessionGate } from './SessionGate'
 
 vi.mock('plotly.js-basic-dist-min', () => ({ default: { react: vi.fn(() => Promise.resolve()), purge: vi.fn() } }))
 
@@ -64,15 +66,57 @@ test('lost stream shows the disconnected state with a refresh action', async () 
   expect(screen.getByRole('button', { name: 'Refresh now' })).toBeInTheDocument()
 })
 
+test('after Studio was stopped the page does not say that the run keeps going, and a restarted Studio asks for a session', async () => {
+  const ES = installFakeEventSource()
+  let studio: 'on' | 'stopped' | 'restarted' = 'on'
+  const answer = (value: unknown) => () => {
+    if (studio === 'stopped') throw new TypeError('Failed to fetch')
+    return studio === 'restarted' ? { status: 401, body: { error: { code: 'unauthorized', message: 'no valid local session', details: [], hint: null } } } : value
+  }
+  mockApi({ ...routes(running), [`GET /api/v1/runs/${running.run_id}`]: answer(running), [`GET /api/v1/runs/${running.run_id}/live`]: answer({}), 'GET /api/v1/session': () => ({ authenticated: true, version: 'test', csrf_token: 'test-csrf' }),
+    'POST /api/v1/session/bootstrap': () => ({ status: 401, body: { error: { code: 'bad_bootstrap_token', message: 'the bootstrap token is not valid for this server', details: [], hint: null } } }) })
+  renderWithProviders(<SessionGate><RunDetailPage /></SessionGate>, { route: `/runs/${running.run_id}`, path: '/runs/:runId' })
+  await waitFor(() => expect(ES.instances.length).toBe(1))
+  const status = () => document.querySelector('[data-status="running"]')
+  expect(status()).toHaveTextContent(/^Running$/)
+  studio = 'stopped'
+  act(() => ES.instances[0]!.fail())
+  expect(await screen.findByText(/If Studio was stopped, this run has ended/)).toBeVisible()
+  await waitFor(() => expect(status()).toHaveTextContent('Last known: Running'))
+  expect(screen.queryByText(/keeps going/)).not.toBeInTheDocument()
+  studio = 'restarted'
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh now' }))
+  expect(await screen.findByRole('heading', { name: 'Session required' })).toBeVisible()
+  await userEvent.type(screen.getByLabelText(t('session.token.label')), 'wrong')
+  await userEvent.click(screen.getByRole('button', { name: t('session.token.submit') }))
+  expect(await screen.findByText(t('session.token.invalid'))).toBeVisible()
+})
+
 test('failed run shows stage, hint and the retry action; cancel is not offered', async () => {
   installFakeEventSource()
   mockApi(routes(failed))
   renderWithProviders(<RunDetailPage />, { route: `/runs/${failed.run_id}`, path: '/runs/:runId' })
   await screen.findByTestId('run-error')
-  expect(screen.getByText(new RegExp(`Failed during ${failed.error!.stage}`))).toBeInTheDocument()
+  expect(failed.error!.stage).toBe('prepare')
+  expect(screen.getByText(/Failed during preparation: /)).toBeInTheDocument()
   if (failed.error!.hint) expect(screen.getByText(failed.error!.hint)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Retry as new run' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument()
+})
+
+test('the scoring of a dry-run capture is marked as MOCK, belongs to the DPD step and shows no training progress', async () => {
+  installFakeEventSource()
+  const scored: RunView = { ...running, status: 'succeeded', task: 'evaluate_measured', is_mock: true, result_id: running.run_id, finished_at: running.started_at }
+  mockApi(routes(scored, { [`GET /api/v1/runs/${scored.run_id}/live`]: () => ({ policy: {}, geometry: null,
+    preview: { revision: 1, source: 'final_test', samples: 4096, metrics: { ACLR_AVG: -44.5, NMSE: -31.25 }, units: { ACLR_AVG: 'dBc', NMSE: 'dB' }, plots: {}, updated_at: '2026-12-20T11:00:00Z' } }) }))
+  renderWithProviders(<RunDetailPage />, { route: `/runs/${scored.run_id}`, path: '/runs/:runId' })
+  expect(await screen.findByText('-44.50')).toBeVisible()
+  expect(screen.getAllByText('MOCK · DPD · measured')).toHaveLength(2)
+  expect(screen.getByRole('link', { name: /DPD Model/ })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: /PA Model/ })).not.toHaveAttribute('aria-current')
+  expect(screen.queryByText('Live experiment')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Waiting for the worker/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/evaluated through the trained PA model/)).not.toBeInTheDocument()
 })
 
 test('cancel asks for confirmation and then posts once', async () => {
@@ -124,7 +168,7 @@ test('a succeeded DPD run shows its lineage and can be applied through another s
   expect(screen.getByText(/there is no training history/)).toBeInTheDocument()
 })
 
-test('a succeeded run_dpd run offers the measured-capture import: files are uploaded, conditions declared, one evaluate_measured run submitted', async () => {
+test.each([[false, 'manual'], [true, 'mock_adapter']])('a succeeded run_dpd run offers the measured-capture import: files are uploaded, conditions declared, one evaluate_measured run submitted (mock %s)', async (mock, source) => {
   installFakeEventSource()
   const applied: RunView = { ...running, run_id: 'run-apply-0001', task: 'run_dpd', status: 'succeeded', finished_at: '2026-09-06T08:10:00Z', result_id: 'res-apply-0001', dataset_id: 'dpa-200mhz', model_key: 'gru', progress_epoch: null, progress_total_epochs: null }
   const created: RunView = { ...running, run_id: 'run-meas-0002', task: 'evaluate_measured', status: 'queued', started_at: null, worker: null, result_id: null, name: 'measured run-apply-0001' }
@@ -134,6 +178,7 @@ test('a succeeded run_dpd run offers the measured-capture import: files are uplo
     'GET /api/v1/datasets/dpa-200mhz': () => datasetMock.data,
     'GET /api/v1/system/capabilities': () => ({ custom_dataset_imports: true }),
     'POST /api/v1/datasets/upload': () => ({ status: 201, body: { root_id: 'imports', path: 'uploads/20260906-with.csv', size_bytes: 8 } }),
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: { measurement: { source: 'manual' } } }),
     'POST /api/v1/runs': () => ({ status: 201, body: created }),
   })
   renderWithProviders(<RunDetailPage />, { route: `/runs/${applied.run_id}`, path: '/runs/:runId' })
@@ -155,6 +200,10 @@ test('a succeeded run_dpd run offers the measured-capture import: files are uplo
   await user.click(within(dialog).getByLabelText(/^Drive/))
   await user.paste('generator -12 dBm')
   await userEvent.type(within(dialog).getByLabelText(/Output power with DPD/), '30')
+  if (mock) {
+    await user.click(within(dialog).getByRole('combobox', { name: /Source of the captures/ }))
+    await user.click(screen.getByRole('option', { name: /mock adapter/ }))
+  }
   // the dataset rate is prefilled; the operator may overwrite it
   expect(within(dialog).getByLabelText(/Capture sample rate/)).toHaveValue(datasetMock.data.signal.sample_rate_hz)
   await waitFor(() => expect(submitButton).toBeEnabled())
@@ -170,7 +219,7 @@ test('a succeeded run_dpd run offers the measured-capture import: files are uplo
   expect(measurement.apply_run_id).toBe('run-apply-0001')
   expect(measurement.with_dpd).toEqual({ path: 'uploads/20260906-with.csv', declared_output_power_dbm: 30 })
   expect(measurement.without_dpd).toBeNull()
-  expect(measurement.source).toBe('manual')
+  expect(measurement.source).toBe(source)
   expect(measurement.playback).toBe('loop')
   expect(measurement.conditions).toMatchObject({ pa: 'GaN Doherty unit 2', capture_chain: 'SMW200A -> PA -> 30 dB pad -> FSW', drive: 'generator -12 dBm', sample_rate_hz: datasetMock.data.signal.sample_rate_hz, calibration: 'none' })
   expect(typeof measurement.conditions.measured_at).toBe('string')

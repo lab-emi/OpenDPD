@@ -9,7 +9,7 @@ import zipfile
 import numpy as np
 import pytest
 
-from opendpd.safe_paths import contained_path
+from opendpd.safe_paths import contained_path, regular_file
 from opendpd.schemas.common import FileRef
 from opendpd.schemas.experiment import DatasetRef
 from opendpd.schemas.legacy_spec import validate_spec
@@ -26,6 +26,47 @@ def test_portable_metadata_paths_fail_before_filesystem_access(path, monkeypatch
         contained_path(tmp_path, path)
     with pytest.raises(PackageError):
         _safe_member(path)
+
+
+def test_a_source_that_may_not_be_read_is_not_reported_as_absent(tmp_path):
+    # Path.exists() and is_file() answer False for both since Python 3.14.
+    from opendpd.services.datasets import ImportError_, import_dataset
+    from opendpd.services.measurements import MeasurementError, stage_capture
+    from opendpd.services.workspace import Workspace
+
+    ws = Workspace.create(tmp_path / "ws")
+    folder = tmp_path / "private"
+    folder.mkdir()
+    source = folder / "capture.csv"
+    source.write_text("I,Q\n0,0\n")
+    assert regular_file(source) and not regular_file(folder) and not regular_file(folder / "absent.csv")
+    assert not regular_file(source / "below-a-file.csv")
+    with pytest.raises(ImportError_, match="does not exist"):
+        import_dataset(ws, folder / "absent.csv")
+    with pytest.raises(MeasurementError, match="no capture file"):
+        stage_capture(ws, folder / "absent.csv")
+    folder.chmod(0o000)
+    try:
+        if os.access(source, os.R_OK):
+            pytest.skip("this user enters a folder whatever its mode")
+        with pytest.raises(PermissionError):
+            regular_file(source)
+        with pytest.raises(ImportError_, match="cannot be read"):
+            import_dataset(ws, source)
+        with pytest.raises(PermissionError):              # `opendpd measurements import` prints it as it is
+            stage_capture(ws, source)
+    finally:
+        folder.chmod(0o700)
+
+
+def test_a_regular_file_check_can_refuse_symbolic_links(tmp_path):
+    target, link = tmp_path / "target", tmp_path / "link"
+    target.touch()
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("this user may not create symbolic links")
+    assert regular_file(link) and not regular_file(link, follow_symlinks=False)
 
 
 @pytest.mark.parametrize("field,value", [("n_epochs", 999), ("quant_dir_label", "/outside"), ("dataset_path", "/private.csv"),

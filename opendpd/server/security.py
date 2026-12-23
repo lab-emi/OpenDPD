@@ -12,7 +12,8 @@ Threat model (enforced by tests/integration/test_hardening.py): the server liste
    refused because no CORS headers are ever sent.
 3. ``Host`` must be a loopback host and ``Origin``/``Referer`` (when present)
    must match the server's own origin.
-4. Request bodies are capped, with or without a ``Content-Length`` header.
+4. Request bodies are capped, with or without a ``Content-Length`` header, and
+   so is the nesting of JSON bodies (``opendpd.core.json_limits``).
 5. Every response carries a Content-Security-Policy that allows only same-origin
    scripts, styles, images and connections (no inline scripts, no CDN, no
    framing), plus ``nosniff`` and a same-origin referrer policy; API responses
@@ -29,6 +30,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 from urllib.parse import urlsplit
+
+from opendpd.core.json_limits import json_problem
 
 SESSION_COOKIE = "opendpd_session"
 CSRF_HEADER = "x-opendpd-csrf"
@@ -131,7 +134,16 @@ def origin_matches(origin: Optional[str], host_header: Optional[str]) -> bool:
     return parts.netloc.lower() == (host_header or "").strip().lower()
 
 
-class _BodyTooLarge(Exception):
+def _body_problem(body: bytes) -> str | None:
+    """Why a JSON body is refused before a route parses it: the framework's own answer to these has another shape."""
+    try:
+        body.decode("utf-8")
+    except UnicodeDecodeError as err:
+        return f"JSON must be UTF-8 text; byte {err.start} is not"
+    return json_problem(body)
+
+
+class _BodyRefused(Exception):
     pass
 
 
@@ -204,17 +216,17 @@ class LocalBoundaryMiddleware:
             return
 
         started = False
-        too_large = False
+        refusal = None
         no_store = scope.get("path", "").startswith(NO_STORE_PREFIXES)
 
         async def send_with_headers(message):
             nonlocal started
-            if too_large:
+            if refusal:
                 # The app noticed the truncated read and is answering on its own (FastAPI: 400
-                # "error parsing the body"); the request was over the cap, so the answer is 413.
+                # "error parsing the body"); the body was refused here, so this answer replaces it.
                 if not started:
                     started = True
-                    await _reject(send, 413, "payload_too_large", f"request body exceeds {limit} bytes")
+                    await _reject(send, *refusal)
                 return
             if message["type"] == "http.response.start":
                 started = True
@@ -227,25 +239,40 @@ class LocalBoundaryMiddleware:
             await send(message)
 
         received = 0
+        json_body = bytearray() if "json" in headers.get("content-type", "").partition(";")[0].lower() else None
 
         async def receive_capped():
             # Chunked (no Content-Length) bodies are counted as they arrive so the
             # cap holds for every request, not only for those that announce a size.
-            nonlocal received, too_large
+            nonlocal received, refusal
             message = await receive()
             if message["type"] == "http.request":
-                received += len(message.get("body", b""))
+                chunk = message.get("body", b"")
+                received += len(chunk)
                 if received > limit:
-                    too_large = True
-                    raise _BodyTooLarge()
+                    refusal = (413, "payload_too_large", f"request body exceeds {limit} bytes")
+                    raise _BodyRefused()
+                if json_body is not None:
+                    json_body.extend(chunk)
+                    # Withholding the last chunk is enough: no route parses a body it has not read to the end.
+                    problem = None if message.get("more_body") else _body_problem(bytes(json_body))
+                    if problem:
+                        refusal = (400, "invalid_json", problem)
+                        raise _BodyRefused()
             return message
 
         try:
             await self.app(scope, receive_capped, send_with_headers)
-        except _BodyTooLarge:
+        except _BodyRefused:
             if not started:
                 started = True
-                await _reject(send, 413, "payload_too_large", f"request body exceeds {limit} bytes")
+                await _reject(send, *refusal)
+        except Exception:
+            # Answered here because Starlette's own 500 page is sent outside this middleware, without its headers.
+            if not started:
+                await _reject(send, 500, "internal_error",
+                              "Studio could not complete this request; the terminal that runs it shows the error")
+            raise
 
 
 async def _reject(send, status: int, code: str, message: str) -> None:

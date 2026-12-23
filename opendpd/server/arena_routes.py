@@ -34,3 +34,10 @@ def submit(body: ArenaSubmissionRequest, request: Request):
             dependencies=[Depends(require_session)])
 def submission(submission_id: str, request: Request):
     return request.app.state.arena.get(submission_id)
+
+
+@router.post("/submissions/{submission_id}/cancel", response_model=ArenaSubmission,
+             dependencies=[Depends(require_csrf)])
+def cancel(submission_id: str, request: Request):
+    """Idempotent. A cancelled evaluation has status ``interrupted`` and an error that says it was cancelled."""
+    return request.app.state.arena.cancel(submission_id)

@@ -11,6 +11,7 @@ from opendpd.services.workspace import (
     Workspace,
     WorkspaceError,
     slugify,
+    software_provenance,
     write_json_atomic,
 )
 
@@ -82,6 +83,23 @@ def test_run_ids_are_unique(tmp_path):
     ws = Workspace.create(tmp_path / "ws")
     ids = {ws.new_run_id() for _ in range(20)}
     assert len(ids) == 20 and all(i.startswith("run-") for i in ids)
+
+
+def test_provenance_names_the_torch_version_before_torch_is_loaded(monkeypatch):
+    """`opendpd run` writes provenance.json before the compute core imports torch."""
+    import sys
+    import torch
+    from importlib import metadata
+
+    assert software_provenance().torch_version == torch.__version__
+    monkeypatch.delitem(sys.modules, "torch")
+    assert software_provenance().torch_version == metadata.version("torch")
+    assert "torch" not in sys.modules
+
+    def missing(name):
+        raise metadata.PackageNotFoundError(name)
+    monkeypatch.setattr(metadata, "version", missing)
+    assert software_provenance().torch_version is None
 
 
 def test_slugify():

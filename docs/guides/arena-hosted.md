@@ -51,7 +51,9 @@ overwrite the authoritative request or submission. The API checks the returned
 model identity, re-derives the registered sweep and recomputes the operation
 counts, scores, required case coverage, frozen PA hashes, and the output-power gate
 before displaying a rank. No host is timed, so a hosted result is directly comparable
-with the shipped rows. Closing or expiring the workspace
+with the shipped rows. A session can cancel its own evaluation: it leaves the
+queue, or its container is stopped, and the entry is recorded as `interrupted`.
+The units it was charged stay spent. Closing or expiring the workspace
 cancels queued and active evaluations, and late results cannot restore them.
 
 Results remain private to the temporary workspace and disappear with its normal

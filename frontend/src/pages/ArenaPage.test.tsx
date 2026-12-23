@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { ArenaPage } from './ArenaPage'
 import { mockApi, renderWithProviders } from '@/test/utils'
-import type { ArenaBoard, ArenaBudget, ArenaCatalog, ArenaLeaderboard, ArenaRow, ArenaSubmission } from '@/api/arena'
+import { arenaPosition, arenaRemaining, type ArenaBoard, type ArenaBudget, type ArenaCatalog, type ArenaLeaderboard, type ArenaRow, type ArenaSubmission } from '@/api/arena'
 
 // Exercise controls and evidence here. Pareto mathematics has its own tests;
 // the real Plotly renderer and responsive layout are covered by arena.spec.ts.
@@ -56,6 +56,9 @@ const base: ArenaRow = {
   cases: [{ budget: 500, condition_id: 'apa-200mhz-b', seed: 0, judges: [judge] }],
 }
 
+const running: ArenaSubmission = { submission_id: 'arena-' + 'e'.repeat(32), request: { board_id: 'apa-200mhz-b', backbone: 'gru', display_name: 'Long training', accepted_protocol_sha256: sha }, protocol_sha256: sha, status: 'running',
+  progress: { phase: 'training', message: 'apa-200mhz-b · ≤500 parameters · seed 1 · epoch 60/240', epoch: 60, epochs: 240, completed_cases: 0, expected_cases: 12 } }
+
 function setup({ available = true, rows = [base], route = '/arena', initialSubmissions = [] }: { available?: boolean; rows?: ArenaRow[]; route?: string; initialSubmissions?: ArenaSubmission[] } = {}) {
   let submissions: ArenaSubmission[] = initialSubmissions
   const boardData = (board: ArenaBoard): ArenaLeaderboard => ({ board, protocol_sha256: sha, rows: rows.map(row => ({ ...row, board_id: board.board_id, evidence_type: board.evidence_type })), coverage: { expected: 2, evaluated: 2, succeeded: 1, failed: 1, missing: [] }, scope_note: 'Software simulation only.' })
@@ -67,6 +70,10 @@ function setup({ available = true, rows = [base], route = '/arena', initialSubmi
       const saved = { submission_id: 'arena-' + 'c'.repeat(32), request: JSON.parse(String(init.body)), protocol_sha256: sha, status: 'queued' as const, created_at: '2026-09-19T10:00:00Z' }
       submissions = [saved]
       return { status: 202, body: saved }
+    },
+    [`POST /api/v1/arena/submissions/${running.submission_id}/cancel`]: () => {
+      submissions = [{ ...running, status: 'interrupted', progress: null, error: 'Cancelled by the user before the evaluation completed.' }]
+      return submissions[0]
     },
     'GET /api/v1/backbones/uploads': () => [],
     'GET /api/v1/backbones/catalog': () => ({ entries: [] }),
@@ -228,6 +235,28 @@ test('hosted read-only mode explains the restriction and cannot submit', async (
   expect(screen.getByRole('button', { name: 'Run benchmark' })).toBeDisabled()
   expect(screen.getByRole('checkbox', { name: /I accept this protocol/ })).toBeDisabled()
   expect(calls.some(call => call.method === 'POST')).toBe(false)
+})
+
+test('a running evaluation shows which training it is at and is cancelled only after confirmation', async () => {
+  const { calls } = setup({ route: '/arena/submit', initialSubmissions: [running] })
+  expect(await screen.findByText('Training 5 of 12')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel evaluation' }))
+  expect(screen.getByText(/It ends without a score/)).toBeVisible()
+  expect(calls.some(call => call.path.endsWith('/cancel'))).toBe(false)
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel evaluation' }))
+  expect(await screen.findByText('Cancelled by the user before the evaluation completed.')).toBeVisible()
+  expect(calls.filter(call => call.path === `/api/v1/arena/submissions/${running.submission_id}/cancel`)).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'Cancel evaluation' })).not.toBeInTheDocument()
+  expect(screen.queryByText(/^Training 5/)).not.toBeInTheDocument()
+})
+
+test('the remaining time follows from the epochs seen so far', () => {
+  const position = (patch: Partial<NonNullable<ArenaSubmission['progress']>>) => arenaPosition({ ...running, progress: { ...running.progress!, ...patch } }, catalog.protocol)
+  expect(position({})).toEqual({ training: 4, trainings: 12, epoch: 60, epochs: 240 })
+  expect(position({ expected_cases: 9 })).toBeNull()                      // some budgets have no configuration: the order is unknown
+  expect(position({ phase: 'evaluating' })).toBeNull()
+  expect(arenaRemaining({ epoch: 1020, at: 0 }, { epoch: 1025, at: 50_000 }, 2880)).toBe(18_550)
+  expect(arenaRemaining({ epoch: 1020, at: 0 }, { epoch: 1021, at: 50_000 }, 2880)).toBeNull()
 })
 
 test('historical submissions keep evidence downloads but cannot link to current ranks or claim neural training epochs', async () => {

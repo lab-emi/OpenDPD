@@ -15,7 +15,7 @@ To reproduce the DPD learning results in Figure 4(b), Figure 4(d), and Table 1:
 ```bash
 bash bash_scripts/train_all_dpd.sh
 ```
-This script trains various DPD models, each with approximately 500 parameters.
+This script trains the PA model and then various DPD models, each with approximately 500 parameters. The FCN model of the paper is no longer part of OpenDPD and is left out.
 
 ### Mixed-Precision DPD (MP-DPD)
 

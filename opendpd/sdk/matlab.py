@@ -27,8 +27,10 @@ def submit(project, config):
     return project.submit(json.loads(config))
 
 
-def default_device(project, model):
-    return str(project.default_device(str(model)))
+def default_device(project, model, pa_run_id=""):
+    """``pa_run_id``: the PA run a DPD trains through; the device has to suit its model as well."""
+    pa = [project.job(str(pa_run_id)).config()["model"]["key"]] if pa_run_id else []
+    return str(project.default_device(str(model), *pa))
 
 
 def file_sha256(path):

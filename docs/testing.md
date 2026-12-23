@@ -1,6 +1,16 @@
 # Testing and continuous integration
 
-The [CI workflow](https://github.com/lab-emi/OpenDPD/actions/workflows/ci.yml) checks critical Python errors, the Python 3.10–3.13 test matrix, frontend types/lint/tests/build, browser journeys and distribution packaging. The [Weekly workflow](https://github.com/lab-emi/OpenDPD/actions/workflows/weekly.yml) covers broader backbone, dataset and platform checks. Read individual job results for the verified scope; a browser mock test alone is not computation evidence.
+The [CI workflow](https://github.com/lab-emi/OpenDPD/actions/workflows/ci.yml) checks critical Python errors, the Python 3.11–3.15 test matrix, frontend types/lint/tests/build, browser journeys and distribution packaging. The [Weekly workflow](https://github.com/lab-emi/OpenDPD/actions/workflows/weekly.yml) covers broader backbone, dataset and platform checks. When a scheduled Weekly run fails, it opens the issue "Weekly tests are failing", or comments on it while it is open; close it once the cause is fixed. Read individual job results for the verified scope; a browser mock test alone is not computation evidence.
+
+One CI job installs the lowest version of every direct dependency that `pyproject.toml` allows, with Python 3.11, and runs the unit tests, the original pipeline, the command line and the HTTP API. To repeat it:
+
+```bash
+uv venv --python 3.11 .venv-lowest
+uv pip install --python .venv-lowest --resolution lowest-direct --torch-backend=cpu -e ".[dev]"
+uv run --no-project --python .venv-lowest python -m pytest tests/unit -m "not extended"
+```
+
+Raise a lower bound when this job shows that it no longer works.
 
 ## Run locally
 

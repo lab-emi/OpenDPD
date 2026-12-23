@@ -62,6 +62,12 @@ MP/GMP fits use one seed and training-only PA feedback, without ILC-generated
 data. ILC and ILC→MP are excluded from Arena. All checkpoints are frozen before
 loading test inputs; only test observations determine final metrics and ranks.
 
+One evaluation runs at a time and trains for hours. After a few epochs the
+**Submit** page estimates the training time that is left. **Cancel evaluation**
+there, or `POST /api/v1/arena/submissions/{submission_id}/cancel`, stops the worker
+within seconds: the entry stays in the workspace as `interrupted` with the reason,
+and a new one can be submitted. Partial cases are never scored.
+
 Results remain in the workspace. Hosted installations require the opt-in
 [isolated GPU adapter](arena-hosted.md) and a worker advertising the exact
 protocol. Existing submissions from a different protocol remain evidence only.

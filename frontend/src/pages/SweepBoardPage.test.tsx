@@ -28,6 +28,9 @@ test('requires a fresh matrix preview before registration and sends explicit bud
   fireEvent.change(within(dialog).getByLabelText('Wall-clock limit (s)'), { target: { value: '120' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Preview matrix' }))
   await waitFor(() => expect(register).toBeEnabled())
+  // the preview is below the long form, so it scrolls into view and takes the focus
+  expect(within(dialog).getByRole('region', { name: 'Plan preview' })).toHaveFocus()
+  expect(within(dialog).getByRole('table', { name: 'Experiment matrix' })).toBeInTheDocument()
   const preview = calls.find(c => c.path.endsWith('/preview'))?.body as { seeds: number[]; max_runs: number; max_wall_clock_seconds: number; methods: Array<{ config: { training: { epochs: number } } }> }
   expect(preview.seeds).toEqual([0, 1, 2])
   expect(preview.max_runs).toBe(6)
@@ -41,4 +44,27 @@ test('requires a fresh matrix preview before registration and sends explicit bud
   fireEvent.click(register)
   await waitFor(() => expect(calls.some(c => c.method === 'POST' && c.path === '/api/v1/sweeps')).toBe(true))
   expect(calls.some(c => c.path.endsWith('/start'))).toBe(false)
+})
+
+test('the device follows the methods until the user chooses one', async () => {
+  const { calls } = mockApi({
+    'GET /api/v1/sweeps': () => [],
+    'GET /api/v1/runs': () => [],
+    'GET /api/v1/datasets': () => [dataset.data],
+    'GET /api/v1/recipes': () => [recipe],
+    'GET /api/v1/metrics/profiles': () => [legacyProfile.data],
+    'GET /api/v1/system/capabilities': () => ({ version: 'x', workspace: '/ws', note: '', devices: [
+      { device: 'cpu', detected: true, count: 1 }, { device: 'mps', detected: true, count: 1, recommended_models: ['gru'] }] }),
+    'POST /api/v1/sweeps/preview': (_url, init) => ({ draft: JSON.parse(String(init.body)), cells: [], training_runs: 3, evaluation_runs: 0, sample_epochs: 300, errors: [], warnings: [] }),
+  })
+  renderWithProviders(<SweepBoardPage />, { route: '/sweeps', path: '/sweeps/*' })
+  fireEvent.click(screen.getByRole('button', { name: 'Create experiment matrix' }))
+  const dialog = screen.getByRole('dialog')
+  await within(dialog).findByText('PA GRU smoke')
+  const device = within(dialog).getByRole('combobox', { name: 'Compute device' })
+  await waitFor(() => expect(device).toHaveTextContent('mps'))
+  fireEvent.change(within(dialog).getByLabelText('Model key'), { target: { value: 'pgjanet' } })
+  expect(device).toHaveTextContent('cpu')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview matrix' }))
+  await waitFor(() => expect(calls.find(c => c.path.endsWith('/preview'))?.body).toMatchObject({ device: 'cpu' }))
 })

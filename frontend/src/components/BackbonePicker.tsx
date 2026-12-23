@@ -20,7 +20,7 @@ import UploadIcon from '@mui/icons-material/Upload'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { API, api, getQuery, safePullRequestUrl } from '@/api/client'
 import type { Schemas } from '@/api/types'
-import { t } from '@/i18n'
+import { message, t } from '@/i18n'
 import { DownloadLink } from './DownloadLink'
 import { ErrorState } from './StateBlock'
 
@@ -59,7 +59,7 @@ export function BackbonePicker({ selected, onSelect }: { selected: BackboneEntry
           <MenuItem value="">{t('backbones.choose')}</MenuItem>
           {(uploads.data ?? []).map(r => <MenuItem value={r.backbone_id} key={r.backbone_id}>{r.name} · {r.source_sha256.slice(0, 8)}</MenuItem>)}
         </TextField>
-        <TextField select fullWidth label="User Uploaded Backbones" value={selected?.origin === 'community' ? selected.backbone_id : ''}
+        <TextField select fullWidth label={t('backbones.community')} value={selected?.origin === 'community' ? selected.backbone_id : ''}
           slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
           onChange={e => onSelect(entries.find(r => r.backbone_id === e.target.value) ?? null)}
           helperText={entries.length ? t('backbones.communityHelp') : t('backbones.communityEmpty')}>
@@ -80,9 +80,9 @@ export function BackbonePicker({ selected, onSelect }: { selected: BackboneEntry
         <Typography variant="body2" sx={{ mt: .5 }}>{selected.description}</Typography>
         <Typography variant="caption" color="text.secondary">{t('backbones.contract')}</Typography>
         {mine && active(mine.status) && <Typography role="status">{t('backbones.submitting')}</Typography>}
-        {mine?.error && <Alert severity="error" sx={{ mt: 1 }}>{mine.error}</Alert>}
+        {mine?.error && <Alert severity="error" sx={{ mt: 1 }}>{message(mine.error)}</Alert>}
       </Box>}
-      {catalog.data?.warning && <Alert severity="warning">{catalog.data.warning}</Alert>}
+      {catalog.data?.warning && <Alert severity="warning">{message(catalog.data.warning)}</Alert>}
       {(uploads.isError || catalog.isError) && <Alert severity="warning">{t('backbones.loadError')} <Button onClick={() => { void uploads.refetch(); void catalog.refetch() }}>{t('state.error.retry')}</Button></Alert>}
       {refresh.isError && <ErrorState error={refresh.error} />}
     </Stack>
@@ -148,7 +148,7 @@ function UploadDialog({ existing, onClose, onAdded }: { existing: Upload | null;
         <FormControlLabel sx={{ alignItems: 'flex-start', m: 0 }} control={<Checkbox checked={share} disabled={busy || !capability.data?.publication_available} onChange={e => setShare(e.target.checked)} />} label={t('backbones.share')} />
         <Typography variant="body2" color="text.secondary" sx={{ pl: 4.5 }}>{t('backbones.shareHelp')}</Typography>
       </Paper>
-      {capability.data?.reason && <Alert severity="info">{capability.data.reason}</Alert>}
+      {capability.data?.reason && <Alert severity="info">{message(capability.data.reason)}</Alert>}
       {capability.isError && <ErrorState error={capability.error} onRetry={() => void capability.refetch()} />}
       {fileError && <Alert severity="error">{fileError}</Alert>}
       {save.isError && <ErrorState error={save.error} />}

@@ -4,6 +4,8 @@ from tests.integration.test_baselines import ws, gru_pa, _run
 from opendpd.services.recipes import instantiate, run_dpd_config
 from opendpd.services.experiments import load_result, load_artifacts
 from opendpd.services.evaluation import evaluate_run
+from tests.fixtures.devices import mps_usable
+import pytest
 
 
 def test_ilc_ila_fit_and_ideal_reference(ws, gru_pa):
@@ -33,3 +35,17 @@ def test_ilc_ila_fit_and_ideal_reference(ws, gru_pa):
     assert load_result(ws,applied.run_id).ilc['fit_samples']==2048
     # Re-evaluation does not alter training signals or fit parameters.
     assert before==(ws.run_dir(run.run_id)/'ilc-training.npz').read_bytes()
+
+
+@pytest.mark.skipif(not mps_usable(), reason="needs an Apple GPU")
+def test_ilc_on_the_apple_gpu_finds_the_same_solution(ws, gru_pa):
+    results=[]
+    for device in ('cpu','mps'):
+        config=instantiate('dpd-ilc-ila-v1','capture',pa_run_id=gru_pa.run_id)
+        config.model.parameters={'K':3,'Q':3,'iterations':3,'fit_samples':1024}
+        config.execution.device=device
+        run=_run(ws,config)
+        results.append(load_result(ws,run.run_id))
+    cpu,mps=results
+    assert mps.ilc['training_history'][-1]['nmse_db']==pytest.approx(cpu.ilc['training_history'][-1]['nmse_db'],abs=1e-3)
+    assert mps.metric('NMSE').value==pytest.approx(cpu.metric('NMSE').value,abs=1e-3)

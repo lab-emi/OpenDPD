@@ -16,7 +16,7 @@ refuses a card with any `TODO` left. A filled-in example is
 | `data.dataset_id` / `raw_sha256` | tool | from the workspace |
 | `data.availability` / `statement` | you | `public`, `on_request` or `private`, and how to obtain it. Non-public data is shown as such |
 | `data.operating_point` | you (measured tracks) | PA, drive, power, chain, rate as declared in the measurement |
-| `result` | tool | profile and version, split version, evidence type, one `SeedScore` per run (run id, configuration hash, checkpoint hash, every metric, wall clock), the aggregate (mean, std, min, max, n) and the resource budget |
+| `result` | tool | profile and version, split version, evidence type, one `SeedScore` per run (run id, configuration hash, checkpoint hash, every metric, wall clock), the aggregate (mean, std, min, max, n) and the resource budget. Leave the numbers as written: the check recomputes the aggregate from the seeds, and rounding by hand fails it |
 | `result.resources.budget_class` | you, optional | the declared class you compete in (default `unbounded`), e.g. `params<=1000` |
 | `packages` | tool | path (next to the card), sha256 and run id of every share package |
 | `failure_conditions` | you | where the method fails or was not tried; an empty list is shown as "none stated" |

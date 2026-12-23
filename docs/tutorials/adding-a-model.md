@@ -77,7 +77,8 @@ in a separate, science-reviewed change (`docs/protocols/metric-profiles.md`).
 ## 4. Making it a benchmark entry
 
 Benchmark plans (`benchmark-v1`) list model entries per tier. A new entry
-needs a pre-registered plan (`opendpd benchmark plan`), at least three seeds,
+needs a pre-registered plan (`opendpd benchmark plan`; `--workspace` checks the
+dataset and its version before the plan is sealed), at least three seeds,
 and a report that states the training path and the per-seed spread; see
 `docs/protocols/benchmark-protocol.md`. A model that only exists in a
 notebook is not a benchmark entry.

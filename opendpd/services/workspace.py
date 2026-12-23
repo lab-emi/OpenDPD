@@ -15,6 +15,7 @@ after registration; their hashes live in the manifest.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from functools import lru_cache
 import threading
 import hashlib
@@ -31,9 +32,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from opendpd import __version__
+from opendpd.core.json_limits import json_problem
 from opendpd.schemas import (
     DatasetManifest,
     DatasetOrigin,
@@ -72,7 +74,8 @@ def check_workspace_permissions(root):
     if os.name != "nt":
         info = root.stat()
         if info.st_uid != os.getuid() or info.st_mode & 0o022:
-            raise PermissionError("workspace must be owned by the current user and not writable by other users")
+            raise PermissionError(f"workspace {root} must be owned by the current user and not writable by other users "
+                                  f"(chmod go-w {root}), or choose another directory")
 
 
 def list_builtin_datasets():
@@ -126,6 +129,18 @@ class NotFound(WorkspaceError):
     code = 'not_found'
 
 
+class DatasetNotFound(NotFound):
+    pass
+
+
+class RunNotFound(WorkspaceError):
+    pass
+
+
+class NotAWorkspace(WorkspaceError):
+    pass
+
+
 class InvalidInput(WorkspaceError):
     status_code = 422
     code = 'invalid_input'
@@ -165,18 +180,49 @@ def write_atomic(path: Path, writer) -> None:
     try:
         writer(temporary)
         os.replace(temporary, path)
+    except OSError as err:
+        if err.filename == str(temporary):       # the caller knows the file by its own name
+            err.filename = str(path)
+        raise
     finally:
-        temporary.unlink(missing_ok=True)
+        with suppress(OSError):                  # the first error is the one to report
+            temporary.unlink(missing_ok=True)
 
 
 def read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    """A stored file, or one the user names (a config, plan or card from elsewhere); everything refused is a ValueError
+    with a note that names the file."""
+    data = path.read_bytes()
+    try:
+        problem = json_problem(data)
+        if problem:
+            raise ValueError(problem)
+        return json.loads(data.decode("utf-8"))
+    except ValueError as err:
+        err.add_note(f"in {path}")
+        raise
+
+
+def read_model(path: Path, model):
+    """``path`` as ``model``; a file that is not one raises the pydantic error with a note that names the file."""
+    data = read_json(path)
+    try:
+        return model.model_validate(data)
+    except ValidationError as err:
+        err.add_note(f"in {path}")
+        raise
 
 
 def software_provenance() -> SoftwareProvenance:
     torch_version = None
     if "torch" in sys.modules:
         torch_version = getattr(sys.modules["torch"], "__version__", None)
+    else:                                   # a run is created before torch is loaded: read the version, skip the import
+        from importlib import metadata
+        try:
+            torch_version = metadata.version("torch")
+        except metadata.PackageNotFoundError:
+            pass
     commit, dirty = _git_state()
     return SoftwareProvenance(
         opendpd_version=__version__,
@@ -249,6 +295,12 @@ class HashedStore:
         return model.model_validate(read_json(path))
 
 
+def require_builtin(name: str) -> None:
+    known = sorted(p.parent.name for p in BUILTIN_DATASETS_DIR.glob("*/spec.json") if p.parent.name.isidentifier())
+    if name not in known and not name.startswith("catalog-"):
+        raise WorkspaceError(f"unknown built-in dataset '{name}'; available: {', '.join(known)}")
+
+
 class Workspace:
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
@@ -267,6 +319,8 @@ class Workspace:
         ws = cls(root)
         if ws.meta_path.exists():
             raise WorkspaceError(f"workspace already exists: {ws.root}")
+        if ws.root.exists() and not ws.root.is_dir():
+            raise NotAWorkspace(f"not a directory: {ws.root}")
         ws.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         check_workspace_permissions(ws.root)
         for d in (ws.datasets_dir, ws.runs_dir, ws.cache_dir, ws.exports_dir):
@@ -283,10 +337,10 @@ class Workspace:
     def open(cls, root: Path) -> "Workspace":
         ws = cls(root)
         if not ws.root.exists():
-            raise WorkspaceError(f"not a workspace (missing workspace.json): {ws.root}")
+            raise NotAWorkspace(f"not a workspace (missing workspace.json): {ws.root}")
         check_workspace_permissions(ws.root)
         if not ws.meta_path.exists():
-            raise WorkspaceError(f"not a workspace (missing workspace.json): {ws.root}")
+            raise NotAWorkspace(f"not a workspace (missing workspace.json): {ws.root}")
         meta = read_json(ws.meta_path)
         version = meta.get("workspace_version")
         if version != WORKSPACE_VERSION:
@@ -309,7 +363,7 @@ class Workspace:
         """Problems that would make a run fail late: report them before starting."""
         problems: List[str] = []
         if not os.access(self.root, os.W_OK):
-            problems.append(f"workspace is not writable: {self.root}")
+            problems.append(f"workspace is not writable: {self.root}; check its permissions or choose another one")
         else:
             probe = self.root / f".write-probe-{secrets.token_hex(4)}"
             try:
@@ -350,14 +404,14 @@ class Workspace:
     def list_datasets(self) -> List[DatasetManifest]:
         out = []
         for manifest in sorted(self.datasets_dir.glob("*/manifest.json")):
-            out.append(DatasetManifest.model_validate(read_json(manifest)))
+            out.append(read_model(manifest, DatasetManifest))
         return out
 
     def get_dataset(self, dataset_id: str) -> DatasetManifest:
         path = self.dataset_dir(dataset_id) / "manifest.json"
         if not path.exists():
-            raise NotFound(f"dataset '{dataset_id}' is not registered in {self.root}")
-        return DatasetManifest.model_validate(read_json(path))
+            raise DatasetNotFound(f"dataset '{dataset_id}' is not registered in {self.root}")
+        return read_model(path, DatasetManifest)
 
     def save_dataset(self, manifest: DatasetManifest) -> None:
         write_json_atomic(self.dataset_dir(manifest.dataset_id) / "manifest.json", manifest)
@@ -399,9 +453,7 @@ class Workspace:
         if name.startswith("catalog-"):
             from opendpd.services.dataset_catalog import register_catalog
             return register_catalog(self, name, dataset_id)
-        known = sorted(p.parent.name for p in BUILTIN_DATASETS_DIR.glob("*/spec.json") if p.parent.name.isidentifier())
-        if name not in known:
-            raise WorkspaceError(f"unknown built-in dataset '{name}'; available: {', '.join(known)}")
+        require_builtin(name)
         src = BUILTIN_DATASETS_DIR / name
         spec_path = src / "spec.json"
         copied = ["spec.json"] + sorted(p.name for p in src.glob("*.csv"))

@@ -37,6 +37,7 @@ AUTO = "auto"
 EXECUTIONS = (OFFLINE, STREAMING)
 CHOICES = (AUTO, OFFLINE, STREAMING)
 ALIASES = {"streaming": STREAMING}
+DEVICES = ("cpu", "cuda", "mps", "auto")
 # Models whose output is checked against the evaluator in tests/integration/test_apply_parity.py. A model joins this
 # list together with its parity test, not before.
 APPLY_MODELS = ("gru", "tres_gru", "gmp", "mp_ls", "gmp_ls")
@@ -99,22 +100,46 @@ def _checkpoint(ws: Workspace, run_id: str):
     except ValueError:
         raise InferenceError("checkpoint_changed", "Checkpoint path is not inside its run") from None
     if not path.is_file() or sha256_file(path) != artifact.file.sha256:
-        raise InferenceError("checkpoint_changed", "Checkpoint is missing or its recorded hash does not match")
+        raise InferenceError("checkpoint_changed", f"the checkpoint of run '{run_id}' is missing or does not match its "
+                             "recorded hash; restore the file or train the model again")
     return artifact
 
 
-def _offline(core, x: np.ndarray, nperseg: int, batch_segments: int) -> np.ndarray:
+def resolve_device(key: str, device: str, execution: str) -> str:
+    """``cpu``, ``cuda`` or ``mps``; ``auto`` takes the one recommended for this model. Streaming runs on the CPU."""
+    from opendpd.services.capabilities import device_available, recommended_device
+
+    if device not in DEVICES:
+        raise ValueError(f"device must be one of {', '.join(DEVICES)}, got {device!r}")
+    if execution == STREAMING:
+        if device not in ("auto", "cpu"):
+            raise InferenceError("unsupported_device", f"streaming_stateful runs on the CPU only, not on {device}; "
+                                 "use execution='offline_segmented' to compute there")
+        return "cpu"
+    if key in {"mp_ls", "gmp_ls"}:
+        # The polynomial module computes the entire prediction in NumPy.
+        return "cpu"
+    if device == "auto":
+        return recommended_device([key])
+    if not device_available(device):
+        raise InferenceError("device_unavailable", f"{device} is not available on this machine")
+    return device
+
+
+def _offline(core, x: np.ndarray, nperseg: int, batch_segments: int, device: str = "cpu") -> np.ndarray:
     """Segment, forward and trim like ``IQSegmentDataset`` evaluation; the temporary copy is bounded by the batch."""
     import torch
 
+    from opendpd.runtime.device_adapters import adapt
     from opendpd.services.streaming import segments
 
     padded = segments(x, nperseg)
     out = np.empty_like(padded)
     step = max(1, int(batch_segments))
+    core = adapt(core.to(device), device)
     with torch.inference_mode():
         for start in range(0, len(padded), step):
-            out[start:start + step] = core(torch.from_numpy(padded[start:start + step])).numpy()
+            out[start:start + step] = core(torch.from_numpy(padded[start:start + step]).to(device)).cpu().numpy()
     return out.reshape(-1, 2)[:len(x)]
 
 
@@ -133,8 +158,12 @@ def _limitations(key: str, execution: str, nperseg: int, streaming: Optional[Lis
 
 
 def apply_waveform(ws: Workspace, run_id: str, x: Any, *, execution: str = OFFLINE,
-                   chunk_samples: Optional[int] = None, max_samples: int = MAX_SAMPLES) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """Apply a succeeded ``train_pa`` / ``train_dpd`` run to ``x``; returns ``(float32 (N, 2), metadata)``."""
+                   chunk_samples: Optional[int] = None, max_samples: int = MAX_SAMPLES,
+                   device: str = "cpu") -> Tuple[np.ndarray, Dict[str, Any]]:
+    """Apply a succeeded ``train_pa`` / ``train_dpd`` run to ``x``; returns ``(float32 (N, 2), metadata)``.
+
+    The CPU is the default because the exported golden vectors and ``output_sha256`` are only reproducible to the last
+    bit on one device; the metadata names the device that produced the output."""
     from opendpd.services.evaluation import trained_model
     from opendpd.services.experiments import load_resolved, load_result, load_run
 
@@ -162,6 +191,8 @@ def apply_waveform(ws: Workspace, run_id: str, x: Any, *, execution: str = OFFLI
             streams = ", ".join(sorted(m.weights_from for m in streaming_variants()))
             raise InferenceError("no_streaming_variant", f"'{key}' has no registered streaming variant (models with one: "
                                  f"{streams}); use execution='offline_segmented', which is how the run was scored")
+    requested_device = device
+    device = resolve_device(key, device, execution)
     artifact = _checkpoint(ws, run_id)
     result = load_result(ws, run_id)
     if result is None or result.nperseg is None or result.evaluated_signal is None:
@@ -174,7 +205,7 @@ def apply_waveform(ws: Workspace, run_id: str, x: Any, *, execution: str = OFFLI
     meta: Dict[str, Any] = {}
     streaming_notes: Optional[List[str]] = None
     if execution == OFFLINE:
-        y = _offline(core, x, nperseg, resolved.training.batch_size_eval)
+        y = _offline(core, x, nperseg, resolved.training.batch_size_eval, device)
         meta.update(segment_samples=nperseg,
                     state_reset="zero at the start of every segment and of every apply call",
                     tail="the last segment is zero padded; the padding is trimmed from the output")
@@ -194,13 +225,16 @@ def apply_waveform(ws: Workspace, run_id: str, x: Any, *, execution: str = OFFLI
         execution_requested=requested,
         checkpoint_sha256=artifact.file.sha256, input_sha256=hashlib.sha256(x.astype("<f4").tobytes()).hexdigest(),
         output_sha256=hashlib.sha256(y.astype("<f4").tobytes()).hexdigest(), hash_layout=HASH_LAYOUT,
-        n_samples=len(x), dtype="float32", device="cpu", sample_rate_hz=sample_rate,
+        n_samples=len(x), dtype="float32", device=device, sample_rate_hz=sample_rate,
         lookahead_samples=get_model(key).lookahead_samples,
         preprocessing_version=resolved.dataset.preprocessing_version,
         training_scaling=result.scaling.model_dump(mode="json") if result.scaling else None,
         input_scaling="as supplied; use the training dataset's preprocessing and sample rate",
         output_role="predistorted_pa_input" if run.task == TaskType.train_dpd else "modeled_pa_output",
         limitations=_limitations(key, execution, nperseg, streaming_notes), evidence=EVIDENCE)
+    if requested_device not in {"auto", device}:
+        meta["device_requested"] = requested_device
+        meta["limitations"].append(f"{key} computes on the CPU in double precision.")
     if reason:
         meta["execution_reason"] = reason
     return y, meta

@@ -103,7 +103,7 @@ class MatlinkClient:
             if (not path.is_relative_to(ws.run_dir(str(run_id)).resolve()) or not path.is_file()
                     or path.stat().st_size > 32 * 1024 * 1024 or sha256_file(path) != artifact.file.sha256):
                 raise SDKError("artifact_changed", "A result plot is missing or its recorded hash changed")
-            report["plots"][allowed[artifact.artifact_id]] = json.loads(path.read_text())
+            report["plots"][allowed[artifact.artifact_id]] = json.loads(path.read_text(encoding="utf-8"))
         return json.dumps(report, allow_nan=False)
 
     def disconnect(self):

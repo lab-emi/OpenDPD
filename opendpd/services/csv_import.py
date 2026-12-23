@@ -41,9 +41,11 @@ def _number(value: str, complex_value: bool):
 def _is_header(row):
     # Do not hide a malformed first sample merely because one cell is text.
     # Reserved non-finite numeric spellings must be diagnosed as sample errors.
-    return bool(row) and all(
+    # A lone imaginary unit is a number, but next to a word (I,Q) it is a name.
+    names = {cell.strip().lower() for cell in row}
+    return not names <= {"j", "i"} and all(
         re.fullmatch(r"[^\W\d][\w .()/\-]*", cell.strip(), flags=re.UNICODE)
-        and cell.strip().lower() not in {"nan", "inf", "infinity", "nanj", "infj", "j", "i"}
+        and cell.strip().lower() not in {"nan", "inf", "infinity", "nanj", "infj"}
         for cell in row
     )
 
@@ -88,15 +90,18 @@ def inspect_csv(path: Path, options: CsvOptions | None = None, split: DatasetImp
             elif fmt == "iq_columns" and has_header:
                 from opendpd.services.datasets import suggest_mapping
                 guessed = suggest_mapping(columns)
-                mapping = {key: columns.index(guessed[key]) for key in roles} if set(guessed) == set(roles) else dict(zip(roles, range(width)))
+                mapping = {key: columns.index(guessed[key]) for key in roles} if set(guessed) == set(roles) else {}
             elif fmt == "complex_pair" and has_header:
                 aliases = {"input": {"input", "x", "tx", "pa_input"}, "output": {"output", "y", "rx", "pa_output"}}
                 guessed = {key: i for key, names in aliases.items() for i, c in enumerate(columns) if c.lower() in names}
-                mapping = guessed if set(guessed) == set(roles) else dict(zip(roles, range(width)))
+                mapping = guessed if set(guessed) == set(roles) else {}
             else:
                 mapping = dict(zip(roles, range(width)))
             mapping_ok = set(mapping) == set(roles) and set(mapping.values()) == set(range(width))
-            if not mapping_ok:
+            if not mapping:      # named columns are never assigned by position: that could swap the PA input and output
+                issue("mapping", f"The column names do not say which column is the input and which is the output: {', '.join(columns)}.",
+                      f"Choose the source column of every role ({' '.join(f'--csv-map {role}=INDEX' for role in roles)} on the command line, counting from 0).", 1)
+            elif not mapping_ok:
                 issue("mapping", "Every input/output role must use a different source column.", "Map input and output once each; for real columns also map both I and Q. Do not reuse a column.")
             report.options = CsvOptions(format=fmt, header="present" if has_header else "absent", mapping=mapping)
 

@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router'
 import { api, API, safePullRequestUrl } from '@/api/client'
 import type { components } from '@/api/schema'
 import type { DatasetManifest } from '@/api/types'
-import { t, type MessageKey } from '@/i18n'
+import { message, t, type MessageKey } from '@/i18n'
 import { DownloadLink } from './DownloadLink'
 import { ErrorState, LoadingState } from './StateBlock'
 
@@ -47,7 +47,7 @@ function PublicationDialog({ dataset, onClose }: { dataset: DatasetManifest; onC
       <Alert severity="info">{t('datasetResearch.humanReview')} <Link href="mailto:emi.lab@outlook.com">emi.lab@outlook.com</Link></Alert>
       <Alert severity="warning">{t('datasetResearch.publicNotice')}</Alert>
       {capability.isPending && <LoadingState />}{capability.isError && <ErrorState error={capability.error} />}
-      {capability.data && !capability.data.available && <Alert severity="warning">{capability.data.reason}<Button size="small" onClick={() => void capability.refetch()}>{t('datasetResearch.refresh')}</Button></Alert>}
+      {capability.data && !capability.data.available && <Alert severity="warning">{message(capability.data.reason)}<Button size="small" onClick={() => void capability.refetch()}>{t('datasetResearch.refresh')}</Button></Alert>}
       <TextField label={t('datasetResearch.description')} multiline minRows={2} value={description} disabled={busy} onChange={e => setDescription(e.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
       <TextField label={t('datasetResearch.attribution')} value={attribution} disabled={busy} onChange={e => setAttribution(e.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} />
       <TextField select label={t('datasetResearch.license')} value={license} disabled={busy} onChange={e => setLicense(e.target.value)}><MenuItem value="">{t('datasetResearch.chooseLicense')}</MenuItem>{['CC0-1.0', 'CC-BY-4.0'].map(l => <MenuItem key={l} value={l}>{l}</MenuItem>)}</TextField>
@@ -59,8 +59,8 @@ function PublicationDialog({ dataset, onClose }: { dataset: DatasetManifest; onC
         {selected.files.map(f => <Typography variant="body2" key={f.path}>{f.path} · {f.size_bytes == null ? t('common.na') : `${(f.size_bytes / 1024).toFixed(1)} KiB`}</Typography>)}
         <Box component="details"><Typography component="summary">{t('datasetResearch.metadata')}</Typography><Box component="pre" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(selected.catalog, null, 2)}</Box></Box>
         <DownloadLink href={`${API}/dataset-publications/${encodeURIComponent(selected.publication_id)}/download`} download>{t('datasetResearch.download')}</DownloadLink>
-        {selected.error && <Alert severity="error">{selected.error}</Alert>}
-        {selected.pull_request_url && <Alert severity="success"><Link href={safePullRequestUrl(selected.pull_request_url)} target="_blank" rel="noreferrer">{t('datasetResearch.openPR')}</Link> · {selected.pull_request_state}</Alert>}
+        {selected.error && <Alert severity="error">{message(selected.error)}</Alert>}
+        {selected.pull_request_url && <Alert severity="success"><Link href={safePullRequestUrl(selected.pull_request_url)} target="_blank" rel="noreferrer">{t('datasetResearch.openPR')}</Link> · {message(selected.pull_request_state)}</Alert>}
         {selected.status !== 'submitted' && <FormControlLabel control={<Checkbox checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />} label={t('datasetResearch.consent')} />}
       </Stack></Paper>}
       {prepare.isError && <ErrorState error={prepare.error} />}{submit.isError && <ErrorState error={submit.error} />}

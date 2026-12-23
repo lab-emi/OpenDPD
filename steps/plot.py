@@ -5,8 +5,8 @@ __email__ = "chang.gao@tudelft.nl"
 import os
 import numpy as np
 import torch
-import models as model
 from project import Project
+from steps.networks import build_network, load_weights, to_device
 from utils.util import count_net_params
 from modules.data_collector import load_dataset
 from utils.metrics import NMSE, EVM, ACLR
@@ -37,19 +37,14 @@ def main(proj: Project):
     ###########################################################################################################
     # Build PA Model and run inference without DPD
     ###########################################################################################################
-    net_pa = model.CoreModel(input_size=2,
-                             hidden_size=proj.PA_hidden_size,
-                             num_layers=proj.PA_num_layers,
-                             backbone_type=proj.PA_backbone,
-                             user_definition=getattr(proj, 'PA_user_definition', None),
-                             num_dvr_units=proj.num_dvr_units)
+    net_pa = build_network(proj, 'PA')
     n_net_pa_params = count_net_params(net_pa)
     pa_model_id = proj.gen_pa_model_id(n_net_pa_params)
 
     # Load pretrained PA model
     path_pa_model = os.path.join('save', proj.dataset_name, 'train_pa', pa_model_id + '.pt')
-    net_pa.load_state_dict(torch.load(path_pa_model, weights_only=True))
-    net_pa = net_pa.to(proj.device)
+    load_weights(net_pa, path_pa_model)
+    net_pa = to_device(proj, net_pa)
     net_pa.eval()
 
     # PA output without DPD (use actual measured data y_test if available)
@@ -59,11 +54,7 @@ def main(proj: Project):
     ###########################################################################################################
     # Build DPD Model and run inference with DPD
     ###########################################################################################################
-    net_dpd = model.CoreModel(input_size=2,
-                              hidden_size=proj.DPD_hidden_size,
-                              num_layers=proj.DPD_num_layers,
-                              backbone_type=proj.DPD_backbone,
-                              user_definition=getattr(proj, 'DPD_user_definition', None))
+    net_dpd = build_network(proj, 'DPD')
 
     net_dpd = get_quant_model(proj, net_dpd)
 
@@ -77,8 +68,8 @@ def main(proj: Project):
         path_dpd_model = os.path.join('save', proj.dataset_name, 'train_dpd',
                                       pa_model_id.split('_P_')[0],
                                       proj.args.quant_dir_label, dpd_model_id + '.pt')
-    net_dpd.load_state_dict(torch.load(path_dpd_model, weights_only=True))
-    net_dpd = net_dpd.to(proj.device)
+    load_weights(net_dpd, path_dpd_model)
+    net_dpd = to_device(proj, net_dpd)
     net_dpd.eval()
 
     # Run DPD + PA cascade on test input
@@ -167,7 +158,7 @@ def main(proj: Project):
     full_const_data = None
     if needs_full_seq_constellation(proj.dataset_name):
         from project import Project
-        full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name)
+        full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name, getattr(proj, 'dataset_path', None))
         full_input_c = full_input_iq[:, 0] + 1j * full_input_iq[:, 1]
         # PA output w/o DPD: use measured data from CSV
         # DPD+PA cascade: run full input through DPD then PA model (chunked)
@@ -182,7 +173,9 @@ def main(proj: Project):
             'w_dpd_c': full_cas_out[:, 0] + 1j * full_cas_out[:, 1],
         }
 
-    plot_dir = get_plot_dir_compare(proj.dataset_name, dpd_model_id)
+    plot_dir = get_plot_dir_compare(proj.dataset_name, pa_model_id, dpd_model_id,
+                                    proj.args.quant_dir_label if proj.args.quant else '')
+    proj.path_plots = plot_dir
     try:
         generate_plots_compare(plot_dir, X_test, pa_output_wo_dpd, pa_out_w_dpd,
                                spec, demod=demod,

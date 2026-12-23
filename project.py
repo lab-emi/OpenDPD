@@ -2,17 +2,17 @@ __author__ = "Yizhuo Wu, Chang Gao"
 __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 
-import json
 import os
 import random as rnd
 import time
 import numpy as np
 import torch
 import torch.nn as nn
+from pathlib import Path
 from typing import Any, Callable
 from torch import optim
 from torch.utils.data import DataLoader
-from arguments import get_arguments
+from arguments import MissingFileError, UsageError, check_arguments, get_arguments
 from modules.paths import (
     create_folder,
     gen_log_stat,
@@ -61,8 +61,15 @@ class Project:
         ###########################################################################################################
         #  Model ID, Paths of folders and log files and Logger
         ###########################################################################################################
+        # Refuse an unusable device before anything is written
+        self.resolve_device()
+
         # Create Folders
-        dir_paths = gen_dir_paths(self.args)
+        try:
+            dir_paths = gen_dir_paths(self.args)
+        except ValueError as error:
+            raise UsageError(f"dataset name '{self.dataset_name}' or label '{self.quant_dir_label}' cannot name a "
+                             f"results folder: {error}") from error
         self.path_dir_save, self.path_dir_log_hist, self.path_dir_log_best = dir_paths
         create_folder([self.path_dir_save, self.path_dir_log_hist, self.path_dir_log_best])
 
@@ -141,66 +148,76 @@ class Project:
         spec = {}
         if hasattr(self, 'dataset_path') and self.dataset_path:
             # Custom dataset path
-            dataset_path = os.path.abspath(self.dataset_path)
+            dataset_path = os.path.abspath(os.path.expanduser(self.dataset_path))
             self.dataset_path = dataset_path
-            if os.path.isfile(dataset_path) and dataset_path.endswith('.csv'):
-                # Single CSV file - create minimal spec
-                spec = {
-                    'dataset_format': 'single_csv',
-                    'split_ratios': {
-                        'train': 0.6,
-                        'val': 0.2,
-                        'test': 0.2
-                    },
-                    'nperseg': 2560  # Default value
-                }
-                path_spec = None
+            if os.path.isfile(dataset_path) and dataset_path.lower().endswith('.csv'):
+                # A bare CSV has no sample rate or channel plan, so no metric can be computed
+                raise UsageError(f"{dataset_path} is a single CSV without a sample rate or channel bandwidth; "
+                                 "create a dataset folder from it with opendpd.create_dataset(..., "
+                                 "input_signal_fs=..., bw_main_ch=...) and pass that folder")
             elif os.path.isdir(dataset_path):
                 path_spec = os.path.join(dataset_path, 'spec.json')
             else:
-                raise ValueError(f"Invalid dataset path: {self.dataset_path}")
+                raise UsageError(f"Invalid dataset path, not a dataset folder: {self.dataset_path}")
+        elif not self.dataset_name:
+            raise UsageError("no dataset given: pass --dataset_name or --dataset_path")
         else:
             # Standard dataset name
             path_spec = os.path.join(base_dir, 'datasets', self.dataset_name, 'spec.json')
 
         # Load the spec
         if path_spec and os.path.exists(path_spec):
-            with open(path_spec) as config_file:
-                spec = json.load(config_file)
+            from opendpd.schemas.legacy_spec import LegacySpec
+            from opendpd.services.workspace import read_model
+            spec = read_model(Path(path_spec), LegacySpec).model_dump(exclude_unset=True)
         elif path_spec and hasattr(self, 'dataset_path') and self.dataset_path:
-            raise FileNotFoundError(f"spec.json not found in dataset path: {self.dataset_path}")
+            raise MissingFileError(f"spec.json not found in dataset path: {self.dataset_path}")
         elif path_spec:
-            # No spec file and no dataset_path - this shouldn't happen
-            raise FileNotFoundError(f"spec.json not found for dataset: {self.dataset_name}")
+            raise MissingFileError(f"spec.json not found for dataset: {self.dataset_name}; "
+                                   f"for a dataset outside {os.path.join(base_dir, 'datasets')} pass --dataset_path")
         
-        if spec:
-            from opendpd.schemas.legacy_spec import validate_spec
-            for k, v in validate_spec(spec).items():
-                self.add_arg(k, v)
+        for k, v in spec.items():
+            self.add_arg(k, v)
+        if not self.dataset_name:
+            self.add_arg('dataset_name', os.path.basename(self.dataset_path))
 
     def add_arg(self, key: str, value: Any):
         setattr(self, key, value)
         setattr(self.args, key, value)
         self.hparams[key] = value
 
+    def resolve_device(self):
+        """The requested device; raises when this machine does not have it. ``auto`` is settled here, once, so that
+        everything stored about the run names the device that was used."""
+        if self.accelerator == 'auto':
+            from opendpd.services.capabilities import recommended_device
+            models = [self.PA_backbone] if self.step == 'train_pa' else [self.PA_backbone, self.DPD_backbone]
+            self.add_arg('accelerator', recommended_device(models, quantized=self.args.quant))
+            print("::: Device: ", self.accelerator)
+        n_gpus = torch.cuda.device_count() if torch.cuda.is_available() else 0
+        present = {'cpu': True, 'cuda': n_gpus > 0, 'mps': torch.backends.mps.is_available()}
+        available = [name for name, usable in present.items() if usable]
+        if self.accelerator not in available:
+            raise UsageError(f"--accelerator {self.accelerator} is not available on this machine; "
+                             f"available: {', '.join(available)}")
+        if self.accelerator != 'cuda':
+            return torch.device(self.accelerator)
+        if not 0 <= self.devices < n_gpus:
+            raise UsageError(f"--devices {self.devices} does not exist; this machine has {n_gpus} CUDA device(s)")
+        return torch.device("cuda:" + str(self.devices))
+
     def set_device(self):
-        # Find Available GPUs
-        if self.accelerator == 'cuda' and torch.cuda.is_available():
+        device = self.resolve_device()
+        if device.type == 'cuda':
             idx_gpu = self.devices
             name_gpu = torch.cuda.get_device_name(idx_gpu)
-            device = torch.device("cuda:" + str(idx_gpu))
             torch.cuda.set_device(device)
             print("::: Available GPUs: %s" % (torch.cuda.device_count()))
             print("::: Using GPU %s:   %s" % (idx_gpu, name_gpu))
             print("--------------------------------------------------------------------")
-        elif self.accelerator == 'mps' and torch.backends.mps.is_available():
-            device = torch.device("mps")
-        elif self.accelerator == 'cpu':
-            device = torch.device("cpu")
+        elif device.type == 'cpu':
             print("::: Available GPUs: None")
             print("--------------------------------------------------------------------")
-        else:
-            raise ValueError(f"The select device {self.accelerator} is not supported.")
         self.add_arg("device", device)
         return device
 
@@ -214,13 +231,16 @@ class Project:
         else:
             X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(dataset_name=self.dataset_name)
 
+        # OpenDPD Studio adaptation budget (plan S17): fit on the first N training samples only. The reference
+        # gain below and the validation / test splits always come from the full dataset.
+        budget = int(getattr(self, 'train_samples', None) or len(X_train))
+        if min(budget, len(X_train)) < self.frame_length:
+            raise UsageError(f"--frame_length {self.frame_length} is longer than the training data "
+                             f"({min(budget, len(X_train))} samples)")
+
         # Apply the PA Gain if training DPD
         self.target_gain = set_target_gain(X_train, y_train)
-        # OpenDPD Studio adaptation budget (plan S17): fit on the first N training samples only. The reference
-        # gain above and the validation / test splits always come from the full dataset.
-        budget = getattr(self, 'train_samples', None)
-        if budget:
-            X_train, y_train = X_train[:int(budget)], y_train[:int(budget)]
+        X_train, y_train = X_train[:budget], y_train[:budget]
         if self.step == 'train_dpd':
             y_train = self.target_gain * X_train
             y_val = self.target_gain * X_val
@@ -239,7 +259,7 @@ class Project:
         pin_memory = self.device.type == 'cuda'
         train_loader = iq_loader(
             train_set, batch_size=self.batch_size, shuffle=True,
-            pin_memory=pin_memory
+            pin_memory=pin_memory, device=self.device
         )
         val_loader = iq_loader(
             val_set, batch_size=self.batch_size_eval, shuffle=False,
@@ -290,7 +310,7 @@ class Project:
                 eps=1e-8,
             )
         elif self.opt_type == 'adabound':
-            import adabound  # Run pip install adabound (https://github.com/Luolc/AdaBound)
+            import adabound  # pip install "opendpd[adabound]" (https://github.com/Luolc/AdaBound)
             optimizer = adabound.AdaBound(trainable_params, lr=self.lr, final_lr=0.1)
         elif self.opt_type == 'adadelta':
             optimizer = optim.Adadelta(trainable_params, lr=self.lr)
@@ -338,19 +358,25 @@ class Project:
             outputs.append(torch.squeeze(out).cpu().numpy())
         return np.concatenate(outputs, axis=0)
 
-    def _compute_full_const_data(self, net, full_input_iq, full_output_iq, full_pa_only_c):
+    def _full_seq_signals(self, full_input_iq, full_output_iq, full_pa_only_c):
+        """Full-sequence complex signals that no epoch changes, shared by all plot data."""
+        signals = {'input_c': full_input_iq[:, 0] + 1j * full_input_iq[:, 1]}
+        if self.step == 'train_pa' and full_output_iq is not None:
+            signals['gt_c'] = full_output_iq[:, 0] + 1j * full_output_iq[:, 1]
+        elif self.step == 'train_dpd' and full_pa_only_c is not None:
+            signals['pa_only_c'] = full_pa_only_c
+        return signals
+
+    def _compute_full_const_data(self, net, full_input_iq, signals):
         """Compute full-sequence constellation data for APA datasets.
 
         Runs the full dataset input through the current model to produce
         complex signals long enough for proper OFDM demodulation.
 
         Returns:
-            dict with 'input_c' and model-specific complex signal arrays.
+            dict with ``signals`` and the output of the current model.
         """
-        import numpy as np
-
-        full_input_c = full_input_iq[:, 0] + 1j * full_input_iq[:, 1]
-        result = {'input_c': full_input_c}
+        result = dict(signals)
 
         was_training = net.training
         net.eval()
@@ -358,13 +384,9 @@ class Project:
             if self.step == 'train_pa':
                 pred = self._run_model_chunked(net, full_input_iq, self.device)
                 result['pred_c'] = pred[:, 0] + 1j * pred[:, 1]
-                if full_output_iq is not None:
-                    result['gt_c'] = full_output_iq[:, 0] + 1j * full_output_iq[:, 1]
             elif self.step == 'train_dpd':
                 cascaded = self._run_model_chunked(net, full_input_iq, self.device)
                 result['cascaded_c'] = cascaded[:, 0] + 1j * cascaded[:, 1]
-                if full_pa_only_c is not None:
-                    result['pa_only_c'] = full_pa_only_c
         if was_training:
             net.train()
 
@@ -376,6 +398,17 @@ class Project:
               input_data_test=None, pa_only_data=None, metadata=None,
               full_input_iq=None, full_output_iq=None,
               full_pa_only_c=None) -> None:
+        # Refuse here what would otherwise fail after a whole epoch
+        check_arguments(self.args)
+        missing = [name for name in ('input_signal_fs', 'bw_main_ch', 'n_sub_ch', 'nperseg')
+                   if not hasattr(self.args, name)]
+        if missing:
+            raise UsageError(f"spec.json of dataset '{self.dataset_name}' lacks {', '.join(missing)}; "
+                             "the validation metrics need them")
+        if not self.validation_samples or (self.eval_test and not self.test_samples):
+            split = 'test' if self.validation_samples else 'validation'
+            raise UsageError(f"the {split} split of dataset '{self.dataset_name}' is empty; it is evaluated every epoch")
+
         # Timer
         start_time = time.time()
 
@@ -385,6 +418,9 @@ class Project:
         # Cache epoch prediction data for fixed-axis re-rendering
         epoch_plot_cache = {}
         best_epoch_cache = {}
+        full_signals = None
+        if full_input_iq is not None:
+            full_signals = self._full_seq_signals(full_input_iq, full_output_iq, full_pa_only_c)
 
         # Epoch loop
         print("Starting training...")
@@ -472,8 +508,7 @@ class Project:
                 # Compute full-sequence data for plotting (PSD, AM/AM, AM/PM, constellation)
                 full_const_data = None
                 if full_input_iq is not None and (should_plot_epoch or is_new_best):
-                    full_const_data = self._compute_full_const_data(
-                        net, full_input_iq, full_output_iq, full_pa_only_c)
+                    full_const_data = self._compute_full_const_data(net, full_input_iq, full_signals)
 
                 # Determine which subdirs to write into
                 plot_targets = []
@@ -517,7 +552,7 @@ class Project:
 
                 # Cache prediction data for fixed-axis re-rendering
                 if should_plot_epoch:
-                    cache_entry = {}
+                    cache_entry = {'full': full_const_data}
                     if self.eval_val and val_prediction is not None:
                         cache_entry['val'] = val_prediction.copy()
                     if self.eval_test and test_prediction is not None:
@@ -529,6 +564,7 @@ class Project:
                         best_epoch_cache['val'] = val_prediction.copy()
                     if self.eval_test and test_prediction is not None:
                         best_epoch_cache['test'] = test_prediction.copy()
+                    best_epoch_cache['full'] = full_const_data
                     best_epoch_cache['epoch'] = epoch
 
             # Track history for training curves
@@ -585,14 +621,9 @@ class Project:
                 except Exception:
                     _demod = None
                 fixed_limits = compute_global_limits(epoch_plot_cache, constants, self.step, spec)
-                # Compute full-sequence constellation data for re-rendering
-                rerender_full_const = None
-                if full_input_iq is not None:
-                    rerender_full_const = self._compute_full_const_data(
-                        net, full_input_iq, full_output_iq, full_pa_only_c)
                 rerender_epochs_fixed_axes(plot_dir, epoch_plot_cache, constants,
                                            self.step, spec, fixed_limits, demod=_demod,
-                                           full_const_data=rerender_full_const)
+                                           best_epoch=best_epoch_cache.get('epoch'))
             except Exception as e:
                 print(f"Warning: Fixed-axis re-rendering failed: {e}")
                 import traceback
@@ -602,7 +633,7 @@ class Project:
         if self.plot and plot_dir is not None and metadata is not None:
             from utils.plotting import generate_dashboard_html
             try:
-                generate_dashboard_html(plot_dir, self.step, metadata)
+                generate_dashboard_html(plot_dir, self.step, metadata, epochs=epoch_plot_cache)
             except Exception as e:
                 print(f"Warning: Dashboard generation failed: {e}")
 
@@ -610,7 +641,7 @@ class Project:
         if self.plot and plot_dir is not None:
             from utils.plotting import generate_epoch_gifs
             try:
-                generate_epoch_gifs(plot_dir, gif_duration=self.gif_duration)
+                generate_epoch_gifs(plot_dir, gif_duration=self.gif_duration, epochs=epoch_plot_cache)
             except Exception as e:
                 print(f"Warning: GIF generation failed: {e}")
 

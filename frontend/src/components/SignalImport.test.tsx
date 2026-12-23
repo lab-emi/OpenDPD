@@ -25,10 +25,22 @@ test('custom waveform upload collects metadata before sending it to the PA Libra
   expect(calls.map(c => c.path)).toEqual(['/api/v1/signal-analyzer/upload'])
   const button = screen.getByRole('button', { name: 'Import & use in Virtual PA' })
   const rate = screen.getByRole('spinbutton', { name: 'Sample rate (MHz)' })
+  const bandwidth = screen.getByRole('spinbutton', { name: 'Baseband bandwidth (MHz)' })
+  // the file states neither value, so neither is suggested: the fields are empty, not in error, and say what to enter
+  for (const field of [rate, bandwidth]) {
+    expect(field).toHaveValue(null)
+    expect(field).toBeRequired()
+    expect(field).toHaveAttribute('aria-invalid', 'false')
+  }
+  expect(rate).toHaveAccessibleDescription(/Required\. .*does not state/)
+  expect(bandwidth).toHaveAccessibleDescription(/Required\. .*occupied/)
+  expect(button).toBeDisabled()
+  fireEvent.change(bandwidth, { target: { value: '40' } })
+  expect(button).toBeDisabled()
   fireEvent.change(rate, { target: { value: '10' } })
   expect(button).toBeDisabled()
+  expect(bandwidth).toHaveAccessibleDescription(/at most the sample rate/)
   fireEvent.change(rate, { target: { value: '160' } })
-  fireEvent.change(screen.getByRole('spinbutton', { name: 'Baseband bandwidth (MHz)' }), { target: { value: '40' } })
   await userEvent.click(button)
   expect(calls.find(c => c.path.endsWith('/import'))?.body).toEqual({
     upload_id: uploaded.source.source_id, dataset_name: 'usr_pa_in_custom_n1', sample_rate_hz: 160e6,

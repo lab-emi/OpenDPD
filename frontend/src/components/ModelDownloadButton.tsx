@@ -1,4 +1,4 @@
-import { getQuery } from '@/api/client'
+import { getQuery, WEB_MODE } from '@/api/client'
 import Button from '@mui/material/Button'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
@@ -19,6 +19,6 @@ export function ModelDownloadButton({ run }: { run: RunView }) {
     {available ? <DownloadLink button variant="outlined" size="medium" href={model.data!.download_url!} sx={{ alignSelf: 'flex-start' }}>
       {t(model.data!.final ? 'model.download.final' : 'model.download.checkpoint')}
     </DownloadLink> : <Button variant="outlined" disabled sx={{ alignSelf: 'flex-start' }}>{t('model.download.checkpoint')}</Button>}
-    <Typography variant="caption" color={model.isError ? 'error' : 'text.secondary'}>{t(model.isError ? 'model.download.error' : available ? 'model.download.help' : 'model.download.waiting')}</Typography>
+    <Typography variant="caption" color={model.isError ? 'error' : 'text.secondary'}>{t(model.isError ? 'model.download.error' : !available ? 'model.download.waiting' : WEB_MODE ? 'model.download.help' : 'model.download.help.local')}</Typography>
   </Stack>
 }

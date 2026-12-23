@@ -48,7 +48,7 @@ ROUTES["GET"] += [r"/backbones/uploads/bbpr-[a-f0-9]{64}/source"]
 ROUTES["POST"] += [r"/backbones/uploads", r"/backbones/catalog/refresh", r"/backbones/uploads/bbpr-[a-f0-9]{64}/submit"]
 ROUTES["GET"] += [r"/arena", r"/arena/boards/apa-200mhz-b",
                   r"/arena/submissions", r"/arena/submissions/arena-[a-f0-9]{32}"]
-ROUTES["POST"] += [r"/arena/submissions"]
+ROUTES["POST"] += [r"/arena/submissions", r"/arena/submissions/arena-[a-f0-9]{32}/cancel"]
 ROUTES["POST"] += [r"/signal-generator/import"]
 # NR FR1 standard test models (TS 38.141-1 4.9.2): a static catalogue and a pure function of the recipe.
 ROUTES["GET"] += [r"/signal-generator/nr-test-models"]

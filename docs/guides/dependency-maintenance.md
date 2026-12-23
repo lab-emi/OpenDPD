@@ -102,9 +102,11 @@ Apply the reviewed `deployment/dependency-status-ruleset.json` template as an ac
 repository ruleset. The automation reads effective rules using metadata access;
 it does not need an administrator token.
 
-The required branch checks are the eleven CI jobs declared in
+The required branch checks are the thirteen CI jobs declared in
 `scripts/maintain_dependencies.py`, plus `Build site`, `audit` and `Toolbox (ubuntu-22.04, R2026a)`, with strict
 up-to-date checking. Keep that list aligned when changing the CI matrix.
+A repository administrator must apply the changed template together with the merge:
+GitHub waits forever for a required check whose job was removed.
 
 The MATLAB Linux job includes the registered 115-case LTE v2 cross-validation
 and fails unless all scored comparisons pass. The workflow runs for every main

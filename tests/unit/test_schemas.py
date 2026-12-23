@@ -174,6 +174,27 @@ def test_surrogate_result_cannot_pose_as_measured():
         EvaluationResult.model_validate(data)
 
 
+def test_a_result_without_the_output_power_change_keeps_its_bytes_and_hash():
+    """Older results lack the field; hardware costs, figures and measurement sessions are bound to their hash."""
+    from opendpd.services.review import object_sha
+
+    stored = json.loads(all_examples()["result_dpd_surrogate_mock"].model_dump_json())
+    assert "output_power_change_db" not in stored
+    result = EvaluationResult.model_validate(stored)
+    assert result.output_power_change_db is None
+    assert object_sha(result) == object_sha(stored)
+    changed = EvaluationResult.model_validate({**stored, "output_power_change_db": -5.7})
+    assert json.loads(changed.model_dump_json())["output_power_change_db"] == -5.7
+
+
+def test_the_output_power_change_is_left_out_when_it_is_not_finite():
+    from opendpd.services.evaluation import _level_change_db
+
+    assert _level_change_db(0.5, 1.0) == pytest.approx(-6.0206, abs=1e-4)
+    for rms, reference in ((0.0, 1.0), (1.0, 0.0), (1.0, math.inf), (math.inf, 1.0), (math.nan, 1.0), (1.0, math.nan)):
+        assert _level_change_db(rms, reference) is None
+
+
 def test_surrogate_result_must_state_limitation():
     data = all_examples()["result_dpd_surrogate_mock"].model_dump()
     data["limitations"] = ["MOCK DATA"]

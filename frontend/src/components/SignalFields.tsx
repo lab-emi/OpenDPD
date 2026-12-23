@@ -1,8 +1,9 @@
 import Grid from '@mui/material/Grid'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
+import { useState } from 'react'
 import type { SignalSpec } from '@/api/types'
-import { t, type MessageKey } from '@/i18n'
+import { message, t, type MessageKey } from '@/i18n'
 
 /** String-typed form model of SignalSpec so partially typed numbers never become NaN in the request. */
 export interface SignalForm {
@@ -15,13 +16,16 @@ export interface SignalForm {
 }
 
 const NUMERIC = ['sample_rate_hz', 'bandwidth_hz', 'sub_channel_bandwidth_hz', 'n_sub_ch', 'nperseg'] as const
-const LABEL: Record<(typeof NUMERIC)[number], MessageKey> = {
+export const SIGNAL_LABEL: Record<(typeof NUMERIC)[number], MessageKey> = {
   sample_rate_hz: 'signal.sample_rate_hz',
   bandwidth_hz: 'signal.bandwidth_hz',
   sub_channel_bandwidth_hz: 'signal.sub_channel_bandwidth_hz',
   n_sub_ch: 'signal.n_sub_ch',
   nperseg: 'signal.nperseg',
 }
+/** What the server needs before it trains or scores (SignalSpec.LEGACY_REQUIRED). */
+const REQUIRED = ['sample_rate_hz', 'bandwidth_hz', 'n_sub_ch', 'nperseg'] as const
+export const missingSignalFields = (s: SignalSpec) => REQUIRED.filter((k) => s[k] === null || s[k] === undefined)
 const UNITS: SignalSpec['amplitude_units'][] = ['unknown', 'normalized', 'volts']
 
 const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v))
@@ -50,20 +54,23 @@ export const signalSpecFrom = (f: SignalForm, base?: SignalSpec): SignalSpec => 
   nperseg: numOrNull(f.nperseg),
 })
 
-export function SignalFields({ value, onChange }: { value: SignalForm; onChange: (next: SignalForm) => void }) {
+/** `explain` marks the empty fields that keep training and evaluation off, and starts at the first of them. */
+export function SignalFields({ value, onChange, explain = false }: { value: SignalForm; onChange: (next: SignalForm) => void; explain?: boolean }) {
+  const needed = (k: (typeof NUMERIC)[number]) => explain && (REQUIRED as readonly string[]).includes(k) && !value[k].trim()
+  const [first] = useState(() => NUMERIC.find(needed))
   const set = (k: keyof SignalForm) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value })
   return (
     <Grid container spacing={2}>
       {NUMERIC.map((k) => (
         <Grid key={k} size={{ xs: 6, md: 4 }}>
-          <TextField fullWidth size="small" label={t(LABEL[k])} value={value[k]} onChange={set(k)} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
+          <TextField fullWidth size="small" label={t(SIGNAL_LABEL[k])} value={value[k]} onChange={set(k)} autoFocus={k === first} helperText={needed(k) ? t('datasets.detail.needed') : undefined} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
         </Grid>
       ))}
       <Grid size={{ xs: 6, md: 4 }}>
         <TextField select fullWidth size="small" label={t('datasets.import.units')} value={value.amplitude_units} onChange={set('amplitude_units')}>
           {UNITS.map((u) => (
             <MenuItem key={u} value={u}>
-              {u}
+              {message(u)}
             </MenuItem>
           ))}
         </TextField>

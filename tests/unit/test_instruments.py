@@ -72,6 +72,8 @@ def test_limits_refuse_before_anything_is_sent():
         lock.play(_signal(peak=0.5), 1e6)
     with pytest.raises(SafetyViolation, match="ceiling"):
         lock.play(_signal(peak=0.3), 1e6, requested_power_dbm=25.0)
+    with pytest.raises(SafetyViolation, match="ceiling"):
+        lock.play(_signal(peak=0.3), 1e6, requested_power_dbm=np.nan)
     with pytest.raises(SafetyViolation, match="empty or non-finite"):
         lock.play(np.array([np.nan + 0j]), 1e6)
     assert inst.playing is None and inst.output_on is False and lock.state == "armed"

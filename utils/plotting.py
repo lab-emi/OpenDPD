@@ -47,15 +47,18 @@ def needs_full_seq_constellation(dataset_name):
     return dataset_name in _FULL_SEQ_CONSTELLATION_DATASETS
 
 
-def load_full_dataset_iq(dataset_name):
+def load_full_dataset_iq(dataset_name, dataset_path=None):
     """Load all splits combined for full-sequence constellation plotting.
+
+    A custom ``dataset_path`` takes precedence over the built-in name.
 
     Returns:
         full_input: np.ndarray of shape [N, 2] (I, Q)
         full_output: np.ndarray of shape [N, 2] (I, Q)
     """
     from modules.data_collector import load_dataset
-    X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(dataset_name)
+    source = {'dataset_path': dataset_path} if dataset_path else {'dataset_name': dataset_name}
+    X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(**source)
     full_input = np.concatenate([X_train, X_val, X_test], axis=0)
     full_output = np.concatenate([y_train, y_val, y_test], axis=0)
     return full_input, full_output
@@ -113,16 +116,17 @@ def get_plot_dir_train_pa(dataset_name, pa_model_id):
     return os.path.join('plots', dataset_name, 'train_pa', pa_model_id)
 
 
-def get_plot_dir_train_dpd(dataset_name, pa_model_id, dpd_model_id):
-    return os.path.join('plots', dataset_name, 'train_dpd', pa_model_id, dpd_model_id)
+# Figures of a DPD belong to one dataset, PA and quantization label; a DPD id alone does not name them.
+def get_plot_dir_train_dpd(dataset_name, pa_model_id, dpd_model_id, quant_label=''):
+    return os.path.join('plots', dataset_name, 'train_dpd', pa_model_id, quant_label, dpd_model_id)
 
 
-def get_plot_dir_run_dpd(dataset_name, dpd_model_id):
-    return os.path.join('plots', dataset_name, 'run_dpd', dpd_model_id)
+def get_plot_dir_run_dpd(dataset_name, pa_model_id, dpd_model_id, quant_label=''):
+    return os.path.join('plots', dataset_name, 'run_dpd', pa_model_id, quant_label, dpd_model_id)
 
 
-def get_plot_dir_compare(dataset_name, dpd_model_id):
-    return os.path.join('plots', dataset_name, 'compare', dpd_model_id)
+def get_plot_dir_compare(dataset_name, pa_model_id, dpd_model_id, quant_label=''):
+    return os.path.join('plots', dataset_name, 'compare', pa_model_id, quant_label, dpd_model_id)
 
 
 # ===========================================================================
@@ -1346,19 +1350,19 @@ def compute_global_limits(epoch_cache, constants, step, spec):
 
 
 def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
-                                fixed_limits, demod=None,
-                                full_const_data=None):
+                                fixed_limits, demod=None, best_epoch=None):
     """Re-render all cached epoch plots and best plots with fixed axis limits.
 
     Args:
         plot_dir: Base plot directory.
-        epoch_cache: {epoch: {'val': prediction, 'test': prediction}}
+        epoch_cache: {epoch: {'val': prediction, 'test': prediction,
+                              'full': that epoch's full-sequence signals or None}}
         constants: Dict with ground_truth, input_data, pa_only arrays.
         step: 'train_pa' or 'train_dpd'
         spec: Signal spec dict.
         fixed_limits: Dict from compute_global_limits.
         demod: Demodulator instance for constellation plots.
-        full_const_data: Full-sequence constellation data for APA datasets.
+        best_epoch: Epoch of the saved checkpoint, redrawn into best/.
     """
     print("Re-rendering epoch plots with fixed axis limits...")
     for epoch, preds in sorted(epoch_cache.items()):
@@ -1373,7 +1377,7 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                     generate_epoch_plots_train_pa(
                         plot_dir, epoch, pred, gt, inp, split, spec,
                         demod=demod, fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=preds.get('full'),
                         rerender=True)
                 elif step == 'train_dpd':
                     pa_only = constants.get(f'pa_only_{split}')
@@ -1381,19 +1385,13 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                         plot_dir, epoch, pred, gt, split, spec,
                         demod=demod, pa_only_prediction=pa_only,
                         fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=preds.get('full'),
                         rerender=True)
             except Exception as e:
                 print(f"  Warning: Re-render failed for epoch {epoch} {split}: {e}")
 
     # Also re-render best plots with fixed limits
-    best_epoch = None
-    best_key = None
-    for epoch in sorted(epoch_cache.keys(), reverse=True):
-        # Use the last cached epoch as proxy for best (best is always a cached epoch)
-        best_epoch = epoch
-        break
-    if best_epoch is not None:
+    if best_epoch in epoch_cache:
         for split in ['val', 'test']:
             pred = epoch_cache[best_epoch].get(split)
             gt = constants.get(f'{split}_ground_truth')
@@ -1405,7 +1403,7 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                     generate_epoch_plots_train_pa(
                         plot_dir, best_epoch, pred, gt, inp, split, spec,
                         demod=demod, subfolder='best', fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=epoch_cache[best_epoch].get('full'),
                         rerender=True)
                 elif step == 'train_dpd':
                     pa_only = constants.get(f'pa_only_{split}')
@@ -1413,7 +1411,7 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                         plot_dir, best_epoch, pred, gt, split, spec,
                         demod=demod, subfolder='best', pa_only_prediction=pa_only,
                         fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=epoch_cache[best_epoch].get('full'),
                         rerender=True)
             except Exception as e:
                 print(f"  Warning: Re-render best failed for {split}: {e}")
@@ -1424,7 +1422,14 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
 # GIF Animation Generator
 # ===========================================================================
 
-def generate_epoch_gifs(plot_dir, gif_duration=5.0):
+def _epoch_dirs(epochs_dir, epochs=None):
+    """Sorted names of the epoch folders; only those of ``epochs`` when given."""
+    names = sorted(d for d in os.listdir(epochs_dir)
+                   if d.startswith('epoch_') and os.path.isdir(os.path.join(epochs_dir, d)))
+    return names if epochs is None else [d for d in names if d in {f'epoch_{e:04d}' for e in epochs}]
+
+
+def generate_epoch_gifs(plot_dir, gif_duration=5.0, epochs=None):
     """Generate GIF animations for each plot type across all epochs.
 
     Scans history/epochs/ for epoch directories, collects PNGs by plot type,
@@ -1433,6 +1438,7 @@ def generate_epoch_gifs(plot_dir, gif_duration=5.0):
     Args:
         plot_dir: Base plot directory (contains history/epochs/).
         gif_duration: Total animation duration in seconds.
+        epochs: Epochs of this run. An earlier, longer run of the same model may have left more folders.
     """
     from PIL import Image
 
@@ -1443,10 +1449,7 @@ def generate_epoch_gifs(plot_dir, gif_duration=5.0):
         return
 
     # Discover sorted epoch directories
-    epoch_dirs = sorted([
-        d for d in os.listdir(epochs_dir)
-        if os.path.isdir(os.path.join(epochs_dir, d)) and d.startswith('epoch_')
-    ])
+    epoch_dirs = _epoch_dirs(epochs_dir, epochs)
     if len(epoch_dirs) < 2:
         return
 
@@ -1513,11 +1516,11 @@ def generate_epoch_gifs(plot_dir, gif_duration=5.0):
 # Interactive HTML Dashboard
 # ===========================================================================
 
-def generate_dashboard_html(plot_dir, step, metadata):
+def generate_dashboard_html(plot_dir, step, metadata, epochs=None):
     """Generate interactive HTML dashboard for epoch plot browsing.
 
     Creates history/dashboard.html that displays all epoch plots with a
-    slider to scrub through training history.
+    slider to scrub through training history. ``epochs`` as in generate_epoch_gifs.
     """
     import base64
     import re as regex
@@ -1530,10 +1533,7 @@ def generate_dashboard_html(plot_dir, step, metadata):
         return
 
     # Discover epoch directories
-    epoch_dirs = sorted([
-        d for d in os.listdir(epochs_dir)
-        if os.path.isdir(os.path.join(epochs_dir, d)) and d.startswith('epoch_')
-    ])
+    epoch_dirs = _epoch_dirs(epochs_dir, epochs)
     if not epoch_dirs:
         print("Warning: No epoch directories found, skipping dashboard generation.")
         return
