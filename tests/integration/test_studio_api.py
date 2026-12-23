@@ -282,6 +282,17 @@ def test_artifact_download_by_id_only(client, session):
     assert client.get("/api/v1/results/run-none").status_code == 404
 
 
+def test_the_event_stream_of_a_deleted_run_closes(client, session, monkeypatch):
+    store, app = client.app.state.store, client.app
+    run_id = store.list_runs(limit=1)[0].run_id
+    known = [store.get_run(run_id)]                                # known when the stream opens, gone afterwards
+    monkeypatch.setattr(store, "get_run", lambda _run_id: known.pop() if known else None)
+    deadline = time.monotonic() + 5
+    monkeypatch.setattr(app.state, "stopping", lambda: time.monotonic() > deadline, raising=False)
+    assert client.get(f"/api/v1/runs/{run_id}/events").status_code == 200
+    assert time.monotonic() < deadline, "the stream stayed open"
+
+
 def test_cancel_through_api(client, session):
     r = client.post("/api/v1/runs", json={"config": smoke_config(epochs=40)})
     run_id = r.json()["run_id"]

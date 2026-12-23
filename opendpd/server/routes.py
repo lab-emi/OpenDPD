@@ -861,7 +861,9 @@ async def events_stream(run_id: str, request: Request, after: int = Query(0, ge=
                 cursor = e.seq
                 yield f"id: {e.seq}\nevent: {e.type.value}\ndata: {e.model_dump_json()}\n\n"
             record = await asyncio.to_thread(store.get_run, run_id)
-            if record is not None and record.status in TERMINAL_STATUSES and not await asyncio.to_thread(store.events_after, run_id, cursor, 1):
+            if record is None:                  # deleted meanwhile; the client's next request says so
+                return
+            if record.status in TERMINAL_STATUSES and not await asyncio.to_thread(store.events_after, run_id, cursor, 1):
                 yield f"event: end\ndata: {json.dumps({'status': record.status.value, 'last_seq': cursor})}\n\n"
                 return
             if events:
