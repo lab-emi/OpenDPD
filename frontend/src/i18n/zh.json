@@ -1939,5 +1939,9 @@
   "form.loaded.discard": "从头开始",
   "form.loaded.settings": "{source} 的设置",
   "form.import.edit": "在表单中编辑",
-  "results.detail.baselines.synthetic_without_dpd": "无 DPD 的合成 PA"
+  "results.detail.baselines.synthetic_without_dpd": "无 DPD 的合成 PA",
+  "arena.cancel": "取消评测",
+  "arena.cancel.confirm": "取消此次评测？它将没有得分；再次提交会从头开始。",
+  "arena.cancelled": "用户在评测完成前取消了它。",
+  "arena.trainingOf": "第 {n} 次训练，共 {total} 次"
 }

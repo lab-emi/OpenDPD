@@ -1939,5 +1939,9 @@
   "form.loaded.discard": "最初から設定",
   "form.loaded.settings": "{source} の設定",
   "form.import.edit": "フォームで編集",
-  "results.detail.baselines.synthetic_without_dpd": "DPD なしの合成 PA"
+  "results.detail.baselines.synthetic_without_dpd": "DPD なしの合成 PA",
+  "arena.cancel": "評価をキャンセル",
+  "arena.cancel.confirm": "この評価をキャンセルしますか？スコアは付かず、再提出すると最初から始まります。",
+  "arena.cancelled": "評価の完了前にユーザーがキャンセルしました。",
+  "arena.trainingOf": "学習 {n} / {total}"
 }

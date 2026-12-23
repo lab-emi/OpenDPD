@@ -1939,5 +1939,9 @@
   "form.loaded.discard": "Ricomincia da zero",
   "form.loaded.settings": "Impostazioni di {source}",
   "form.import.edit": "Modifica nel modulo",
-  "results.detail.baselines.synthetic_without_dpd": "PA sintetico senza DPD"
+  "results.detail.baselines.synthetic_without_dpd": "PA sintetico senza DPD",
+  "arena.cancel": "Annulla valutazione",
+  "arena.cancel.confirm": "Annullare questa valutazione? Termina senza punteggio e un nuovo invio ricomincia da capo.",
+  "arena.cancelled": "Annullata dall’utente prima del completamento della valutazione.",
+  "arena.trainingOf": "Addestramento {n} di {total}"
 }

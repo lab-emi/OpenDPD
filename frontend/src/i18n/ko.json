@@ -1939,5 +1939,9 @@
   "form.loaded.discard": "처음부터 시작",
   "form.loaded.settings": "{source} 설정",
   "form.import.edit": "양식에서 편집",
-  "results.detail.baselines.synthetic_without_dpd": "DPD 미적용 합성 PA"
+  "results.detail.baselines.synthetic_without_dpd": "DPD 미적용 합성 PA",
+  "arena.cancel": "평가 취소",
+  "arena.cancel.confirm": "이 평가를 취소하시겠습니까? 점수 없이 종료되며, 다시 제출하면 처음부터 시작합니다.",
+  "arena.cancelled": "평가가 완료되기 전에 사용자가 취소했습니다.",
+  "arena.trainingOf": "학습 {n} / {total}"
 }

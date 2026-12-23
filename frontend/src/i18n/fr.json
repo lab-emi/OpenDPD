@@ -1939,5 +1939,9 @@
   "form.loaded.discard": "Repartir de zéro",
   "form.loaded.settings": "Réglages de {source}",
   "form.import.edit": "Modifier dans le formulaire",
-  "results.detail.baselines.synthetic_without_dpd": "PA synthétique sans DPD"
+  "results.detail.baselines.synthetic_without_dpd": "PA synthétique sans DPD",
+  "arena.cancel": "Annuler l’évaluation",
+  "arena.cancel.confirm": "Annuler cette évaluation ? Elle se termine sans score et une nouvelle soumission repart du début.",
+  "arena.cancelled": "Annulée par l’utilisateur avant la fin de l’évaluation.",
+  "arena.trainingOf": "Entraînement {n} sur {total}"
 }

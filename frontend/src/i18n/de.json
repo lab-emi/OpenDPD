@@ -1939,5 +1939,9 @@
   "form.loaded.discard": "Neu beginnen",
   "form.loaded.settings": "Einstellungen von {source}",
   "form.import.edit": "Im Formular bearbeiten",
-  "results.detail.baselines.synthetic_without_dpd": "Synthetischer PA ohne DPD"
+  "results.detail.baselines.synthetic_without_dpd": "Synthetischer PA ohne DPD",
+  "arena.cancel": "Auswertung abbrechen",
+  "arena.cancel.confirm": "Diese Auswertung abbrechen? Sie endet ohne Punktzahl, und eine neue Einreichung beginnt von vorn.",
+  "arena.cancelled": "Vor Abschluss der Auswertung vom Benutzer abgebrochen.",
+  "arena.trainingOf": "Training {n} von {total}"
 }

@@ -1939,5 +1939,9 @@
   "form.loaded.discard": "Opnieuw beginnen",
   "form.loaded.settings": "Instellingen van {source}",
   "form.import.edit": "In het formulier bewerken",
-  "results.detail.baselines.synthetic_without_dpd": "Synthetische PA zonder DPD"
+  "results.detail.baselines.synthetic_without_dpd": "Synthetische PA zonder DPD",
+  "arena.cancel": "Evaluatie annuleren",
+  "arena.cancel.confirm": "Deze evaluatie annuleren? Ze eindigt zonder score en een nieuwe inzending begint opnieuw.",
+  "arena.cancelled": "Geannuleerd door de gebruiker voordat de evaluatie klaar was.",
+  "arena.trainingOf": "Training {n} van {total}"
 }

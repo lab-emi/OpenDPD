@@ -5,12 +5,12 @@ import { Alert, Box, Button, ButtonBase, Checkbox, Chip, FormControlLabel, Linea
 import { useState } from 'react'
 import { Link as RouterLink, useLocation, useSearchParams } from 'react-router'
 import { API } from '@/api/client'
-import { useArena, useArenaBoard, useArenaSubmissions, useSubmitArena, type ArenaBoard, type ArenaBudget, type ArenaCatalog, type ArenaRanking, type ArenaRow } from '@/api/arena'
+import { arenaPosition, arenaRemaining, useArena, useArenaBoard, useArenaSubmissions, useCancelArena, useSubmitArena, type ArenaBoard, type ArenaBudget, type ArenaCatalog, type ArenaMark, type ArenaRanking, type ArenaRow, type ArenaSubmission } from '@/api/arena'
 import { BackbonePicker, type BackboneEntry } from '@/components/BackbonePicker'
 import { ArenaConfigurationTable, ArenaTradeoffs } from '@/components/ArenaTradeoffs'
 import { DownloadLink } from '@/components/DownloadLink'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
-import { formatDateTime, formatNumber, message, t, type MessageKey } from '@/i18n'
+import { formatDateTime, formatDuration, formatNumber, message, t, type MessageKey } from '@/i18n'
 import { useStudioColors } from '@/theme'
 import { isArenaExcluded } from '@/utils/arenaPareto'
 
@@ -267,6 +267,30 @@ function CaseMetrics({ cases }: { cases: NonNullable<ArenaRow['cases']> }) {
   </Stack></Box>
 }
 
+/** The trainings done so far and, once this page has watched a few epochs, the time left. Each takes about the same time per epoch. */
+function TrainingLeft({ submission, catalog, at }: { submission: ArenaSubmission; catalog: ArenaCatalog; at: number }) {
+  const [first, setFirst] = useState<ArenaMark | null>(null)
+  const position = arenaPosition(submission, catalog.protocol)
+  if (!position) return null
+  const now = { epoch: position.training * position.epochs + position.epoch, at }
+  if (!first || now.epoch < first.epoch) setFirst(now)
+  const seconds = first && arenaRemaining(first, now, position.trainings * position.epochs)
+  return <Typography variant="body2">{t('arena.trainingOf', { n: position.training + 1, total: position.trainings })}{seconds !== null ? ` · ${t('live.left', { time: formatDuration(seconds) })}` : ''}</Typography>
+}
+
+function CancelSubmission({ id }: { id: string }) {
+  const cancel = useCancelArena()
+  const [confirming, setConfirming] = useState(false)
+  return <>
+    {confirming ? <Stack direction="row" useFlexGap sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+      <Typography variant="body2">{t('arena.cancel.confirm')}</Typography>
+      <Button size="small" color="error" variant="contained" disabled={cancel.isPending} onClick={() => cancel.mutate(id, { onSettled: () => setConfirming(false) })}>{t('arena.cancel')}</Button>
+      <Button size="small" onClick={() => setConfirming(false)}>{t('common.back')}</Button>
+    </Stack> : <Button size="small" color="error" sx={{ alignSelf: 'flex-start' }} onClick={() => setConfirming(true)}>{t('arena.cancel')}</Button>}
+    {cancel.isError && <ErrorState error={cancel.error} />}
+  </>
+}
+
 function Submit({ catalog, board }: { catalog: ArenaCatalog; board: ArenaBoard }) {
   const backbones = catalog.backbones.filter(item => !isArenaExcluded(item.key))
   const [backbone, setBackbone] = useState(backbones.find(item => item.key === 'gru')?.key ?? backbones[0]?.key ?? '')
@@ -316,8 +340,10 @@ function Submit({ catalog, board }: { catalog: ArenaCatalog; board: ArenaBoard }
         <Typography variant="caption" color="text.secondary">{item.request.backbone} · {item.request.board_id}{item.created_at ? ` · ${formatDateTime(item.created_at)}` : ''}</Typography>
         {['queued', 'running'].includes(item.status) && <LinearProgress aria-label={t('arena.progress')} />}
         {item.progress && <Typography variant="body2" role="status">{message(item.progress.message) || item.progress.phase}{!catalog.backbones.find(option => option.key === item.request.backbone)?.deterministic && item.progress.epoch != null && item.progress.epochs != null ? ` · ${item.progress.epoch} / ${item.progress.epochs}` : ''}{item.progress.completed_cases != null && item.progress.expected_cases != null ? ` · ${t('arena.conditions')}: ${item.progress.completed_cases} / ${item.progress.expected_cases}` : ''}</Typography>}
+        <TrainingLeft submission={item} catalog={catalog} at={submissions.dataUpdatedAt} />
         {item.protocol_sha256 !== catalog.protocol.protocol_sha256 && <Alert severity="info">{t('arena.protocolMismatch')}</Alert>}
-        {item.error && <Alert severity="error">{message(item.error)}</Alert>}
+        {item.error && <Alert severity={item.status === 'interrupted' ? 'warning' : 'error'}>{message(item.error)}</Alert>}
+        {['queued', 'running'].includes(item.status) && <CancelSubmission id={item.submission_id} />}
         <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>{item.protocol_sha256 === catalog.protocol.protocol_sha256 && <Button component={RouterLink} to={boardLink(item.request.board_id)} size="small">{t('arena.rank')}</Button>}<DownloadLink href={`${API}/arena/submissions/${encodeURIComponent(item.submission_id)}`} download>{t('arena.download')}</DownloadLink></Stack>
       </Stack></Paper>)}
     </Stack></Paper>
