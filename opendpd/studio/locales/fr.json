@@ -882,5 +882,6 @@
   "{condition} · ≤{budget} parameters · seed {seed} · deterministic fit completed": "{condition} · ≤{budget} paramètres · graine {seed} · ajustement déterministe terminé",
   "Frozen PA cascade test: {condition} · ≤{budget} parameters · seed {seed}": "Test en cascade avec PA figé : {condition} · ≤{budget} paramètres · graine {seed}",
   "Verifying frozen PA and training/validation data: {condition}": "Vérification du PA figé et des données d'entraînement/validation : {condition}",
-  "Evaluation complete": "Évaluation terminée"
+  "Evaluation complete": "Évaluation terminée",
+  "predistorted": "prédistordu"
 }

@@ -882,5 +882,6 @@
   "{condition} · ≤{budget} parameters · seed {seed} · deterministic fit completed": "{condition} · 参数量 ≤{budget} · 随机种子 {seed} · 确定性拟合已完成",
   "Frozen PA cascade test: {condition} · ≤{budget} parameters · seed {seed}": "冻结 PA 级联测试：{condition} · 参数量 ≤{budget} · 随机种子 {seed}",
   "Verifying frozen PA and training/validation data: {condition}": "正在校验冻结的 PA 与训练/验证数据：{condition}",
-  "Evaluation complete": "评测完成"
+  "Evaluation complete": "评测完成",
+  "predistorted": "预失真信号"
 }

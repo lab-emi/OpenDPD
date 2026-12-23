@@ -882,5 +882,6 @@
   "{condition} · ≤{budget} parameters · seed {seed} · deterministic fit completed": "{condition} · ≤{budget} parameters · seed {seed} · deterministische fit voltooid",
   "Frozen PA cascade test: {condition} · ≤{budget} parameters · seed {seed}": "Cascadetest met bevroren PA: {condition} · ≤{budget} parameters · seed {seed}",
   "Verifying frozen PA and training/validation data: {condition}": "Bevroren PA en trainings-/validatiegegevens controleren: {condition}",
-  "Evaluation complete": "Evaluatie voltooid"
+  "Evaluation complete": "Evaluatie voltooid",
+  "predistorted": "voorvervormd"
 }
