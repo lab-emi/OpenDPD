@@ -34,7 +34,16 @@ def test_a_failed_artifact_download_is_tried_again_and_the_last_attempt_decides(
         assert "continue-on-error" not in steps[second]
         assert all("if: steps.download.outcome == 'failure'\n" in s for s in steps[first + 1:second + 1])
         assert re.search(r"\bsleep \d+", steps[second - 1])
-        inputs = [re.search(r"uses: .*\n +with:\n +name: .*\n +path: .*", steps[i])[0] for i in (first, second)]
+        upload = next(s for s in steps if "id: distribution\n" in s)
+        assert "actions/upload-artifact@" in upload and "if-no-files-found: error" in upload
+        uploaded = "${{ steps.distribution.outputs.artifact-id }}"
+        reference = uploaded if name == "ci.yml" else "${{ needs.build.outputs.artifact_id }}"
+        if name == "publish.yml":
+            assert f"artifact_id: {uploaded}" in _read(name)
+        check = steps[first - 1]
+        assert f"ARTIFACT_ID: {reference}" in check and '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]' in check
+        inputs = [re.search(r"uses: .*\n +with:\n +artifact-ids: .*\n +path: .*", steps[i])[0] for i in (first, second)]
+        assert f"artifact-ids: {reference}\n" in inputs[0], name
         assert inputs[0] == inputs[1], name
 
 
