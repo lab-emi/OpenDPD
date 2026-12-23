@@ -337,7 +337,9 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
     ? { ...(config?.pa_reference?.seed_policy === 'fixed_surrogate' ? {} : { seed: paTraining.seed ?? 0 }), frameLength: paTraining.frame_length } : null
   const paDiffers = (key: keyof FormState) => paValues?.[key] !== undefined && paValues[key] !== (key === 'seed' ? config?.training?.seed : config?.training?.frame_length)
   const paText = (key: keyof FormState) => paDiffers(key) ? t('form.paMatch.field', { value: paValues![key]! }) : ''
-  const errors = (report?.errors ?? []).filter((e) => !(paValues && e.field === 'training'))
+  // Until a PA model is chosen, the field asks for it; the missing reference is no error of the user yet.
+  const needsPA = !imported && task === 'train_dpd' && !form.paRunId
+  const errors = (report?.errors ?? []).filter((e) => !(paValues && e.field === 'training') && !(needsPA && e.field === 'config' && e.message.includes('requires pa_reference')))
   const paramIssues = (name: string) => (report?.errors ?? []).filter((e) => e.field === `model.parameters.${name}`)
   const set = (key: keyof FormState) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, [key]: e.target.value }))
   const setParam = (name: string) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, params: { ...f.params, [name]: e.target.value } }))
@@ -507,7 +509,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
           )}
           {(task === 'train_dpd' || task === 'run_dpd') && (
             <Grid size={{ xs: 12, md: 6 }}>
-              <TextField select fullWidth required={task === 'train_dpd'} label={t(task === 'run_dpd' ? 'testing.surrogate' : 'form.paRun')} value={form.paRunId} onChange={set('paRunId')} slotProps={task === 'run_dpd' ? { select: { displayEmpty: true }, inputLabel: { shrink: true } } : undefined} error={issuesFor('paRunId').length > 0} helperText={errorText('paRunId') || (task === 'run_dpd' ? t('testing.surrogate.help') : paRuns.length === 0 ? t('form.paRun.none') : t('form.paRun.help'))}>
+              <TextField select fullWidth required={task === 'train_dpd'} label={t(task === 'run_dpd' ? 'testing.surrogate' : 'form.paRun')} value={form.paRunId} onChange={set('paRunId')} slotProps={task === 'run_dpd' ? { select: { displayEmpty: true }, inputLabel: { shrink: true } } : undefined} error={issuesFor('paRunId').length > 0} helperText={errorText('paRunId') || (task === 'run_dpd' ? t('testing.surrogate.help') : paRuns.length === 0 ? t('form.paRun.none') : t(needsPA ? 'form.paRun.choose' : 'form.paRun.help'))}>
                 {task === 'run_dpd' && <MenuItem value="">{t('testing.trainingSurrogate')}</MenuItem>}
                 {paRuns.map((r) => (
                   <MenuItem key={r.run_id} value={r.run_id}>

@@ -1991,5 +1991,6 @@
   "form.quickFirst.mps": "Zuerst ist „Schneller Probelauf“ ({quick} Epochen) gewählt: Er zeigt, dass der gesamte Ablauf funktioniert, seine Ergebnisse sind aber kein Benchmark. Das vollständige Training ({full} Epochen) ist jederzeit unter den Starteinstellungen wählbar. Es dauert länger, kann aber die Apple-GPU dieses Macs nutzen; die Seite des Laufs zeigt die Restzeit.",
   "form.paMatch": "Dieser DPD-Lauf muss dieselben Werte wie sein PA-Modell haben ({values}). Übernehmen Sie diese Werte oder trainieren Sie ein PA-Modell mit den Werten dieses Formulars.",
   "form.paMatch.apply": "Werte des PA-Modells übernehmen",
-  "form.paMatch.field": "Das PA-Modell wurde mit {value} trainiert."
+  "form.paMatch.field": "Das PA-Modell wurde mit {value} trainiert.",
+  "form.paRun.choose": "Wählen Sie ein PA-Modell, um fortzufahren. Das DPD-Training benötigt einen erfolgreichen PA-Lauf auf demselben Datensatz."
 }

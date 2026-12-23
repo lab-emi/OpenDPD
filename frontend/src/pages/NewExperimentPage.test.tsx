@@ -721,10 +721,18 @@ test('DPD training requires a PA model and only offers DPD starting settings', a
     'GET /api/v1/datasets': () => [datasetMock.data],
     'GET /api/v1/system/capabilities': () => caps,
     'GET /api/v1/runs': () => [{ ...runQueued.data, run_id: 'pa-ready', name: 'Ready PA', task: 'train_pa', status: 'succeeded', dataset_id: datasetMock.data.dataset_id }],
-    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+    'POST /api/v1/experiments/validate': (_url, init) => {
+      const { config } = JSON.parse(String(init.body)) as { config: { pa_reference?: object } }
+      const message = config.pa_reference ? null : 'Value error, train_dpd requires pa_reference (a compatible PA surrogate run)'
+      return { ok: !message, errors: message ? [{ field: 'config', message, hint: null }] : [], warnings: [], resolved: null }
+    },
   })
   renderWithProviders(<NewExperimentPage />, { route: '/experiments/new?task=train_dpd' })
-  await screen.findByText('Configuration is valid')
+  await waitFor(() => expect(calls.some((call) => call.path === '/api/v1/experiments/validate')).toBe(true))
+  await waitFor(() => expect(screen.queryByText('Checking configuration…')).not.toBeInTheDocument())
+  expect(screen.getByRole('combobox', { name: /^Trained PA model/ })).toHaveAccessibleDescription(/^Choose a PA model to continue/)
+  expect(screen.queryByText('Fix the following before submitting')).not.toBeInTheDocument()
+  expect(screen.queryByText(/pa_reference/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
   await userEvent.click(screen.getByRole('combobox', { name: /^Trained PA model/ }))
   await userEvent.click(screen.getByRole('option', { name: 'Ready PA' }))

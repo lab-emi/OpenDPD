@@ -1991,5 +1991,6 @@
   "form.quickFirst.mps": "L’essai rapide ({quick} époques) est sélectionné en premier : il montre que tout le processus fonctionne, mais ses résultats ne sont pas un benchmark. Vous pouvez choisir l’entraînement complet ({full} époques) dans les réglages de départ à tout moment. Il dure plus longtemps, mais peut utiliser le GPU Apple de ce Mac ; la page de l’exécution affiche le temps restant.",
   "form.paMatch": "Cette exécution DPD doit avoir les mêmes valeurs que son modèle PA ({values}). Reprenez ces valeurs ou entraînez un modèle PA avec celles de ce formulaire.",
   "form.paMatch.apply": "Reprendre les valeurs du modèle PA",
-  "form.paMatch.field": "Le modèle PA a été entraîné avec {value}."
+  "form.paMatch.field": "Le modèle PA a été entraîné avec {value}.",
+  "form.paRun.choose": "Choisissez un modèle PA pour continuer. L’entraînement DPD a besoin d’une exécution PA réussie sur le même jeu de données."
 }

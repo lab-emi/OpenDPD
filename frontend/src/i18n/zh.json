@@ -1991,5 +1991,6 @@
   "form.quickFirst.mps": "先选择快速试跑（{quick} 个 epoch）：它用于确认整个流程可以运行，结果不用于基准比较。您可以随时在“起始配置”中选择完整训练（{full} 个 epoch）。完整训练耗时更长，但可以使用这台 Mac 的 Apple GPU；运行页面会显示剩余时间。",
   "form.paMatch": "此 DPD 运行必须与其 PA 模型使用相同的值（{values}）。请采用这些值，或用此表单中的值训练一个 PA 模型。",
   "form.paMatch.apply": "采用 PA 模型的值",
-  "form.paMatch.field": "PA 模型训练时使用的值为 {value}。"
+  "form.paMatch.field": "PA 模型训练时使用的值为 {value}。",
+  "form.paRun.choose": "请选择一个 PA 模型以继续。DPD 训练需要同一数据集上一次成功的 PA 运行。"
 }

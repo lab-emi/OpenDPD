@@ -1991,5 +1991,6 @@
   "form.quickFirst.mps": "Quick trial ({quick} epochs) is selected first: it shows that the whole workflow runs, but its results are not a benchmark. You can choose Full training ({full} epochs) under Starting settings at any time. It takes longer, but it can use the Apple GPU of this Mac; the run page shows the time left.",
   "form.paMatch": "This DPD run must have the same values as its PA model ({values}). Use these values, or train a PA model with the values of this form.",
   "form.paMatch.apply": "Use the values of the PA model",
-  "form.paMatch.field": "The PA model was trained with {value}."
+  "form.paMatch.field": "The PA model was trained with {value}.",
+  "form.paRun.choose": "Choose a PA model to continue. DPD training needs a succeeded PA run on the same dataset."
 }
