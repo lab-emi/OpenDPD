@@ -5,7 +5,6 @@ __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 import os
 import pandas as pd
 import torch
-from modules.paths import create_folder
 from project import Project
 from steps.networks import build_network, load_weights, to_device
 from utils.util import count_net_params
@@ -27,9 +26,6 @@ def main(proj: Project):
         _, _, _, _, X_test, _ = load_dataset(dataset_path=proj.dataset_path)
     else:
         _, _, _, _, X_test, _ = load_dataset(dataset_name=proj.dataset_name)
-
-    # Create DPD Output Folder
-    create_folder(['dpd_out'])
 
     ###########################################################################################################
     # Network Settings
@@ -80,13 +76,16 @@ def main(proj: Project):
     # Export Pre-distorted PA Inputs using the Test Set Data
     ###########################################################################################################
     pa_in = pd.DataFrame({'I': X_test[:, 0], 'Q': X_test[:, 1], 'I_dpd': dpd_out[:, 0], 'Q_dpd': dpd_out[:, 1]})
-    path_file_pa_in = os.path.join('dpd_out', dpd_model_id + '.csv')
-    if proj.args.quant:
-        path_file_pa_in = os.path.join('dpd_out', proj.args.quant_dir_label, dpd_model_id + '.csv')
-        if not os.path.exists(os.path.join('dpd_out', proj.args.quant_dir_label)):
-            os.makedirs(os.path.join('dpd_out', proj.args.quant_dir_label))
-    pa_in.to_csv(path_file_pa_in, index=False)
-    print("DPD outputs saved to the ./dpd_out folder.")
+    # The signal belongs to one dataset, PA and quantization label; a DPD id alone does not name them
+    quant_label = proj.args.quant_dir_label if proj.args.quant else ''
+    dir_pa_in = os.path.join('dpd_out', proj.dataset_name, pa_model_id.split('_P_')[0], quant_label)
+    os.makedirs(dir_pa_in, exist_ok=True)
+    proj.path_dpd_out = os.path.join(dir_pa_in, dpd_model_id + '.csv')
+    pa_in.to_csv(proj.path_dpd_out, index=False)
+    print("DPD outputs saved to: ", proj.path_dpd_out)
+    path_old_layout = os.path.join('dpd_out', quant_label, dpd_model_id + '.csv')
+    if os.path.exists(path_old_layout):
+        print(f"Warning: {path_old_layout} comes from an earlier version and was not updated.")
 
     ###########################################################################################################
     # Plotting

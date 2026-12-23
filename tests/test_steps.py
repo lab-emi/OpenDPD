@@ -1,6 +1,7 @@
 """The four pipeline steps (steps/*.py) must agree on the networks they build and the files they write."""
 
 import inspect
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -111,3 +112,37 @@ def test_redrawn_epoch_plots_show_their_own_epoch(workdir, monkeypatch, step):
             np.testing.assert_array_equal(actual, expected, err_msg=f"epoch {key}")
     np.testing.assert_array_equal(redrawn["best"][1], redrawn[best][1])
     assert not np.array_equal(redrawn[0][1], redrawn[3][1])
+
+
+def test_exports_of_other_datasets_pas_and_labels_are_kept(workdir, capsys):
+    """The export goes to a real PA, so another dataset, PA or quantization label must never replace it."""
+    dpd = dict(DPD_backbone="qgru", DPD_hidden_size=4, **FRAMES)
+    quantized = dict(quant=True, quant_dir_label="w16a16")
+
+    def export(dataset, **options):
+        opendpd.train_dpd(**dataset, **options, **BUDGET)
+        path = Path(opendpd.run_dpd(**dataset, **options)["output_path"])
+        assert path.is_file()
+        return path
+
+    built_in, custom = dict(dataset_name=SMOKE_DATASET), dict(dataset_path=str(REPO_ROOT / "datasets" / SMOKE_DATASET),
+                                                              dataset_name="Mine")
+    other_pa = dict(PA_backbone="dgru", PA_hidden_size=4)
+    opendpd.train_pa(**built_in, **PA, **FRAMES, **BUDGET)
+    opendpd.train_pa(**built_in, **other_pa, **FRAMES, **BUDGET)
+    opendpd.train_pa(**custom, **PA, **FRAMES, **BUDGET)
+
+    first = export(built_in, **dpd, **PA)
+    signal = first.read_bytes()
+    exports = [first, export(built_in, **dpd, **other_pa), export(custom, **dpd, **PA),
+               export(built_in, **dpd, **PA, **quantized)]
+    assert first.read_bytes() == signal
+    assert sorted(p.resolve() for p in exports) == [p.resolve() for p in _exports(workdir)]
+    folder = Path("dpd_out", SMOKE_DATASET, "PA_S_0_M_GRU_H_4_F_50")
+    assert first.parent == folder and exports[3].parent == folder / "w16a16"
+
+    capsys.readouterr()
+    old_layout = Path("dpd_out", first.name)
+    old_layout.write_text("a signal from an earlier version")
+    opendpd.run_dpd(**built_in, **dpd, **PA)
+    assert f"{old_layout} comes from an earlier version" in capsys.readouterr().out
