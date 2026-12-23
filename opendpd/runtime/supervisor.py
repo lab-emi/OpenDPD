@@ -13,6 +13,7 @@ Responsibilities (plan S03):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -219,7 +220,7 @@ class Supervisor:
             raise RuntimeError("the service is shutting down and no longer accepts runs")
         with self._lock:
             if idempotency_key:
-                existing = self.store.find_idempotent(idempotency_key)
+                existing = self.store.find_idempotent(idempotency_key) or self._made_elsewhere(idempotency_key)
                 if existing is not None:
                     experiments.require_same_config(self.ws, existing, config)
                     return existing
@@ -231,6 +232,16 @@ class Supervisor:
             self.store.append_event(record.run_id, RunEventType.status, {"from": None, "to": "queued"})
         self._wake.set()
         return record
+
+    def _made_elsewhere(self, idempotency_key: str) -> Optional[RunRecord]:
+        """A run of the command line or a package with this key that is not in the index yet."""
+        for run_id in set(self.ws.list_run_ids()) - set(self.store.run_ids()):
+            with contextlib.suppress(Exception):         # a half-written record, as in index_workspace
+                record = experiments.load_run(self.ws, run_id)
+                if record.idempotency_key == idempotency_key:
+                    self.index_workspace(run_id)
+                    return record
+        return None
 
     def cancel(self, run_id: str) -> RunRecord:
         """Idempotent. Queued runs are cancelled at once; running runs enter

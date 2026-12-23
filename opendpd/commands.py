@@ -433,15 +433,17 @@ def cmd_validate(args) -> int:
 def cmd_run(args) -> int:
     from opendpd.schemas import RunStatus
     from opendpd.services.experiments import create_run, execute_run, load_result
+    from opendpd.services.removal import is_indexed
     from opendpd.services.workspace import Workspace
 
     config = _load_config(args)
     ws = Workspace.open(Path(args.workspace))
     record = create_run(ws, config, name=args.name, idempotency_key=args.idempotency_key)
     text = sys.stderr if args.json else sys.stdout      # with --json, stdout carries the JSON document only
-    if record.status != RunStatus.queued:
+    in_studio = args.idempotency_key and record.status == RunStatus.queued and is_indexed(ws, record.run_id)
+    if record.status != RunStatus.queued or in_studio:
         print(f"run {record.run_id} already exists for idempotency key {args.idempotency_key!r} "
-              f"(status {record.status.value})", file=text)
+              f"(status {record.status.value}{', it waits in Studio' if in_studio else ''})", file=text)
     else:
         print(f"run {record.run_id} created in {ws.run_dir(record.run_id)}", file=text)
         with contextlib.redirect_stdout(text):        # the legacy trainer prints progress to stdout

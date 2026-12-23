@@ -505,6 +505,16 @@ def create_run(ws: Workspace, config: ExperimentConfig, *, name: Optional[str] =
     run_id = ws.new_run_id()
     run_dir = ws.run_dir(run_id)
     (run_dir / "logs").mkdir(parents=True)
+    try:
+        return _write_new_run(ws, run_dir, config, resolved, name=name, idempotency_key=idempotency_key, parent_run_id=parent_run_id)
+    except BaseException:                    # a full disk, or a name that is not valid text: no half-written run stays
+        shutil.rmtree(run_dir, ignore_errors=True)
+        raise
+
+
+def _write_new_run(ws: Workspace, run_dir: Path, config: ExperimentConfig, resolved: ResolvedExperimentConfig, *, name, idempotency_key,
+                   parent_run_id) -> RunRecord:
+    run_id = run_dir.name
     write_json_atomic(run_dir / USER_CONFIG_FILE, config)
     write_json_atomic(run_dir / RESOLVED_CONFIG_FILE, resolved)
     legacy_command = None

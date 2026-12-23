@@ -160,6 +160,15 @@ def _index(ws: Workspace):
         store.close()
 
 
+def is_indexed(ws: Workspace, run_id: str) -> bool:
+    """Whether Studio knows the run. It indexes finished runs only, so a queued one in the index is its own."""
+    try:
+        with _index(ws) as store:
+            return store is not None and store.get_run(run_id) is not None
+    except WorkspaceError:                                     # damaged: Studio cannot start on it either
+        return False
+
+
 @contextmanager
 def _needed_to_decide(run_id: str):
     """An unreadable run may be the one that needs the item: that is a refusal, not a guess."""

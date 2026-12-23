@@ -70,12 +70,16 @@ class RunStore:
     def upsert_run(self, record: RunRecord) -> None:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock:
+            # Two run folders can share a key: an imported run, or the same command started twice. The first one answers
+            # for the key; the other is listed without it.
+            taken = self._conn.execute("SELECT 1 FROM runs WHERE idempotency_key=? AND run_id<>?",
+                                       (record.idempotency_key, record.run_id)).fetchone()
             self._conn.execute(
                 "INSERT INTO runs(run_id, status, task, dataset_id, created_at, updated_at, idempotency_key, record) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(run_id) DO UPDATE SET status=excluded.status, "
                 "updated_at=excluded.updated_at, record=excluded.record",
                 (record.run_id, record.status.value, record.task.value, record.dataset_id,
-                 record.created_at.isoformat(), now, record.idempotency_key, record.model_dump_json()))
+                 record.created_at.isoformat(), now, None if taken else record.idempotency_key, record.model_dump_json()))
 
     def run_ids(self) -> List[str]:
         with self._lock:

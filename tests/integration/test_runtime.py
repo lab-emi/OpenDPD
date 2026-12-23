@@ -395,3 +395,67 @@ def test_missing_worker_executable_fails_once_and_releases_dispatch_slot(tmp_pat
         slots.release()
     finally:
         store.close()
+
+
+def test_two_runs_with_one_key_do_not_keep_the_service_from_starting(tmp_path):
+    """The same command started twice, or an imported run whose key is in use: the index used to refuse the second one."""
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    records = []
+    for _ in range(2):
+        now = datetime.now(timezone.utc)
+        record = experiments.create_run(ws, smoke()).model_copy(update={
+            "idempotency_key": "both", "status": RunStatus.cancelled, "started_at": now, "finished_at": now, "status_reason": "test"})
+        experiments.save_run(ws, record)
+        records.append(record)
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store)
+    try:
+        sup.recover()
+        assert {r.run_id for r in store.list_runs()} == {r.run_id for r in records}
+        assert sup.submit(smoke(), idempotency_key="both").run_id in {r.run_id for r in records}
+        assert len(ws.list_run_ids()) == 2
+    finally:
+        store.close()
+
+
+def test_a_key_used_on_the_command_line_is_known_before_the_run_is_indexed(tmp_path):
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store)
+    try:
+        sup.recover()
+        made = experiments.create_run(ws, smoke(), idempotency_key="cli")
+        assert sup.submit(smoke(), idempotency_key="cli").run_id == made.run_id
+        with pytest.raises(Conflict):
+            sup.submit(smoke(epochs=4), idempotency_key="cli")
+        assert ws.list_run_ids() == [made.run_id]
+    finally:
+        store.close()
+
+
+def test_the_command_line_leaves_a_run_that_waits_in_studio(tmp_path, capsys):
+    from opendpd.commands import main
+
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store)                     # not started: the run stays queued
+    try:
+        waiting = sup.submit(smoke(), idempotency_key="shared")
+        (tmp_path / "config.json").write_text(smoke().model_dump_json(), encoding="utf-8")
+        argv = ["run", "--config", str(tmp_path / "config.json"), "--idempotency-key", "shared", "--workspace", str(ws.root)]
+        assert main(argv) == 1
+        assert f"run {waiting.run_id} already exists" in (out := capsys.readouterr().out) and "it waits in Studio" in out
+        assert experiments.load_run(ws, waiting.run_id).status == RunStatus.queued
+    finally:
+        store.close()
+
+
+def test_a_run_that_cannot_be_written_leaves_no_folder(tmp_path):
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    with pytest.raises(ValueError):
+        experiments.create_run(ws, smoke().model_copy(update={"notes": "\ud800"}))         # cannot be stored as UTF-8
+    assert ws.list_run_ids() == [] and not any(ws.runs_dir.iterdir())
