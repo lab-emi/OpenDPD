@@ -15,8 +15,10 @@ import shutil
 import socket
 import time
 import traceback
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pydantic import ValidationError
@@ -607,6 +609,11 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
         save_run(ws, state["record"])
 
     project = None
+
+    def keep_project(started) -> None:
+        nonlocal project
+        project = started
+
     signals = None
     error: Optional[RunError] = None
     outcome = RunStatus.succeeded
@@ -628,11 +635,12 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
                     monitor.stage("apply" if resolved.task == TaskType.run_dpd else "fit")
                     # baselines never enter the legacy trainer: a deterministic fit, or a one-pass apply for run_dpd
                     project = polynomial.apply_run(ws, run_dir, resolved, ns) if resolved.task == TaskType.run_dpd \
-                        else polynomial.fit_run(ws, run_dir, resolved, ns, on_epoch=on_epoch)
+                        else polynomial.fit_run(ws, run_dir, resolved, ns, on_epoch=on_epoch, should_cancel=should_cancel)
                 else:
                     if resolved.task == TaskType.run_dpd:
                         monitor.stage("apply")
-                    project = run_step(ns, on_epoch=on_epoch, should_cancel=should_cancel, observer=monitor)
+                    run_step(ns, on_epoch=on_epoch, should_cancel=should_cancel, observer=monitor,
+                             on_project=keep_project)
                 if resolved.task == TaskType.run_dpd:
                     from opendpd.services.evaluation import write_dpd_output_metadata
                     write_dpd_output_metadata(ws, run_id, resolved, ns)
@@ -676,13 +684,15 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
             try:
                 with run_in_directory(run_dir):
                     results = measurements.evaluate_measured(ws, run_id, resolved, manifest, signals) if measured \
-                        else evaluate_all(ws, run_id, resolved, manifest, observer=monitor)
+                        else evaluate_all(ws, run_id, resolved, manifest, observer=monitor, should_cancel=should_cancel)
                 result_id = results[resolved.evaluation.profile_id].result_id
                 monitor.complete(results[resolved.evaluation.profile_id])
                 manifest = collect_artifacts(run_dir, run_id, resolved, project)     # results and plots registered
                 write_json_atomic(run_dir / ARTIFACTS_FILE, manifest)
                 emit(RunEventType.artifact, {"artifact_id": "result", "kind": "result", "path": RESULT_FILE,
                                              "profiles": sorted(results)})
+            except RunCancelled as err:
+                outcome, reason = RunStatus.cancelled, str(err)
             except (ValidationError, ValueError, KeyError) as err:
                 outcome = RunStatus.failed
                 error = RunError(code="result_invalid", stage="evaluate", message=f"{type(err).__name__}: {err}")
@@ -694,6 +704,8 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
     if outcome == RunStatus.running:  # pragma: no cover - defensive
         outcome = RunStatus.failed
     target = outcome
+    if target == RunStatus.cancelled:
+        reason += checkpoint_note(resolved.task, manifest)
     if target == RunStatus.cancelled and record.status == RunStatus.running:
         record = _transition(record, RunStatus.cancel_requested)
         emit(RunEventType.status, {"from": "running", "to": "cancel_requested", "reason": reason})
@@ -742,7 +754,8 @@ def collect_artifacts(run_dir: Path, run_id: str, resolved: ResolvedExperimentCo
                                   file=FileRef(path=_rel(run_dir, path), sha256=sha256_file(path),
                                                size_bytes=path.stat().st_size)))
 
-    if project is not None and resolved.task != TaskType.run_dpd:
+    # a step stopped during its set-up has no log or checkpoint paths yet
+    if getattr(project, "path_save_file_best", None) and resolved.task != TaskType.run_dpd:
         add("checkpoint-best", ArtifactKind.checkpoint, Path(project.path_save_file_best), True,
             "best-validation checkpoint (state_dict)")
         add("log-history", ArtifactKind.log_history, Path(project.path_log_file_hist), True, "per-epoch metrics")
@@ -793,6 +806,34 @@ def collect_artifacts(run_dir: Path, run_id: str, resolved: ResolvedExperimentCo
         present = {"checkpoint-best", "log-history", "log-best"} <= ids
     complete = present and all(a.file.sha256 for a in artifacts if a.required)
     return ArtifactManifest(run_id=run_id, artifacts=artifacts, complete=complete)
+
+
+def checkpoint_note(task: TaskType, manifest: Optional[ArtifactManifest]) -> str:
+    """How the reason of a stopped training run ends: what is left of it."""
+    if manifest is None or task not in (TaskType.train_pa, TaskType.train_dpd):
+        return ""
+    return ("; the best checkpoint so far is kept as artifact checkpoint-best"
+            if manifest.by_kind(ArtifactKind.checkpoint) else "; no usable checkpoint had been saved yet")
+
+
+def recover_artifacts(ws: Workspace, run_id: str) -> ArtifactManifest:
+    """Register what a worker that was killed before it wrote its manifest left in the run directory.
+
+    The files of the finished epochs are found by the legacy layout. A checkpoint whose write was cut short
+    has no archive index and is left out."""
+    run_dir = ws.run_dir(run_id)
+    resolved = load_resolved(ws, run_id)
+    files = None
+    if resolved.task in (TaskType.train_pa, TaskType.train_dpd):
+        checkpoint, history, best = (
+            next(iter(sorted(run_dir.glob(pattern.format(resolved.task.value)))), run_dir / "missing")
+            for pattern in ("save/*/{}/**/*.pt", "log/*/{}/**/history/*.csv", "log/*/{}/**/best/*.csv"))
+        if checkpoint.exists() and not zipfile.is_zipfile(checkpoint):
+            checkpoint = run_dir / "missing"
+        files = SimpleNamespace(path_save_file_best=checkpoint, path_log_file_hist=history, path_log_file_best=best)
+    manifest = collect_artifacts(run_dir, run_id, resolved, files)
+    write_json_atomic(run_dir / ARTIFACTS_FILE, manifest)
+    return manifest
 
 
 def _best_row(run_dir: Path, manifest: ArtifactManifest) -> Dict[str, str]:

@@ -453,11 +453,11 @@ def run_checkpoint(run_id: str, request: Request):
     snapshot = read_model(_ws(request).run_dir(run_id))
     final = record.status == RunStatus.succeeded
     if snapshot is None:
-        if final:
+        if record.status in TERMINAL_STATUSES:       # a stopped run keeps the best checkpoint of its finished epochs
             manifest = experiments.load_artifacts(_ws(request), run_id)
             checkpoint = next((a for a in (manifest.artifacts if manifest else []) if a.kind.value == 'checkpoint'), None)
             if checkpoint:
-                return ModelDownloadInfo(available=True, final=True, sha256=checkpoint.file.sha256,
+                return ModelDownloadInfo(available=True, final=final, sha256=checkpoint.file.sha256,
                                          size_bytes=checkpoint.file.size_bytes,
                                          download_url=f'/api/v1/artifacts/{run_id}/{checkpoint.artifact_id}')
         return ModelDownloadInfo(available=False, final=final)
@@ -849,8 +849,9 @@ async def events_stream(run_id: str, request: Request, after: int = Query(0, ge=
     async def generate():
         nonlocal cursor
         idle = 0.0
+        stopping = getattr(request.app.state, "stopping", lambda: False)    # set by the server that owns the app
         while True:
-            if await request.is_disconnected():
+            if stopping() or await request.is_disconnected():
                 return
             events = await asyncio.to_thread(store.events_after, run_id, cursor, 500)
             for e in events:

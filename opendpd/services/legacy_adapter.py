@@ -155,7 +155,36 @@ def run_in_directory(run_dir: Path) -> Iterator[Path]:
 
 
 class RunCancelled(Exception):
-    """Raised inside the training loop at a safe stop point (end of an epoch)."""
+    """Raised at a safe stop point: between two batches, or once the last epoch is saved."""
+
+
+class CancellableLoader:
+    """Poll before each batch is drawn, the first one included, but never after the last one.
+
+    Every optimizer step is complete at that point. An epoch whose batches are all done is logged and its
+    best checkpoint saved before the next poll, which is the first batch of the following epoch.
+    """
+
+    def __init__(self, loader, should_cancel: Callable[[], bool], phase: str):
+        self.loader, self.should_cancel, self.phase = loader, should_cancel, phase
+
+    def __len__(self):
+        return len(self.loader)
+
+    def __getattr__(self, name):
+        return getattr(self.loader, name)
+
+    def __iter__(self):
+        total = len(self)
+        self._poll(1, total)
+        for done, batch in enumerate(self.loader, 1):
+            yield batch
+            if done < total:
+                self._poll(done + 1, total)
+
+    def _poll(self, number, total):
+        if self.should_cancel():
+            raise RunCancelled(f"stopped before {self.phase} batch {number} of {total}")
 
 
 def attach_epoch_hooks(project, on_epoch: Callable[[dict], None],
@@ -163,7 +192,8 @@ def attach_epoch_hooks(project, on_epoch: Callable[[dict], None],
     """Observe the legacy logger without changing what it writes.
 
     ``on_epoch`` receives the per-epoch log dict after it has been written to
-    the CSV history; ``should_cancel`` is polled at the same safe point.
+    the CSV history; ``should_cancel`` is polled between the batches of
+    training, validation and test, and after the last epoch.
     """
     original_build_logger = project.build_logger
 
@@ -175,20 +205,37 @@ def attach_epoch_hooks(project, on_epoch: Callable[[dict], None],
         def write_log(log_stat):
             original_write_log(log_stat)
             on_epoch(dict(log_stat))
-            if should_cancel is not None and should_cancel():
-                raise RunCancelled(f"cancel requested after epoch {log_stat.get('EPOCH')}")
 
         logger.write_log = write_log
 
     project.build_logger = build_logger
+    if should_cancel is None:
+        return
+    original_train = project.train
+
+    def train(**kwargs):
+        for name, phase in (("train_loader", "training"), ("val_loader", "validation"), ("test_loader", "test")):
+            kwargs[name] = CancellableLoader(kwargs[name], should_cancel, phase)
+        original_train(**kwargs)
+        if should_cancel():
+            raise RunCancelled("stopped after the last epoch")
+
+    project.train = train
 
 
 def run_step(ns: argparse.Namespace, on_epoch: Optional[Callable[[dict], None]] = None,
-             should_cancel: Optional[Callable[[], bool]] = None, observer=None):
-    """Execute one legacy step in the current directory and return the Project."""
+             should_cancel: Optional[Callable[[], bool]] = None, observer=None,
+             on_project: Optional[Callable] = None):
+    """Execute one legacy step in the current directory and return the Project.
+
+    ``on_project`` receives the Project before the step starts: a step that is stopped never returns it, and
+    the files of its finished epochs are only known through it.
+    """
     from project import Project
 
     project = Project(args=ns)
+    if on_project is not None:
+        on_project(project)
     if observer is not None:
         observer.attach(project)
     if on_epoch is not None or should_cancel is not None:

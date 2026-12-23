@@ -41,6 +41,7 @@ from opendpd.schemas import (
     SignalStage,
     TaskType,
 )
+from opendpd.safe_paths import regular_file
 from opendpd.services.config import ConfigError, ConfigIssue
 from opendpd.services.workspace import Workspace, WorkspaceError, read_json, sha256_file, write_json_atomic
 
@@ -133,7 +134,7 @@ def stage_capture(ws: Workspace, path: Path) -> str:
     """The imports-relative path of a capture file: as is when it already lives under imports/, otherwise a copy
     named by its hash under imports/captures/. Never a path outside the workspace."""
     path = Path(path).expanduser().resolve()
-    if not path.is_file():
+    if not regular_file(path):
         raise MeasurementError(f"no capture file at {path}")
     base = ws.imports_dir.resolve()
     if base in path.parents:

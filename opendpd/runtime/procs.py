@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import signal
+import subprocess
 import time
 from typing import List, Optional, Tuple
 
@@ -38,8 +39,12 @@ def is_same_process(pid: int, create_time: float, tolerance: float = 1.0) -> boo
     return abs(ident[1] - create_time) <= tolerance
 
 
-def kill_tree(pid: int, grace_seconds: float = 3.0) -> List[int]:
-    """Terminate ``pid`` and its descendants; returns the PIDs acted on."""
+def kill_tree(pid: int, grace_seconds: float = 3.0, process: Optional[subprocess.Popen] = None) -> List[int]:
+    """Terminate ``pid`` and its descendants; returns the PIDs acted on.
+
+    Pass the ``Popen`` of a direct child to keep its exit code: only one waiter learns it, and when psutil
+    is that waiter ``Popen`` reports 0.
+    """
     acted: List[int] = []
     if psutil is None:
         try:
@@ -61,14 +66,27 @@ def kill_tree(pid: int, grace_seconds: float = 3.0) -> List[int]:
             acted.append(p.pid)
         except psutil.NoSuchProcess:
             pass
-    _, alive = psutil.wait_procs(procs, timeout=grace_seconds)
+    alive = _wait(procs, grace_seconds, process)
     for p in alive:
         try:
             p.kill()
         except psutil.NoSuchProcess:
             pass
-    psutil.wait_procs(alive, timeout=grace_seconds)
+    _wait(alive, grace_seconds, process)
     return acted
+
+
+def _wait(procs, seconds: float, process: Optional[subprocess.Popen]) -> list:
+    """The processes still alive after ``seconds``; ``process`` is only ever waited for by its Popen."""
+    deadline = time.monotonic() + seconds
+    own = [p for p in procs if process is not None and p.pid == process.pid]
+    _, alive = psutil.wait_procs([p for p in procs if p not in own], timeout=seconds)
+    if own:
+        try:
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            alive += own
+    return alive
 
 
 def descendants(pid: int) -> List[int]:

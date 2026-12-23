@@ -19,7 +19,7 @@ from opendpd.services.csv_safety import SafeWriter
 from opendpd.safe_paths import contained_path
 
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 import numpy as np
 
@@ -53,7 +53,13 @@ from opendpd.services.experiments import (
     load_run,
 )
 from opendpd.services.streaming import is_streaming, segments, stream_outputs
-from opendpd.services.legacy_adapter import build_namespace, load_checkpoint, run_in_directory
+from opendpd.services.legacy_adapter import (
+    CancellableLoader,
+    RunCancelled,
+    build_namespace,
+    load_checkpoint,
+    run_in_directory,
+)
 from opendpd.services.workspace import Workspace, WorkspaceError, sha256_file, write_json_atomic
 
 class Predictions:
@@ -164,8 +170,8 @@ def _checkpoint_path(ws: Workspace, run_id: str, resolved: ResolvedExperimentCon
     return path
 
 
-def predict_test_split(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
-                       manifest: ArtifactManifest, observer=None) -> Predictions:
+def predict_test_split(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest,
+                       observer=None, should_cancel: Optional[Callable[[], bool]] = None) -> Predictions:
     import torch
     from modules.data_collector import IQSegmentDataset, load_dataset
     from modules.train_funcs import net_eval
@@ -185,6 +191,8 @@ def predict_test_split(ws: Workspace, run_id: str, resolved: ResolvedExperimentC
         proj = Project(args=ns)
         proj.set_device()
         (_, _, test_loader), input_size = proj.build_dataloaders()
+        if should_cancel is not None:
+            test_loader = CancellableLoader(test_loader, should_cancel, "evaluation")
         net = _build_net(proj, resolved, input_size)
         state = load_checkpoint(checkpoint)
         (net.dpd_model if dpd_task else net).load_state_dict(state)
@@ -261,7 +269,7 @@ class TrainedModel:
 
 
 def trained_model(ws: Workspace, run_id: str) -> TrainedModel:
-    """Rebuild the network of a succeeded run from its resolved configuration and checkpoint (hash verified)."""
+    """Rebuild the network of a run with a registered checkpoint from its resolved configuration and checkpoint (hash verified)."""
     import torch  # noqa: F401  (the legacy modules need it imported first)
     from modules.data_collector import load_dataset
     from project import Project
@@ -413,14 +421,18 @@ def write_plots(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, 
     return written
 
 
-def evaluate_all(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
-                 manifest: ArtifactManifest, observer=None) -> Dict[str, EvaluationResult]:
-    """Score every registered profile from one prediction pass; the configured profile is the primary result."""
-    predictions = predict_test_split(ws, run_id, resolved, manifest, observer=observer)
+def evaluate_all(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest,
+                 observer=None, should_cancel: Optional[Callable[[], bool]] = None) -> Dict[str, EvaluationResult]:
+    """Score every registered profile from one prediction pass; the configured profile is the primary result.
+    A cancelled evaluation raises ``RunCancelled`` and stores nothing: a result covers the whole test split."""
+    predictions = predict_test_split(ws, run_id, resolved, manifest, observer=observer, should_cancel=should_cancel)
     if observer:
         observer.stage("score")
-    results = {p.profile_id: result_for(ws, run_id, resolved, manifest, predictions, p.profile_id)
-               for p in list_profiles()}
+    results = {}
+    for profile in list_profiles():
+        if should_cancel is not None and should_cancel():
+            raise RunCancelled("stopped while the test split was being scored")
+        results[profile.profile_id] = result_for(ws, run_id, resolved, manifest, predictions, profile.profile_id)
     store_results(ws.run_dir(run_id), results, resolved.evaluation.profile_id)
     write_plots(ws, run_id, resolved, predictions)
     return results
