@@ -1055,3 +1055,15 @@ def test_versioned_fractional_measurement_roundtrip_preserves_legacy_result(work
     raw.write_bytes(raw.read_bytes() + b"tampered")
     with pytest.raises(MeasurementError, match="raw capture hash mismatch"):
         evaluate_run(workspace, fractional.run_id, "general-spectral-v1")
+
+
+def test_a_recipe_can_use_a_preprocessed_version(workspace, tmp_path, capsys):
+    """The advice for a capture with NaN samples ends with this option."""
+    argv = ["validate", "--recipe", "pa-gru-smoke-v1", "--dataset", "dpa-200mhz", "--dataset-version", "clean", "--json"]
+    assert studio_main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["resolved"]["dataset"]["preprocessing_version"] == "clean"
+    assert studio_main([*argv, "--workspace", str(workspace.root)]) == 2
+    assert "clean" in capsys.readouterr().out                     # an unknown version is refused, not ignored
+    (tmp_path / "config.json").write_text(pa_config().model_dump_json(), encoding="utf-8")
+    assert studio_main(["validate", "--config", str(tmp_path / "config.json"), "--dataset-version", "clean"]) == 2
+    assert "--dataset-version cannot be combined with --config" in capsys.readouterr().err

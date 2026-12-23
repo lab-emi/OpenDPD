@@ -161,7 +161,7 @@ class Supervisor:
     def index_workspace(self, run_id: Optional[str] = None) -> int:
         """Register finished runs another entry point (CLI, Python API) wrote into this workspace.
         One workspace, three entry points: a run made by ``opendpd run`` must be visible here.
-        Runs still active elsewhere are left to the process that owns them."""
+        Runs still active elsewhere are left to the process that owns them; a run whose process is gone is interrupted."""
         now = time.monotonic()
         if run_id is None:
             if now - self._last_index < 2.0:
@@ -174,10 +174,15 @@ class Supervisor:
             if rid in known:
                 continue
             try:
-                record = experiments.load_run(self.ws, rid)
+                stored = experiments.load_run(self.ws, rid)
+                record = experiments.settled(self.ws, stored)
+                if record.status not in TERMINAL_STATUSES:
+                    continue
+                if record is not stored:                 # its process was killed: record that, and what it left behind
+                    note = experiments.checkpoint_note(record.task, self._manifest(rid))
+                    record = record.model_copy(update={"status_reason": record.status_reason + note})
+                    experiments.save_run(self.ws, record)
             except Exception:  # noqa: BLE001 - a foreign or half-written run.json is skipped, never guessed
-                continue
-            if record.status not in TERMINAL_STATUSES:
                 continue
             self.store.upsert_run(record)
             added += 1

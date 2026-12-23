@@ -147,8 +147,8 @@ opendpd datasets preprocess mine --version aligned-v1 --delay 6 --preview --work
 opendpd datasets preprocess mine --version aligned-v1 --delay 6 --workspace ./my-workspace
 ```
 
-Set `dataset.id` to `mine` and `dataset.preprocessing_version` to `aligned-v1`
-in the experiment configuration. Raw data remain unchanged and preprocessing
+Select it with `opendpd run --recipe … --dataset mine --dataset-version aligned-v1`,
+or set `dataset.preprocessing_version` in the experiment configuration. Raw data remain unchanged and preprocessing
 versions record their fitted range. See the [Dataset Doctor and split
 protocol](../protocols/dataset-doctor.md) for the exact rules.
 
@@ -165,6 +165,9 @@ opendpd datasets delete mine --workspace ./my-workspace
 
 `datasets edit` changes the same metadata as the Studio dialog and only the values you give; `--unset` marks a
 signal value as unknown again and an empty `--notes` clears the notes. Samples and hashes stay as they are.
+
+A run whose process was killed, for example with its terminal window, is listed as `interrupted`. The next start of
+Studio records that and registers the best checkpoint.
 
 A deletion cannot be undone. The command first says which directories go, with their size and content, and which
 records and exported packages stay. On a terminal it then asks; in a script add `--yes`, without it nothing is

@@ -40,11 +40,13 @@ This page becomes the release notes when a version number is chosen. It follows 
 
 - Cancelling takes effect between two batches and keeps the best checkpoint. An Arena evaluation can be cancelled, and its page shows the time left.
 - Ctrl+C stops Studio while a run page is open, stops every worker, and records the runs as interrupted. A run that finished after Studio was gone keeps its result.
+- A run of `opendpd run` that was killed, or whose terminal was closed, is shown as interrupted and appears in Studio. It used to stay at “running” for ever.
 - Interrupted cells of a benchmark or adaptation plan are run again; `--retry-failed` repeats failed ones.
 
 ## Everyday use
 
 - New commands: `opendpd --version`, `opendpd runs list|show|delete` and `opendpd datasets edit|delete`. The [headless guide](../tutorials/headless-cli.md) lists every command and exit code.
+- `opendpd run --recipe … --dataset-version NAME` trains on a preprocessed version. `opendpd doctor` reports a workspace that cannot be created.
 - A mistake in a command is one line with a next step and exit code 2. A traceback now means a defect.
 - The training page shows the speed and the time left. Without CUDA the quick trial is selected first. A stored configuration opens in the form instead of as JSON. The mouse wheel scrolls the page over a plot; Ctrl or Cmd zooms.
 - A DPD run whose seed or frame length does not match its PA run says so at the button and takes the values with one click. Compare shows the names of the runs. A page left open after Studio stopped says that Studio does not answer.

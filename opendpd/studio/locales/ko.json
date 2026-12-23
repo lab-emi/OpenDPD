@@ -445,7 +445,7 @@
   "closed": "닫힘",
   "complete": "완료",
   "contiguous": "연속 분할",
-  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and use it, or correct the capture": "interpolate_non_finite로 버전을 만들어(opendpd datasets preprocess ID --version NAME --interpolate-non-finite) 사용하거나 캡처를 수정하세요",
+  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and select it (--dataset-version NAME), or correct the capture": "interpolate_non_finite로 버전을 만들어(opendpd datasets preprocess ID --version NAME --interpolate-non-finite) 선택하거나(--dataset-version NAME) 캡처를 수정하세요",
   "cross-correlation peaks at {delay} samples (correlation {correlation})": "상호상관 피크: {delay} 샘플(상관 {correlation})",
   "csv": "CSV 파일",
   "csv_import": "CSV 가져오기",

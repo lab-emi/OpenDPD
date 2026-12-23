@@ -459,3 +459,41 @@ def test_a_run_that_cannot_be_written_leaves_no_folder(tmp_path):
     with pytest.raises(ValueError):
         experiments.create_run(ws, smoke().model_copy(update={"notes": "\ud800"}))         # cannot be stored as UTF-8
     assert ws.list_run_ids() == [] and not any(ws.runs_dir.iterdir())
+
+
+def test_a_command_line_run_whose_process_was_killed_is_interrupted(tmp_path, capsys):
+    """A closed terminal or a kill leaves run.json at 'running'; nobody corrected it, and Studio did not know the run."""
+    from opendpd.commands import main
+
+    root = tmp_path / "ws"
+    ws = Workspace.create(root)
+    ws.register_builtin_dataset("DPA_200MHz")
+    (tmp_path / "config.json").write_text(smoke(epochs=200).model_dump_json(), encoding="utf-8")
+    process = subprocess.Popen([sys.executable, "-c", "import sys; from opendpd.commands import main; sys.exit(main(sys.argv[1:]))",
+                                "run", "--config", str(tmp_path / "config.json"), "--workspace", str(root)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        run_id = wait_for(lambda: next(iter(ws.list_run_ids()), None))
+        wait_for(lambda: list((ws.run_dir(run_id) / "save").rglob("*.pt")))
+        store = RunStore(root / "metadata.sqlite")
+        sup = Supervisor(ws, store)
+        sup.recover()
+        assert store.get_run(run_id) is None                    # still computing: left to the process that owns it
+    finally:
+        process.kill()
+        process.wait(timeout=20)
+    assert experiments.load_run(ws, run_id).status == RunStatus.running
+    capsys.readouterr()
+    assert main(["runs", "list", "--status", "interrupted", "--workspace", str(root)]) == 0
+    assert run_id in capsys.readouterr().out
+    assert main(["runs", "show", run_id, "--workspace", str(root)]) == 0
+    assert "its process ended without a final status" in capsys.readouterr().out
+    assert experiments.load_run(ws, run_id).status == RunStatus.running        # reading commands write nothing
+    try:
+        Supervisor(ws, store).recover()                         # Studio starts again
+        known, stored = store.get_run(run_id), experiments.load_run(ws, run_id)
+        assert known.status == stored.status == RunStatus.interrupted
+        assert "checkpoint-best" in stored.status_reason and stored.started_at <= stored.finished_at
+        assert experiments.load_artifacts(ws, run_id) is not None
+    finally:
+        store.close()

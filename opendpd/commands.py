@@ -259,7 +259,8 @@ def _load_config(args):
     from opendpd.services.workspace import read_model
 
     if args.config:
-        ignored = [flag for flag, value in (("--recipe", args.recipe), ("--dataset", args.dataset), ("--pa-run", args.pa_run),
+        ignored = [flag for flag, value in (("--recipe", args.recipe), ("--dataset", args.dataset),
+                                            ("--dataset-version", args.dataset_version), ("--pa-run", args.pa_run),
                                             ("--device", args.device), ("--seed", args.seed)) if value is not None]
         if ignored:
             raise ValueError(f"{', '.join(ignored)} cannot be combined with --config; set the value in {args.config} instead")
@@ -269,6 +270,8 @@ def _load_config(args):
             raise ValueError("--dataset is required with --recipe")
         config = instantiate(args.recipe, args.dataset, pa_run_id=args.pa_run,
                              device="cpu" if args.device in (None, "auto") else args.device, seed=args.seed, name=args.name)
+        if args.dataset_version is not None:
+            config.dataset.preprocessing_version = args.dataset_version
         if args.device == "auto":
             config.execution.device = _recommended_device(args, config)
         return config
@@ -356,7 +359,7 @@ def _delete(args, plan, delete) -> int:
 
 
 def cmd_runs(args) -> int:
-    from opendpd.services.experiments import lineage, load_artifacts, load_result, load_run
+    from opendpd.services.experiments import lineage, load_artifacts, load_result, load_run, settled
     from opendpd.services.workspace import Workspace, WorkspaceError
 
     if args.runs_command == "delete":
@@ -364,7 +367,7 @@ def cmd_runs(args) -> int:
         return _delete(args, run_removal, delete_run)
     ws = Workspace.open(Path(args.workspace))
     if args.runs_command == "show":
-        record, artifacts, result = load_run(ws, args.id), load_artifacts(ws, args.id), load_result(ws, args.id)
+        record, artifacts, result = settled(ws, load_run(ws, args.id)), load_artifacts(ws, args.id), load_result(ws, args.id)
         graph = lineage(ws, args.id)
         if args.json:
             _print_json({"run": record.model_dump(mode="json"), "artifacts": artifacts.model_dump(mode="json") if artifacts else None,
@@ -389,7 +392,7 @@ def cmd_runs(args) -> int:
     records = []
     for run_id in ws.list_run_ids():
         try:
-            records.append(load_run(ws, run_id))
+            records.append(settled(ws, load_run(ws, run_id)))
         except (OSError, ValueError, WorkspaceError):        # one damaged run does not hide the others
             print(f"warning: {ws.run_dir(run_id) / 'run.json'} cannot be read; the run is left out", file=sys.stderr)
     needle = (args.search or "").lower()
@@ -1549,6 +1552,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--config", help="experiment config JSON")
         p.add_argument("--recipe", help="reference recipe id (see `opendpd recipes`)")
         p.add_argument("--dataset", help="workspace dataset id (with --recipe)")
+        p.add_argument("--dataset-version", default=None, metavar="NAME",
+                       help="with --recipe: a version made by `opendpd datasets preprocess` (default: the raw capture)")
         p.add_argument("--pa-run", dest="pa_run", help="PA run id for DPD recipes")
         p.add_argument("--device", default=None, choices=["cpu", "cuda", "mps", "auto"],
                        help="with --recipe (default: cpu); auto takes the detected device recommended for the models of the run")

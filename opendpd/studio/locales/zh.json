@@ -445,7 +445,7 @@
   "closed": "已关闭",
   "complete": "已完成",
   "contiguous": "连续划分",
-  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and use it, or correct the capture": "用 interpolate_non_finite 创建一个版本（opendpd datasets preprocess ID --version NAME --interpolate-non-finite）并使用它，或修正采集数据",
+  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and select it (--dataset-version NAME), or correct the capture": "用 interpolate_non_finite 创建一个版本（opendpd datasets preprocess ID --version NAME --interpolate-non-finite）并选用它（--dataset-version NAME），或修正采集数据",
   "cross-correlation peaks at {delay} samples (correlation {correlation})": "互相关峰值位于 {delay} 个采样点（相关系数 {correlation}）",
   "csv": "CSV 文件",
   "csv_import": "CSV 导入",

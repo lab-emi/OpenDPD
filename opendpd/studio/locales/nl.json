@@ -445,7 +445,7 @@
   "closed": "gesloten",
   "complete": "Voltooid",
   "contiguous": "Aaneengesloten",
-  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and use it, or correct the capture": "maak een versie met interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) en gebruik die, of corrigeer de opname",
+  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and select it (--dataset-version NAME), or correct the capture": "maak een versie met interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) en kies die (--dataset-version NAME), of corrigeer de opname",
   "cross-correlation peaks at {delay} samples (correlation {correlation})": "kruiscorrelatie piekt bij {delay} samples (correlatie {correlation})",
   "csv": "CSV-bestand",
   "csv_import": "CSV-import",

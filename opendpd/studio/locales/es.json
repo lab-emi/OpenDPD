@@ -445,7 +445,7 @@
   "closed": "cerrada",
   "complete": "Completo",
   "contiguous": "Contigua",
-  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and use it, or correct the capture": "cree una versión con interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) y úsela, o corrija la captura",
+  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and select it (--dataset-version NAME), or correct the capture": "cree una versión con interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) y selecciónela (--dataset-version NAME), o corrija la captura",
   "cross-correlation peaks at {delay} samples (correlation {correlation})": "pico de correlación cruzada en {delay} muestras (correlación {correlation})",
   "csv": "archivo CSV",
   "csv_import": "importación CSV",

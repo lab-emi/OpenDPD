@@ -207,7 +207,7 @@ def _data_problem(ws: Workspace, config: ExperimentConfig, manifest: DatasetMani
     if bad:
         return ConfigIssue("dataset.id", f"dataset '{name}' version '{version}' has {bad:,} samples that are NaN or infinite",
                            hint="create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME "
-                                "--interpolate-non-finite) and use it, or correct the capture")
+                                "--interpolate-non-finite) and select it (--dataset-version NAME), or correct the capture")
     if input_zero or output_zero:
         return ConfigIssue("dataset.id", f"the {'input' if input_zero else 'output'} of dataset '{name}' is all zero; nothing can be modelled",
                            hint="check the column mapping and the capture")
@@ -461,6 +461,15 @@ def is_abandoned(record: RunRecord) -> bool:
     return not procs.is_same_process(record.worker.pid, record.worker.create_time)
 
 
+def settled(ws: Workspace, record: RunRecord) -> RunRecord:
+    """The record, or how it ended when its process was killed before it could say so. Nothing is written."""
+    if record.status in TERMINAL_STATUSES or not is_abandoned(record):
+        return record
+    last_write = max(path.stat().st_mtime for path in ws.run_dir(record.run_id).rglob("*") if path.is_file())
+    return _transition(record, RunStatus.interrupted, finished_at=datetime.fromtimestamp(last_write, timezone.utc),
+                       status_reason="its process ended without a final status")
+
+
 def plan_run(ws: Workspace, config: ExperimentConfig, key: str, last: Optional[RunRecord], *, retry_failed: bool = False) -> RunRecord:
     """The run of one plan cell, given the cell's latest attempt. An abandoned attempt (a failed one only on request)
     stays on disk and the cell gets a new attempt; any other attempt is the cell's run, bound to the plan by its key."""
@@ -469,7 +478,7 @@ def plan_run(ws: Workspace, config: ExperimentConfig, key: str, last: Optional[R
     if not is_abandoned(last) and not (retry_failed and last.status == RunStatus.failed):
         return last
     if last.status not in TERMINAL_STATUSES:
-        last = _transition(last, RunStatus.interrupted, finished_at=_now(), status_reason="its process ended without a final status")
+        last = settled(ws, last)
         save_run(ws, last)
     attempt = (last.idempotency_key or key).partition(RETRY_MARK)[2]
     return create_run(ws, config, idempotency_key=f"{key}{RETRY_MARK}{int(attempt or 1) + 1}", parent_run_id=last.run_id)

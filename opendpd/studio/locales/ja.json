@@ -445,7 +445,7 @@
   "closed": "クローズ済み",
   "complete": "完了",
   "contiguous": "連続分割",
-  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and use it, or correct the capture": "interpolate_non_finite でバージョンを作成して（opendpd datasets preprocess ID --version NAME --interpolate-non-finite）使用するか、キャプチャを修正してください",
+  "create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME --interpolate-non-finite) and select it (--dataset-version NAME), or correct the capture": "interpolate_non_finite でバージョンを作成して（opendpd datasets preprocess ID --version NAME --interpolate-non-finite）選択するか（--dataset-version NAME）、キャプチャを修正してください",
   "cross-correlation peaks at {delay} samples (correlation {correlation})": "相互相関のピークは {delay} サンプル（相関 {correlation}）",
   "csv": "CSV ファイル",
   "csv_import": "CSV インポート",
