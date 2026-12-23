@@ -155,6 +155,19 @@ def test_unusable_datasets_are_one_line(tmp_path, monkeypatch, capsys, spec, csv
     assert error.startswith("error: ") and "\n" not in error and message in error
 
 
+def test_a_results_folder_that_cannot_be_made_stops_before_training(tmp_path, monkeypatch, capsys):
+    import main
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "save").write_text("a file")
+    monkeypatch.setattr(main.train_pa, "main", lambda project: pytest.fail("trained without a place for the result"))
+    monkeypatch.setattr(sys, "argv", ["main.py", *TRAIN_SMOKE])
+    with pytest.raises(SystemExit) as stop:
+        main.main()
+    error = capsys.readouterr().err.strip()
+    assert stop.value.code == 2 and error.startswith("error: ") and "\n" not in error and "save" in error
+
+
 def test_a_defect_of_the_trainer_keeps_its_traceback(monkeypatch):
     import main
 
