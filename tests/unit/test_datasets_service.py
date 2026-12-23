@@ -71,7 +71,7 @@ def test_numpy_imports_and_object_arrays_refused(ws, tmp_path):
     np.save(evil, np.array([{"a": 1}, None], dtype=object), allow_pickle=True)
     info = ds.inspect_source(evil)
     assert info.problems and "refused" in info.problems[0]
-    with pytest.raises(ValueError):
+    with pytest.raises(ds.ImportError_, match="evil.npy cannot be read"):      # a refusal, not a server error
         ds.import_dataset(ws, evil, dataset_id="evil")
 
 
