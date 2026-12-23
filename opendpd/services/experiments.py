@@ -59,6 +59,7 @@ from opendpd.schemas import (
     SignalStage,
     SurrogateCoverage,
     TaskType,
+    TERMINAL_STATUSES,
     TrainingConfig,
     WorkerInfo,
     can_transition,
@@ -412,6 +413,47 @@ def find_by_idempotency_key(ws: Workspace, key: str) -> Optional[RunRecord]:
     return None
 
 
+RETRY_MARK = ":attempt-"
+
+
+def latest_attempts(ws: Workspace) -> Dict[str, RunRecord]:
+    """Newest run per plan cell. A cell's first run has the cell's key, its retries ``<key>:attempt-<n>`` (n >= 2)."""
+    latest: Dict[str, Tuple[int, RunRecord]] = {}
+    for record in list_runs(ws):
+        key, _, attempt = (record.idempotency_key or "").partition(RETRY_MARK)
+        number = int(attempt) if attempt.isdecimal() else 1
+        if key and number >= latest.get(key, (0, None))[0]:
+            latest[key] = (number, record)
+    return {key: record for key, (_, record) in latest.items()}
+
+
+def is_abandoned(record: RunRecord) -> bool:
+    """No process will finish this run: it was cancelled or interrupted, or its process on this machine is gone."""
+    from opendpd.runtime import procs
+
+    if record.status in (RunStatus.cancelled, RunStatus.interrupted):
+        return True
+    if record.status not in (RunStatus.running, RunStatus.cancel_requested) or record.worker is None:
+        return False
+    if record.worker.host != socket.gethostname() or (procs.psutil is None and os.name == "nt"):
+        return False                      # cannot tell (os.kill(pid, 0) is Ctrl+C on Windows): never run a cell twice at once
+    return not procs.is_same_process(record.worker.pid, record.worker.create_time)
+
+
+def plan_run(ws: Workspace, config: ExperimentConfig, key: str, last: Optional[RunRecord], *, retry_failed: bool = False) -> RunRecord:
+    """The run of one plan cell, given the cell's latest attempt. An abandoned attempt (a failed one only on request)
+    stays on disk and the cell gets a new attempt; any other attempt is the cell's run, bound to the plan by its key."""
+    if last is None:
+        return create_run(ws, config, idempotency_key=key)
+    if not is_abandoned(last) and not (retry_failed and last.status == RunStatus.failed):
+        return last
+    if last.status not in TERMINAL_STATUSES:
+        last = _transition(last, RunStatus.interrupted, finished_at=_now(), status_reason="its process ended without a final status")
+        save_run(ws, last)
+    attempt = (last.idempotency_key or key).partition(RETRY_MARK)[2]
+    return create_run(ws, config, idempotency_key=f"{key}{RETRY_MARK}{int(attempt or 1) + 1}", parent_run_id=last.run_id)
+
+
 def require_same_config(ws: Workspace, existing: RunRecord, config: ExperimentConfig) -> None:
     """An idempotency key names one request: a different configuration is never answered with the run of an earlier
     one. ``name`` and ``notes`` are labels and may differ."""
@@ -570,8 +612,27 @@ def apply_thread_budget(resolved: ExperimentConfig) -> int:
 
 def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
                 should_cancel: Optional[Callable[[], bool]] = None) -> RunRecord:
-    """Run a queued run to a terminal state in the current process."""
+    """Run a queued run to a terminal state in the current process. Ctrl+C cancels it at any stage: nothing else would
+    ever end a run that start-up or evaluation left queued or running."""
     emit = emit or (lambda *_: None)
+    try:
+        return _execute_run(ws, run_id, emit=emit, should_cancel=should_cancel)
+    except KeyboardInterrupt:
+        record = load_run(ws, run_id)
+        if record.status in TERMINAL_STATUSES:
+            raise
+        reason = "interrupted by the user (SIGINT)"
+        if record.status == RunStatus.running:
+            record = _transition(record, RunStatus.cancel_requested)
+            emit(RunEventType.status, {"from": "running", "to": "cancel_requested", "reason": reason})
+        previous = record.status
+        record = _transition(record, RunStatus.cancelled, finished_at=_now(), exit_code=1, status_reason=reason)
+        save_run(ws, record)
+        emit(RunEventType.status, {"from": previous.value, "to": "cancelled", "reason": reason})
+        return record
+
+
+def _execute_run(ws: Workspace, run_id: str, *, emit: Emitter, should_cancel: Optional[Callable[[], bool]]) -> RunRecord:
     record = load_run(ws, run_id)
     if record.status != RunStatus.queued:
         raise RuntimeError(f"run {run_id} is {record.status.value}, not queued")

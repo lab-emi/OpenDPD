@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from opendpd.cli import studio_main
-from opendpd.schemas import ArtifactKind, RunStatus
+from opendpd.schemas import ArtifactKind, ExperimentConfig, PAReference, RunStatus, TaskType
 from opendpd.services.config import ConfigError
 from opendpd.services.experiments import (
     bind_references,
@@ -50,6 +50,13 @@ def pa_config():
     config.evaluation.profile_id = "legacy-opendpd-v1"  # The PA fixture checks historical trainer equivalence.
     config.training.epochs = 3  # Fixed regression budget, independent of UI presets.
     return config
+
+
+def rescoring_config(pa_run):
+    """An evaluate_pa run: the executor's whole path without a training step."""
+    config = pa_config()
+    return ExperimentConfig(task=TaskType.evaluate_pa, dataset=config.dataset, model=config.model, evaluation=config.evaluation,
+                            pa_reference=PAReference(run_id=pa_run.run_id))
 
 
 @pytest.fixture(scope="module")
@@ -528,6 +535,54 @@ def test_cli_run_and_validate(workspace, tmp_path, capsys):
     assert studio_main(["run", "--config", str(tmp_path / "bad.json"), "--workspace", str(workspace.root)]) == 2
     err = capsys.readouterr().err
     assert "model.key" in err and "unknown model" in err
+
+
+@pytest.mark.parametrize("stage", ["opendpd.services.experiments.build_namespace", "opendpd.services.live.LiveMonitor.stage",
+                                   "opendpd.services.experiments.collect_artifacts", "opendpd.services.evaluation.predict_test_split",
+                                   "opendpd.services.evaluation.write_plots"])
+def test_ctrl_c_ends_the_run_at_every_stage(workspace, pa_run, tmp_path, monkeypatch, capsys, stage):
+    """Ctrl+C during start-up or evaluation used to leave a run that looked queued or running forever."""
+    def interrupted(*_, **__):
+        raise KeyboardInterrupt
+
+    config = rescoring_config(pa_run)
+    path = tmp_path / "exp.json"
+    path.write_text(config.model_dump_json())
+    before = set(workspace.list_run_ids())
+    monkeypatch.setattr(stage, interrupted)
+    try:
+        assert studio_main(["run", "--config", str(path), "--workspace", str(workspace.root), "--json"]) == 130
+    except KeyboardInterrupt:                              # would stop pytest itself
+        left = (set(workspace.list_run_ids()) - before).pop()
+        pytest.fail(f"the run was left {load_run(workspace, left).status.value}")
+    run = json.loads(capsys.readouterr().out)["run"]
+    assert set(workspace.list_run_ids()) - before == {run["run_id"]}
+    record = load_run(workspace, run["run_id"])
+    assert record.status == RunStatus.cancelled and record.finished_at and "interrupted by the user" in record.status_reason
+
+
+def test_ctrl_c_reports_both_transitions_and_never_changes_a_finished_run(workspace, pa_run, monkeypatch):
+    config = rescoring_config(pa_run)
+    seen = []
+
+    def emit(kind, payload, stop_at="succeeded"):
+        if kind.value == "status":
+            seen.append((payload["from"], payload["to"]))
+            if payload["to"] == stop_at:
+                raise KeyboardInterrupt
+
+    first = create_run(workspace, config)
+    with pytest.raises(KeyboardInterrupt):                 # the record was already final: the interrupt is the caller's
+        execute_run(workspace, first.run_id, emit=emit)
+    assert load_run(workspace, first.run_id).status == RunStatus.succeeded
+    seen.clear()
+    second = create_run(workspace, config)
+    try:
+        record = execute_run(workspace, second.run_id, emit=lambda kind, payload: emit(kind, payload, "running"))
+    except KeyboardInterrupt:
+        pytest.fail("the interrupt left the run running")
+    assert record.status == RunStatus.cancelled
+    assert seen == [("queued", "running"), ("running", "cancel_requested"), ("cancel_requested", "cancelled")]
 
 
 @pytest.mark.parametrize("flags", [["--device", "cpu"], ["--seed", "3"], ["--dataset", "other"], ["--recipe", "pa-gru-smoke-v1"],

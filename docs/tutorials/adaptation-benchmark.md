@@ -74,6 +74,12 @@ samples of the target's train split (`few_shot`), and trained from scratch
 a failed dependency) is recorded with its reason and the command exits 1;
 running the plan again reuses finished runs and only fills gaps.
 
+Ctrl+C stops the plan at the current cell (exit code 130). Run the same command
+again to continue: a cancelled or interrupted cell gets a new attempt, linked to
+the old run, which stays in the workspace. A failed cell is not repeated on its
+own; `--retry-failed` gives failed cells a new attempt. `opendpd benchmark run`
+works the same way.
+
 ## 5. Read the report
 
 ```bash

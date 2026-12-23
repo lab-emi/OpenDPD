@@ -166,6 +166,9 @@ def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = No
     if config.training.epochs <= SMOKE_EPOCH_LIMIT and config.task in (TaskType.train_pa, TaskType.train_dpd) and not least_squares:
         warn.append(ConfigIssue("training.epochs",
                                 f"{config.training.epochs} epochs is a smoke/demo run, not a benchmark result"))
+    if not config.training.eval_val and config.task in (TaskType.train_pa, TaskType.train_dpd) and not least_squares:
+        issues.append(ConfigIssue("training.eval_val", "gradient training selects its checkpoint on the validation split",
+                                  "set training.eval_val to true"))
     budget = config.training.train_samples
     if budget is not None and budget < config.training.frame_length and not least_squares:
         issues.append(ConfigIssue("training.train_samples", f"a budget of {budget} samples is shorter than one frame "

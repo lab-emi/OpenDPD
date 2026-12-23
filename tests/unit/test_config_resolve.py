@@ -5,6 +5,7 @@ import pytest
 from opendpd.schemas import ModelSpec, ExperimentConfig, ResolvedExperimentConfig, TaskType, TrainingConfig
 from opendpd.schemas.examples import experiment_train_dpd_smoke, experiment_train_pa_smoke
 from opendpd.services.config import ConfigError, canonical_json, config_sha256, resolve, validate
+from opendpd.services.recipes import instantiate
 
 
 def test_pa_quantization_and_unused_pretraining_are_refused():
@@ -80,6 +81,16 @@ def test_warnings_for_smoke_length_and_untested_device():
     fields = {w.field for w in report.warnings}
     assert {"training.epochs", "execution.device"} <= fields
     assert any("mps" in w for w in report.resolved.resolution.warnings)
+
+
+def test_training_without_validation_is_refused_before_it_starts():
+    """The trainer picks the best epoch by a VAL metric: without it the first epoch ended in a KeyError and no model."""
+    config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
+    config.training.eval_val = False
+    report = validate(config)
+    assert not report.ok and [e.field for e in report.errors] == ["training.eval_val"]
+    config.model = ModelSpec(key="mp_ls", parameters={"K": 3, "Q": 5})
+    assert validate(config).ok, "a least-squares fit has no epochs to choose from"
 
 
 def test_validate_reports_schema_errors_with_paths():
