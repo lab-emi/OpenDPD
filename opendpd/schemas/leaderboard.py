@@ -38,7 +38,7 @@ SubmitterKind = Literal["external", "maintainer"]
 EntryStatus = Literal["submitted", "under_review", "accepted", "rejected", "retracted", "corrected"]
 EvidenceGrade = Literal["self_reported", "reviewed", "independently_recomputed"]
 TRANSITIONS: Dict[str, List[str]] = {"submitted": ["under_review", "accepted", "rejected"], "under_review": ["accepted", "rejected"],
-                                     "accepted": ["retracted", "corrected"], "corrected": ["retracted", "corrected"],
+                                     "accepted": ["retracted", "corrected"], "corrected": ["retracted", "corrected", "accepted"],
                                      "rejected": [], "retracted": []}
 
 
@@ -101,6 +101,8 @@ class ResultSummary(StrictModel):
         seeds = [s.seed for s in self.seeds]
         if len(set(seeds)) != len(seeds):
             raise ValueError("seeds must be distinct")
+        if len({s.run_id for s in self.seeds}) != len(self.seeds):
+            raise ValueError("every seed needs its own run; one run cannot count as several seeds")
         for name, stats in self.metrics.items():
             if stats.n != len(self.seeds):
                 raise ValueError(f"metric '{name}' aggregates {stats.n} values, the card lists {len(self.seeds)} seeds")
