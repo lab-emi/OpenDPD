@@ -171,7 +171,7 @@ def test_a_target_threshold_needs_its_metric(trained, files, capsys):
 
 
 @pytest.mark.parametrize("argv", [["import", "missing.zip"], ["import", "text.zip", "--inspect"], ["datasets", "import", "missing.csv"],
-                                  ["datasets", "add-root", "lab", "missing"]])
+                                  ["datasets", "add-root", "lab", "missing"], ["datasets", "import-builtin", "NOPE"]])
 def test_a_refused_import_starts_no_workspace(files, capsys, argv):
     refusal(capsys, *argv, workspace="nowhere")
     assert not (files / "nowhere").exists()

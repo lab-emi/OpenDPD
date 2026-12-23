@@ -295,6 +295,12 @@ class HashedStore:
         return model.model_validate(read_json(path))
 
 
+def require_builtin(name: str) -> None:
+    known = sorted(p.parent.name for p in BUILTIN_DATASETS_DIR.glob("*/spec.json") if p.parent.name.isidentifier())
+    if name not in known and not name.startswith("catalog-"):
+        raise WorkspaceError(f"unknown built-in dataset '{name}'; available: {', '.join(known)}")
+
+
 class Workspace:
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
@@ -447,9 +453,7 @@ class Workspace:
         if name.startswith("catalog-"):
             from opendpd.services.dataset_catalog import register_catalog
             return register_catalog(self, name, dataset_id)
-        known = sorted(p.parent.name for p in BUILTIN_DATASETS_DIR.glob("*/spec.json") if p.parent.name.isidentifier())
-        if name not in known:
-            raise WorkspaceError(f"unknown built-in dataset '{name}'; available: {', '.join(known)}")
+        require_builtin(name)
         src = BUILTIN_DATASETS_DIR / name
         spec_path = src / "spec.json"
         copied = ["spec.json"] + sorted(p.name for p in src.glob("*.csv"))
