@@ -14,6 +14,7 @@ from backbones.deltagru import DeltaGRULayer
 from backbones.gmp import GMP
 from models import CascadedModel, CoreModel
 from opendpd.core.polynomial import PolynomialModel, coefficient_count
+from opendpd.core.registry import list_models
 from opendpd.runtime import device_adapters
 from opendpd.runtime.device_adapters import adapt
 from tests.fixtures.devices import mps_usable
@@ -168,6 +169,22 @@ def test_gmp_trains_on_mps_like_on_the_cpu():
     reference(x).square().sum().backward()
     moved(x.to("mps")).square().sum().backward()
     assert torch.allclose(moved.backbone.Weight.grad.cpu(), reference.backbone.Weight.grad, rtol=1e-4, atol=1e-5)
+
+
+@needs_mps
+@pytest.mark.parametrize("key", [m.key for m in list_models() if m.training_method == "gradient" and not m.weights_from])
+def test_every_trainable_model_computes_the_same_on_mps(key):
+    """Outputs and gradients. Least-squares models are above; streaming variants are computed on the CPU only."""
+    reference = CoreModel(2, 8, 1, key, num_dvr_units=4).train()
+    moved = adapt(copy.deepcopy(reference).to("mps"), "mps")
+    x, target = 0.3 * torch.randn(4, 60, 2), 0.3 * torch.randn(4, 60, 2)
+    outputs = [net(x.to(device)) for net, device in ((reference, "cpu"), (moved, "mps"))]
+    for out in outputs:
+        torch.nn.functional.mse_loss(out, target.to(out.device)).backward()
+    assert torch.allclose(outputs[1].cpu(), outputs[0], atol=1e-5)
+    scale = max(float(p.grad.abs().max()) for p in reference.parameters())
+    for (name, p), q in zip(reference.named_parameters(), moved.parameters()):
+        assert torch.allclose(q.grad.cpu(), p.grad, atol=2e-4 * scale), name
 
 
 @needs_mps

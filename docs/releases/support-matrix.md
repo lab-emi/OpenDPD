@@ -61,7 +61,9 @@ browser launch on macOS/Windows is a human checklist item (plan S06).
 
 | Platform | Status | Evidence |
 |---|---|---|
-| macOS 15 or newer, Apple Silicon | unverified | weekly CI runs CPU only. PyTorch 2.15 and newer offer MPS only from macOS 15 |
+| macOS 27.3, Apple M6, Python 3.12 and 3.15, PyTorch 2.16.0 | verified | [`tests/test_device_pipeline.py`](https://github.com/lab-emi/OpenDPD/blob/main/tests/test_device_pipeline.py) trains PA and DPD models on the CPU and on MPS and compares the validation NMSE and the exported waveform; [`tests/unit/test_metal_rnn.py`](https://github.com/lab-emi/OpenDPD/blob/main/tests/unit/test_metal_rnn.py) compares the outputs and gradients of the fused kernels with double precision; [`tests/unit/test_device_adapters.py`](https://github.com/lab-emi/OpenDPD/blob/main/tests/unit/test_device_adapters.py) does so with single precision for every trainable model and the least-squares models; [`tests/integration/test_ilc_runs.py`](https://github.com/lab-emi/OpenDPD/blob/main/tests/integration/test_ilc_runs.py) covers ILC. Measurements and limits: [Apple silicon](../performance/apple-silicon.md) |
+| macOS 15 or newer, other Apple GPUs | unverified | the same tests run on `macos-latest` in `ci.yml` and are skipped with a message if the runner cannot allocate on MPS |
+| macOS 14 | CPU only | PyTorch 2.15 and newer offer MPS only from macOS 15 |
 
 ## Instrument adapters (S16)
 

@@ -37,7 +37,7 @@ The package installs PyTorch, the API server, the prebuilt Studio frontend, and 
 
 | Platform | Native window | Compute |
 | --- | --- | --- |
-| Apple Silicon macOS | pywebview installs PyObjC and uses WKWebView | PyTorch's macOS wheel includes MPS; Studio selects it when available. The wheels need macOS 14, and MPS needs macOS 15 since PyTorch 2.15; an older system computes on the CPU |
+| Apple Silicon macOS | pywebview installs PyObjC and uses WKWebView | PyTorch's macOS wheel includes MPS; OpenDPD uses it for the [models it speeds up](performance/apple-silicon.md). The wheels need macOS 14, and MPS needs macOS 15 since PyTorch 2.15; an older system computes on the CPU |
 | Intel macOS | WKWebView on a supported macOS/Python combination | CPU; availability of current PyTorch wheels depends on architecture/version |
 | Linux | pywebview installs Qt, PyQt6 and Qt WebEngine | uv selects a compatible detected GPU backend; Studio supports CUDA/ROCm through `cuda`, otherwise CPU |
 | Windows | pywebview installs pythonnet and uses WebView2 | uv selects CUDA with a compatible NVIDIA driver, otherwise CPU |
