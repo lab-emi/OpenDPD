@@ -4,6 +4,8 @@ import copy
 
 import pytest
 import torch
+from torch.autograd import forward_ad
+from torch.func import functional_call
 from torch.utils._python_dispatch import TorchDispatchMode
 
 from backbones import deltagru, metal_deltagru, metal_gru, metal_lstm, tres_deltagru
@@ -274,14 +276,14 @@ def lstm_pair(*size, **options):
 
 def lstm_outputs(net, x, states, dtype, device):
     with torch.no_grad():
-        out, (h, c) = net(x.to(dtype).to(device), states and tuple(s.to(dtype).to(device) for s in states))
+        out, (h, c) = net(x.to(device, dtype), states and tuple(s.to(device, dtype) for s in states))
     return [out, h, c]
 
 
 @pytest.mark.parametrize("with_states", [False, True])
 @pytest.mark.parametrize("batch, steps, inputs, hidden, layers, bias", [
     (16, 200, 6, 16, 1, False), (5, 37, 6, 3, 1, True), (4, 50, 6, 4, 2, True), (3, 64, 2, 1, 1, True),
-    (1, 3000, 4, 23, 1, True), (15, 2560, 2, 15, 1, True), (2, 40, 6, 128, 3, True), (3, 1, 8, 5, 1, True)])
+    (1, 3000, 4, 23, 1, True), (15, 2560, 2, 15, 1, True), (2, 300, 6, 128, 3, True), (3, 1, 8, 5, 1, True)])
 def test_lstm_inference(monkeypatch, batch, steps, inputs, hidden, layers, bias, with_states):
     reference, fused = lstm_pair(inputs, hidden, layers, bias=bias)
     calls = fused_calls(monkeypatch)
@@ -309,7 +311,7 @@ def test_split_lstm_dispatches_give_the_result_of_a_single_one(monkeypatch, batc
     assert all(torch.equal(a, b) for a, b in zip(split, whole))
     expected = []
     for inputs in (6, 8)[:layers]:
-        size = metal_gru.span_steps(batch, inputs, 8, backward=False)
+        size = metal_gru.span_steps(batch, inputs, 8, backward=False, cost=metal_lstm.COST)
         assert size < 100
         expected += [(start, min(start + size, 250), 250) for start in range(0, 250, size)]
     assert calls == expected
@@ -385,3 +387,83 @@ def test_lstm_models_are_applied_with_the_fused_kernel(monkeypatch, backbone):
         assert_close([out], [native(x.to("mps")).cpu()], 5e-6)   # both sides are single precision
         assert_close([out], [net(x)], 5e-6)
     assert len(calls) == 1
+
+
+def recurrent(kind):
+    if kind == "lstm":
+        return lstm_pair(6, 8)
+    reference = layer_of(kind).double()
+    return reference, adapt(copy.deepcopy(reference).float().to("mps"), "mps")
+
+
+def negated(t):
+    """``t`` as a view that only carries the minus sign, like the imaginary part of a conjugate."""
+    view = torch.complex(torch.zeros_like(t), -t).conj().imag
+    assert view.is_neg() and torch.equal(view, t)
+    return view
+
+
+@pytest.mark.parametrize("kind", ["gru", "tres", "delta", "lstm"])
+def test_a_view_that_carries_a_minus_sign_keeps_it(monkeypatch, kind):
+    reference, fused = recurrent(kind)
+    calls = fused_calls(monkeypatch)
+    x, g = torch.randn(3, 20, 6), torch.randn(3, 20, 8)
+    if kind == "lstm":
+        states = tuple(torch.randn(1, 3, 8) for _ in range(2))
+        with torch.no_grad():
+            out, (h, c) = fused(negated(x.to("mps")), tuple(negated(s.to("mps")) for s in states))
+        assert_close([out, h, c], lstm_outputs(reference, x, states, torch.float64, "cpu"))
+        assert len(calls) == 1
+        return
+    results = []
+    for net, dtype, device, view in ((fused, torch.float32, "mps", negated), (reference, torch.float64, "cpu", lambda t: t)):
+        leaf = x.to(device, dtype).requires_grad_()
+        out = first(net(view(leaf)))
+        results.append([out, *torch.autograd.grad(out, leaf, view(g.to(device, dtype)))])
+    assert_close(*results)
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("kind", ["gru", "lstm"])
+def test_weights_swapped_for_one_call_are_used(monkeypatch, kind):
+    """``functional_call`` and ``parametrize`` replace the parameters without telling the list that PyTorch keeps."""
+    reference, fused = recurrent(kind)
+    calls, x = fused_calls(monkeypatch), torch.randn(3, 20, 6)
+    other = {name: torch.randn_like(p) for name, p in reference.named_parameters()}
+    with torch.no_grad():
+        for _ in range(2):                                # with the new weights, then with its own again
+            swapped = functional_call(fused, {k: v.to("mps", torch.float32) for k, v in other.items()}, (x.to("mps"),))[0]
+            assert_close([swapped, fused(x.to("mps"))[0]], [functional_call(reference, other, (x.double(),))[0],
+                                                            reference(x.double())[0]])
+    assert len(calls) == 4
+
+
+def test_an_lstm_reads_transposed_inputs_and_states():
+    reference, fused = lstm_pair(6, 8, 2)
+    x, states = torch.randn(6, 20, 3), tuple(torch.randn(8, 3, 2) for _ in range(2))
+    turned = x.transpose(0, 2), tuple(s.permute(2, 1, 0) for s in states)
+    with torch.no_grad():
+        out, (h, c) = fused(x.to("mps").transpose(0, 2), [s.to("mps").permute(2, 1, 0) for s in states])
+    assert_close([out, h, c], lstm_outputs(reference, *turned, torch.float64, "cpu"))
+
+
+@pytest.mark.parametrize("wrong", ["input", "state", "states in one tensor"])
+def test_an_lstm_refuses_what_pytorch_refuses(wrong):
+    _, fused = lstm_pair(6, 8)
+    x, h = torch.randn(3, 20, 5 if wrong == "input" else 6, device="mps"), torch.randn(1, 3, 8, device="mps")
+    states = {"input": (h, h), "state": (h, h[:, :2]), "states in one tensor": torch.stack((h, h))}[wrong]
+    with torch.no_grad(), pytest.raises((RuntimeError, TypeError)):
+        fused(x, states)
+
+
+def test_an_lstm_does_not_drop_a_forward_mode_tangent():
+    """PyTorch cannot compute it on MPS and says so."""
+    _, fused = lstm_pair(6, 8)
+    x = torch.randn(1, 5, 6, device="mps")
+    fused.requires_grad_(False)
+    with forward_ad.dual_level():
+        try:
+            out = fused(forward_ad.make_dual(x, torch.ones_like(x)))[0]
+        except (NotImplementedError, RuntimeError):
+            return
+        assert forward_ad.unpack_dual(out).tangent is not None

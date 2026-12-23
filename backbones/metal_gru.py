@@ -179,9 +179,10 @@ def step_us(batch_size: int, input_size: int, hidden_size: int, backward: bool) 
     return 4 * forward if backward else 1.5 * forward
 
 
-def span_steps(batch_size: int, input_size: int, hidden_size: int, backward: bool) -> int:
-    """How many time steps one dispatch may take; 0 if a single one is too much work or needs too much memory."""
-    steps = int(MAX_DISPATCH_US / step_us(batch_size, input_size, hidden_size, backward))
+def span_steps(batch_size: int, input_size: int, hidden_size: int, backward: bool, cost: float = 1) -> int:
+    """How many time steps one dispatch may take; 0 if a single one is too much work or needs too much memory. ``cost`` is
+    that of a step relative to a GRU."""
+    steps = int(MAX_DISPATCH_US / (cost * step_us(batch_size, input_size, hidden_size, backward)))
     if not backward:
         return steps
     if hidden_size > REGISTER_HIDDEN:                                    # cotangents, and the factors they multiply
@@ -189,10 +190,10 @@ def span_steps(batch_size: int, input_size: int, hidden_size: int, backward: boo
     return steps if batch_size * gradient_floats(input_size, hidden_size) <= MAX_GRADIENT_FLOATS else 0
 
 
-def spans(batch_size: int, steps: int, input_size: int, hidden_size: int, backward: bool = False):
+def spans(batch_size: int, steps: int, input_size: int, hidden_size: int, backward: bool = False, cost: float = 1):
     """The ``span`` of every dispatch, last one first when ``backward``. Each of several is committed on its own: macOS
     aborts a command buffer that runs too long, and PyTorch would collect many dispatches in one."""
-    size = span_steps(batch_size, input_size, hidden_size, backward)
+    size = span_steps(batch_size, input_size, hidden_size, backward, cost)
     starts = range(0, steps, size)
     for start in reversed(starts) if backward else starts:
         yield start, min(start + size, steps), steps
@@ -286,6 +287,7 @@ class _MetalGRU(torch.autograd.Function):
 def metal_gru_forward(module: torch.nn.GRU, input, hx=None, *, fallback):
     """``nn.GRU.forward`` with the fused kernels; ``fallback`` is the original bound method."""
     layers, hidden = module.num_layers, module.hidden_size
+    module._update_flat_weights()                                        # as nn.GRU.forward does: a parameter may be swapped
     weights = module._flat_weights
     if (not module.batch_first or module.bidirectional or (module.dropout and module.training and layers > 1)
             or not can_use_metal_rnn(input, hidden, *weights)

@@ -5,7 +5,7 @@ import itertools
 import pytest
 import torch
 
-from backbones import metal_gru
+from backbones import metal_gru, metal_lstm
 from backbones.metal_gru import (MAX_DISPATCH_US, MAX_GRADIENT_FLOATS, MAX_HIDDEN, MAX_INPUT, REGISTER_HIDDEN, span_steps,
                                  step_us)
 
@@ -23,6 +23,14 @@ def test_a_dispatch_is_bounded_for_every_size(backward):
         assert steps <= 100_000                                          # each has barriers that no parallel work hides
         if backward and hidden > REGISTER_HIDDEN:
             assert steps * batch * (5 * hidden + inputs) <= MAX_GRADIENT_FLOATS
+
+
+def test_an_lstm_gets_fewer_steps_than_a_gru():
+    """It has a fourth gate and a second state. Measured, a step takes up to twice as long."""
+    for batch, inputs, hidden in SIZES:
+        gru = span_steps(batch, inputs, hidden, False)
+        lstm = span_steps(batch, inputs, hidden, False, metal_lstm.COST)
+        assert lstm <= gru / 2 and (lstm > 0 or span_steps(batch, inputs, hidden, True) == 0)
 
 
 def test_usual_sizes_take_one_dispatch():
