@@ -74,7 +74,7 @@ Quick trial defaults to **10 epochs** and full training to **150 epochs**. Plots
 
 The best checkpoint of the finished epochs is kept, including the epoch that had just been computed. **Download checkpoint** on the run's Overview saves it, and the Artifacts tab lists it as `checkpoint-best` with the epoch logs. The file is a PyTorch `state_dict` inside `runs/<run id>/save/` in the workspace. A cancelled run has no test result, and Studio does not offer it as the PA model of a DPD run or as a starting point for training: use **Re-run with this configuration** for that. A run cancelled during its first epoch has no checkpoint.
 
-Stopping Studio while a run is active ends that run in the same way; its status is then **interrupted**. Ctrl+C gives a worker six seconds to stop by itself, then terminates it.
+Stopping Studio while a run is active ends that run in the same way; its status is then **interrupted**. Ctrl+C gives a worker six seconds to stop by itself, then terminates it. If Studio is ended without a shutdown (for example its terminal window is closed), its workers compute on; the next start takes over the result of a run that has finished meanwhile and ends one that is still computing.
 
 ## 5. Keep and compare the results
 

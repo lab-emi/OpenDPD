@@ -211,6 +211,26 @@ def test_restart_recovery_marks_interrupted(tmp_path):
     store.close()
 
 
+@pytest.mark.parametrize("known,final", [(RunStatus.running, RunStatus.succeeded),
+                                         (RunStatus.cancel_requested, RunStatus.cancelled)])
+def test_a_run_that_finished_after_the_service_was_gone_keeps_its_result(tmp_path, known, final):
+    # A closed terminal ends Studio at once; its workers have their own session and compute on.
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    queued = experiments.create_run(ws, smoke(epochs=1))
+    done = experiments.execute_run(ws, queued.run_id)
+    assert done.status == RunStatus.succeeded, done.error
+    store.upsert_run(queued.model_copy(update={"status": known, "started_at": done.started_at,
+                                               "worker": WorkerInfo(pid=2 ** 22 - 1, create_time=1.0, host="h")}))
+    Supervisor(ws, store).recover()
+    for record in (store.get_run(done.run_id), experiments.load_run(ws, done.run_id)):
+        assert record.status == final and record.result_id == done.result_id
+        assert record.finished_at == done.finished_at and record.exit_code == 0
+    assert experiments.load_result(ws, done.run_id) is not None
+    store.close()
+
+
 def test_the_service_ends_within_ten_seconds_when_a_worker_does_not_react(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
