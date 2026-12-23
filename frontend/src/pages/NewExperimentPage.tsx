@@ -248,7 +248,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
   // user chooses one; later refetches must never overwrite that explicit choice.
   const devices = deviceOptions(caps.data?.devices ?? [{ device: 'cpu', detected: true, count: 1, tested_models: [], instances: [] }])
   const paRunId = edits.paRunId || params.get('paRun') || ''
-  // Full training takes hours on a CPU, so without CUDA the quick trial of the same model comes first; the user can choose either. A DPD run must
+  // Full training can take hours on a CPU, so without CUDA the quick trial of the same model comes first; the user can choose either. A DPD run must
   // have the frame length of its PA run, so a PA model from full training keeps full training here.
   const paTraining = useRunConfig(paRunId, task === 'train_dpd' && !!paRunId).data?.training
   const noCuda = !!caps.data && !devices.some(d => d.device === 'cuda' && d.detected)
@@ -272,8 +272,9 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
   const leastSquares = model?.training_method === 'least_squares'
   const polynomialPA = (task === 'train_pa' || task === 'evaluate_pa') && leastSquares
   const paModel = task === 'run_dpd' ? source.data?.pa_reference?.model?.key : paRuns.find(r => r.run_id === paRunId)?.model_key
+  const recommended = recommendedDevice(devices, [modelKey, paModel])
   if (polynomialPA) form.device = 'cpu'
-  else form.device ||= recommendedDevice(devices, [modelKey, paModel])
+  else form.device ||= recommended
   const architectureRecipes = task === 'train_pa' ? taskRecipes.filter(r =>
     (models.data?.find(m => m.key === r.model.key)?.training_method === 'least_squares') === !!leastSquares) : taskRecipes
   const fullRecipe = taskRecipes.find(r => quickOf(r)?.recipe_id === recipe?.recipe_id)
@@ -413,7 +414,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
       </Stack>
       {modelKey === 'ilc_dpd' && <Alert severity="info"><Typography>{t('ilc.help')}</Typography><Typography variant="body2" sx={{ mt: 1 }}>{t('ilc.defaults')}</Typography></Alert>}
       {loadedHere && !imported && <Alert severity="info" action={<Button color="inherit" size="small" onClick={startOver}>{t('form.loaded.discard')}</Button>} data-testid="loaded-banner">{t('form.loaded', { source: loadedHere.source })}</Alert>}
-      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe && !base ? t('form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
+      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe && !base ? t(recommended === 'mps' && form.device === 'mps' ? 'form.quickFirst.mps' : 'form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
       {jsonOpen && <JsonConfigDialog config={config} onClose={() => setJsonOpen(false)} onApply={(edited, label) => { setImportedFile({ config: edited, source: label }); setJsonOpen(false); setStep(0); setConfirmed({}) }} />}
       {imported && (
         <Alert severity="info" action={<>

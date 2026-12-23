@@ -1987,5 +1987,6 @@
   "param.peak_factor": "Pieklimiet",
   "param.backtracking_steps": "Stapverkleiningen per iteratie",
   "param.min_improvement_db": "Minimale verbetering (dB)",
-  "param.fit_samples": "Samples voor de fit"
+  "param.fit_samples": "Samples voor de fit",
+  "form.quickFirst.mps": "Eerst is de snelle proef ({quick} epochs) gekozen: die laat zien dat de hele workflow werkt, maar de resultaten zijn geen benchmark. U kunt op elk moment volledige training ({full} epochs) kiezen bij Begininstellingen. Die duurt langer, maar kan de Apple-GPU van deze Mac gebruiken; de pagina van de uitvoering toont de resterende tijd."
 }

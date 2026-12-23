@@ -1987,5 +1987,6 @@
   "param.peak_factor": "Spitzenbegrenzung",
   "param.backtracking_steps": "Schritthalbierungen je Iteration",
   "param.min_improvement_db": "Mindestverbesserung (dB)",
-  "param.fit_samples": "Abtastwerte für die Anpassung"
+  "param.fit_samples": "Abtastwerte für die Anpassung",
+  "form.quickFirst.mps": "Zuerst ist „Schneller Probelauf“ ({quick} Epochen) gewählt: Er zeigt, dass der gesamte Ablauf funktioniert, seine Ergebnisse sind aber kein Benchmark. Das vollständige Training ({full} Epochen) ist jederzeit unter den Starteinstellungen wählbar. Es dauert länger, kann aber die Apple-GPU dieses Macs nutzen; die Seite des Laufs zeigt die Restzeit."
 }

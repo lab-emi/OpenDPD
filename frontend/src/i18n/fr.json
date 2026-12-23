@@ -1987,5 +1987,6 @@
   "param.peak_factor": "Limite de crête",
   "param.backtracking_steps": "Réductions de pas par itération",
   "param.min_improvement_db": "Amélioration minimale (dB)",
-  "param.fit_samples": "Échantillons d’ajustement"
+  "param.fit_samples": "Échantillons d’ajustement",
+  "form.quickFirst.mps": "L’essai rapide ({quick} époques) est sélectionné en premier : il montre que tout le processus fonctionne, mais ses résultats ne sont pas un benchmark. Vous pouvez choisir l’entraînement complet ({full} époques) dans les réglages de départ à tout moment. Il dure plus longtemps, mais peut utiliser le GPU Apple de ce Mac ; la page de l’exécution affiche le temps restant."
 }

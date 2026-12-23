@@ -160,6 +160,25 @@ test('without CUDA the quick trial comes first, says why, and full training is o
   await waitFor(() => expect(calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body).toMatchObject({ config: { recipe_id: 'pa-gru-research-v1', training: { epochs: 150 } } }))
 })
 
+test('on a Mac full training is not said to take hours while the Apple GPU is chosen', async () => {
+  const mps = { device: 'mps', detected: true, count: 1, tested_models: ['gru'], recommended_models: ['gru'] }
+  mockApi({
+    'GET /api/v1/recipes': () => [fullRecipe, recipe],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => ({ ...caps, devices: [caps.devices[0]!, mps] }),
+    'GET /api/v1/runs': () => [],
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new', path: '/experiments/new' })
+  expect(await screen.findByText(/^Quick trial \(3 epochs\) is selected first.*Full training \(150 epochs\).*Apple GPU.*time left/)).toBeVisible()
+  expect(screen.queryByText(/hours/)).not.toBeInTheDocument()
+  await continueStep()
+  await userEvent.click(screen.getByRole('combobox', { name: 'Device' }))
+  await userEvent.click(screen.getByRole('option', { name: 'cpu' }))
+  expect(screen.getByText(/may take hours here/)).toBeVisible()
+})
+
 test('with CUDA full training stays first', async () => {
   mockApi({
     'GET /api/v1/recipes': () => [fullRecipe, recipe],
