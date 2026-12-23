@@ -20,13 +20,14 @@ This page becomes the release notes when a version number is chosen. It follows 
 
 - One fused Metal kernel each for the GRU and the DeltaGRU recurrence, forward and backward; the training set stays on the GPU. See [Apple silicon](../performance/apple-silicon.md) for measurements and limits.
 - `gmp` runs on MPS. The least-squares models are accepted with `--device mps`, but computed on the CPU in double precision, and the result says so. Models with 3 or 4 hidden units no longer hang, also with PyTorch 2.13; LSTM models can be evaluated on one sequence and `tcn` on long captures on the CPU with PyTorch 2.16.
-- Studio and the original CLI preselect a device that suits the model, and `opendpd run --recipe … --device auto` does too. `Job.apply(device=…)` computes on the GPU. `opendpd doctor` checks MPS with a time limit.
+- Studio and the original CLI preselect a device that suits the model, and `opendpd run --recipe … --device auto` does too. `Job.apply(device=…, execution='offline_segmented')` computes on the GPU; streaming stays on the CPU. `opendpd doctor` checks MPS with a time limit.
 - The SDK and MATLINK services start on macOS again.
 
 ## Results you can trust
 
 - `OpenDPDTrainer(dataset_name=…, dataset_path=…)` trains on the folder. It used to ignore the folder and train on the built-in dataset of that name.
 - `--step plot` builds the same network as training. DeltaGRU models were scored with thresholds of zero, and `dvrjanet` crashed.
+- `--plot` no longer changes the trained PA model. It drew one more random number before training, so the same seed gave other weights than without `--plot`.
 - Training plots show their own epoch, and `best/` the epoch of the saved checkpoint.
 - DPD results show the change in output power next to the linearisation figures. If the power falls by more than 0.5 dB, the result says that part of the improvement may be back-off.
 - Captures of the mock instrument are recognised by their samples in the CLI, the HTTP API and Studio, and marked as mock. Synthetic datasets are labelled synthetic.

@@ -113,7 +113,8 @@ def resolve_device(key: str, device: str, execution: str) -> str:
         raise ValueError(f"device must be one of {', '.join(DEVICES)}, got {device!r}")
     if execution == STREAMING:
         if device not in ("auto", "cpu"):
-            raise InferenceError("unsupported_device", f"streaming_stateful runs on the CPU only, not on {device}")
+            raise InferenceError("unsupported_device", f"streaming_stateful runs on the CPU only, not on {device}; "
+                                 "use execution='offline_segmented' to compute there")
         return "cpu"
     if device == "auto":
         return recommended_device([key])
