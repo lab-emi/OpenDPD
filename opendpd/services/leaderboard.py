@@ -187,11 +187,14 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
                                           f"available here ({'; '.join(report.missing)})")
             result = evaluate_run(ws, ref.run_id, card.result.metric_profile_id)
             got = {m.name: m.value for m in result.metrics}
-            for name, expected in seed.metrics.items():
-                if expected is None or got.get(name) is None:
-                    notes.append(f"{ref.run_id}: {name} has no value on one side")
+            for name in sorted({*seed.metrics, *got}):
+                expected, value = seed.metrics.get(name), got.get(name)
+                if expected is None and value is None:
+                    continue    # the profile has no value for this run, and the card says so
+                if expected is None or value is None:
+                    notes.append(f"{ref.run_id}: {name} has a value only {'in the recomputation' if expected is None else 'on the card'}")
                     continue
-                deltas.append(abs(got[name] - expected))
+                deltas.append(abs(value - expected))
     except (PackageError, WorkspaceError, FileNotFoundError) as err:
         return Recomputation(by=by, kind=kind, within_tolerance=False, note=f"recomputation failed: {err}")
     finally:
@@ -344,7 +347,7 @@ def seed_board(report: BenchmarkReport, *, board_id: str, version: str, track: s
                           statement="built-in OpenDPD dataset (opendpd datasets import-builtin)"),
             result=ResultSummary(metric_profile_id=report.metric_profile_id, metric_profile_version=report.metric_profile_version,
                                  split_version=report.dataset.split_version, evidence_type=TRACK_EVIDENCE[track],
-                                 seeds=list(entry.seeds), metrics=dict(entry.aggregate),
+                                 seeds=list(entry.seeds), metrics={k: v for k, v in entry.aggregate.items() if v.n == len(entry.seeds)},
                                  resources=ResourceBudget(device=report.device, mean_wall_clock_s=statistics.fmean(walls) if walls else None)),
             benchmark_report_sha256=report.report_sha256, benchmark_plan_sha256=report.plan_sha256, failure_conditions=failures,
             licence=LicenceCheck(code="Apache-2.0", weights="not redistributed (runs of the maintainers' benchmark workspace)",

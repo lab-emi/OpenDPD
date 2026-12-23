@@ -192,6 +192,37 @@ def test_a_metric_without_a_value_on_every_seed_is_left_out_of_the_aggregate(ws,
     assert item(lb.check(card, path.parent), "aggregate").status == "ok"
 
 
+def test_the_recomputation_covers_every_metric_of_the_profile(submission, monkeypatch):
+    card, path = submission
+    card = filled(card)
+
+    def without_ibe(data):
+        for seed in data["result"]["seeds"]:
+            seed["metrics"].pop("IBE")
+        data["result"]["metrics"].pop("IBE")
+
+    # a metric taken off the card is consistent with the aggregate, but it is not what the package gives
+    selective = edited(card, without_ibe)
+    assert lb.check(selective, path.parent).passed
+    rec = lb.recompute(selective, path.parent, by="Reviewer", kind="external")
+    assert not rec.within_tolerance and rec.max_abs_delta == 0.0 and rec.note.count("IBE has a value only in the recomputation") == 2
+
+    # a metric the profile cannot score is None on both sides: that is agreement, not a failed recomputation
+    scored = lb.evaluate_run
+
+    def ibe_not_applicable(*args):
+        result = scored(*args)
+        return result.model_copy(update={"metrics": [
+            m if m.name != "IBE" else m.model_copy(update={"value": None, "status": MetricStatus.not_applicable, "reason": "test"}) for m in result.metrics]})
+
+    monkeypatch.setattr(lb, "evaluate_run", ibe_not_applicable)
+    rec = lb.recompute(card, path.parent, by="Reviewer", kind="external")
+    assert not rec.within_tolerance and "IBE has a value only on the card" in rec.note
+    unavailable = edited(card, lambda d: (without_ibe(d), [s["metrics"].update(IBE=None) for s in d["result"]["seeds"]]))
+    rec = lb.recompute(unavailable, path.parent, by="Reviewer", kind="external")
+    assert rec.within_tolerance and "IBE" not in rec.note
+
+
 def test_the_checked_in_boards_and_the_example_card_pass_the_aggregate_check():
     seen = 0
     for path in sorted(BOARDS.glob("*.json")):
@@ -270,6 +301,13 @@ def test_a_board_seeded_from_the_report_is_a_reference_benchmark_whose_entries_t
     edited = report.model_copy(update={"seeds": [0, 1, 2, 3]})
     with pytest.raises(ValueError, match="not intact"):
         lb.seed_board(edited, board_id="x", version="v-test", track="pa_modeling")
+    # a report aggregates a metric over the seeds that have it; the board shows it only when every seed does
+    first = next(e for e in report.entries if e.entry_id == "pa-gru")
+    seeds = [first.seeds[0].model_copy(update={"metrics": {**first.seeds[0].metrics, "EVM": None}}), *first.seeds[1:]]
+    partial = report.model_copy(update={"entries": [first.model_copy(update={"seeds": seeds, "aggregate": lb.aggregate(seeds)})]}).sealed()
+    card = lb.seed_board(partial, board_id="x", version="v-test", track="pa_modeling").entry("pa-gru").submission
+    assert "EVM" not in card.result.metrics and card.result.metrics["NMSE"] == first.aggregate["NMSE"]
+    assert item(lb.check(card, tmp_path), "aggregate").status == "ok"
     written = lb.write_board(board, tmp_path / "boards" / "pa.json")
     assert written.intact and lb.load_board(tmp_path / "boards" / "pa.json").board_sha256 == written.board_sha256
     assert (tmp_path / "boards" / "pa.md").read_text().startswith("# pa v-test — reference benchmark")
@@ -291,6 +329,8 @@ def test_seeding_never_overwrites_a_board_or_a_document(tmp_path, capsys):
     (tmp_path / "README.md").write_text("notes", encoding="utf-8")
     assert seed(tmp_path / "README.json") == 2 and not (tmp_path / "README.json").exists()
     assert (tmp_path / "README.md").read_text(encoding="utf-8") == "notes"
+    # the rendering would replace the board that was just written
+    assert seed(tmp_path / "board.md") == 2 and not (tmp_path / "board.md").exists()
 
 
 def test_a_board_edited_after_it_was_sealed_is_refused_instead_of_sealed_again(submission, tmp_path, capsys):

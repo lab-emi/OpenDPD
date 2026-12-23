@@ -87,7 +87,7 @@ reviewer records it, with their decision, under their name:
 | packages | yes | every seed has the package of its own run; every package exists, its hash matches the card, it is a **share** package, its run id, configuration hash, seed number, dataset and profile match the card's seed; its task belongs to the card's track; it is not **mock** evidence |
 | aggregate | yes | mean, standard deviation, minimum and maximum of every metric follow from the card's per-seed values within `1e-6`; a metric without a value on every seed is not aggregated |
 | duplicate | yes | the submission id and the package hashes are not on the board already |
-| recomputation | yes, when run | every package imported into a **fresh workspace** and re-scored from its checkpoint under the card's profile; every per-seed metric within `1e-6` dB of the card, and the aggregate item holds |
+| recomputation | yes, when run | every package imported into a **fresh workspace** and re-scored from its checkpoint under the card's profile; every per-seed metric within `1e-6` dB of the card, no metric of the profile left off the card, and the aggregate item holds |
 | seeds | no | fewer than three seeds is shown as "uncertainty not established" |
 | data | no | non-public data is marked; public data without a raw hash cannot be matched |
 | licence | no | no redistribution means the board links, it does not host |
