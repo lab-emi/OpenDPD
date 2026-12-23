@@ -42,6 +42,7 @@ from opendpd.services import experiments
 from opendpd.services.workspace import Workspace
 
 log = logging.getLogger("opendpd.supervisor")
+START_UP_GRACE_S = 2.0       # a worker that is loading PyTorch or the data polls nothing and has nothing to save
 
 
 def _now() -> datetime:
@@ -58,6 +59,7 @@ class _Active:
     events_offset: int = 0
     cancel_requested_at: Optional[datetime] = None
     killed: bool = False
+    computing: bool = False      # a stage after "prepare" was reported
     partial: str = ""
     started_at: datetime = field(default_factory=_now)
     owns_dispatch_slot: bool = False
@@ -282,8 +284,9 @@ class Supervisor:
             self.cancel(a.run_id)
         if a.cancel_requested_at and not a.killed:
             waited = (_now() - a.cancel_requested_at).total_seconds()
-            if waited > self.cancel_grace:
-                log.warning("run %s did not stop within %.0fs; terminating", a.run_id, self.cancel_grace)
+            grace = self.cancel_grace if a.computing else min(self.cancel_grace, START_UP_GRACE_S)
+            if waited > grace:
+                log.warning("run %s did not stop within %.0fs; terminating", a.run_id, grace)
                 self._kill(a, grace_seconds=3)
 
     def _dispatch(self) -> None:
@@ -401,6 +404,9 @@ class Supervisor:
             # The worker's own status bookkeeping is informational; the store
             # decides status transitions when the process is observed.
             return
+        active = self._active.get(run_id)
+        if active is not None and type_ == RunEventType.progress and payload.get("phase") != "prepare":
+            active.computing = True
         updates = {"last_heartbeat_at": _now()}
         if type_ == RunEventType.progress and payload.get("scope") != "live":
             updates["progress_epoch"] = int(payload.get("epoch", 0)) + 1

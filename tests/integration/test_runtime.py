@@ -211,6 +211,29 @@ def test_restart_recovery_marks_interrupted(tmp_path):
     store.close()
 
 
+def test_the_service_ends_within_ten_seconds_when_a_worker_does_not_react(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from opendpd.server.app import create_app
+
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    stuck = ("import json, pathlib, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+             "pathlib.Path('events.jsonl').write_text(json.dumps({'ts': '2026-01-01T00:00:00+00:00', 'type': 'progress', "
+             "'payload': {'scope': 'live', 'phase': 'train'}}) + chr(10)); time.sleep(60)")
+    monkeypatch.setattr(Supervisor, "worker_command", lambda self, record: [sys.executable, "-c", stuck])
+    app = create_app(ws.root, bootstrap_token="tok")
+    with TestClient(app, base_url="http://127.0.0.1"):
+        sup = app.state.supervisor
+        record = sup.submit(smoke())
+        wait_for(lambda: any(e.type == RunEventType.progress for e in sup.store.events_after(record.run_id)))
+        process = sup._active[record.run_id].process
+        requested = time.monotonic()
+    assert time.monotonic() - requested < 9                           # one second of the ten is the HTTP drain
+    assert process.poll() is not None
+    assert experiments.load_run(ws, record.run_id).status == RunStatus.interrupted
+
+
 @pytest.mark.parametrize("timeout", [0.2, 20])
 def test_stop_terminates_workers_and_marks_interrupted(tmp_path, timeout):
     ws = Workspace.create(tmp_path / "ws")
