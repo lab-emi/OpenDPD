@@ -685,8 +685,12 @@ def _execute_run(ws: Workspace, run_id: str, *, emit: Emitter, should_cancel: Op
         resolved, dataset_dir=ws.dataset_version_dir(dataset.dataset_id, resolved.dataset.preprocessing_version),
         dataset_name=dataset.dataset_id)
 
-    record = _transition(record, RunStatus.running, started_at=_now(), worker=_worker_info(),
-                         last_heartbeat_at=_now())
+    # Resolve process identity (including a possible cold psutil import) before
+    # stamping the running transition. The first heartbeat shares this timestamp.
+    worker = _worker_info()
+    started = _now()
+    record = _transition(record, RunStatus.running, started_at=started, worker=worker,
+                         last_heartbeat_at=started)
     save_run(ws, record)
     emit(RunEventType.status, {"from": "queued", "to": "running"})
 
