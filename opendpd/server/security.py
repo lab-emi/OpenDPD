@@ -134,6 +134,15 @@ def origin_matches(origin: Optional[str], host_header: Optional[str]) -> bool:
     return parts.netloc.lower() == (host_header or "").strip().lower()
 
 
+def _body_problem(body: bytes) -> str | None:
+    """Why a JSON body is refused before a route parses it: the framework's own answer to these has another shape."""
+    try:
+        body.decode("utf-8")
+    except UnicodeDecodeError as err:
+        return f"JSON must be UTF-8 text; byte {err.start} is not"
+    return json_problem(body)
+
+
 class _BodyRefused(Exception):
     pass
 
@@ -246,7 +255,7 @@ class LocalBoundaryMiddleware:
                 if json_body is not None:
                     json_body.extend(chunk)
                     # Withholding the last chunk is enough: no route parses a body it has not read to the end.
-                    problem = None if message.get("more_body") else json_problem(bytes(json_body))
+                    problem = None if message.get("more_body") else _body_problem(bytes(json_body))
                     if problem:
                         refusal = (400, "invalid_json", problem)
                         raise _BodyRefused()

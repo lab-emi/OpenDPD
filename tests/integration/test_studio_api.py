@@ -193,6 +193,18 @@ def test_validate_reports_structured_errors_without_starting(client, session):
     assert client.get("/api/v1/runs").json() == []
 
 
+@pytest.mark.parametrize("body, code", [
+    (b'{"config": {"name": "\xff\xfe"}}', "invalid_json"),
+    (b'{"config": {"task": "train_pa", "dataset": {"id": "dpa-200mhz"}, "model": {"key": "gru"}, "training": {"learning_rate": 1e999}}}',
+     "invalid_request"),
+])
+def test_bodies_that_could_not_be_stored_are_refused(client, session, body, code):
+    before = client.get("/api/v1/runs/count").json()
+    r = client.post("/api/v1/runs", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code in (400, 422) and r.json()["error"]["code"] == code
+    assert client.get("/api/v1/runs/count").json() == before
+
+
 def test_run_lifecycle_events_logs_artifacts_result(client, session):
     r = client.post("/api/v1/runs", json={"config": smoke_config(), "idempotency_key": "api-1", "name": "api smoke"})
     assert r.status_code == 201, r.text
