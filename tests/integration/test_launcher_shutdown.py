@@ -35,9 +35,17 @@ def test_window_shutdown_drains_live_events_and_stops_worker_before_unlocking(tm
     port = None
     stream = None
     event_lines = None
+    failure = None
     client = httpx2.Client(follow_redirects=True, timeout=10)
 
     def close_window(url, active_runs):
+        nonlocal failure
+        try:
+            use_window(url, active_runs)
+        except BaseException as error:  # noqa: BLE001 - the launcher takes it for a broken window and serves on, in a browser
+            failure = error
+
+    def use_window(url, active_runs):
         nonlocal worker, children, run_id, port, stream, event_lines
         parts = urlsplit(url)
         origin, port = f"{parts.scheme}://{parts.netloc}", parts.port
@@ -80,6 +88,8 @@ def test_window_shutdown_drains_live_events_and_stops_worker_before_unlocking(tm
     try:
         assert launch(workspace, mode="window", availability=lambda: Availability("headless test shell"),
                       window_runner=close_window) == 0
+        if failure is not None:
+            raise failure
         assert worker is not None
         assert not is_same_process(worker["pid"], worker["create_time"])
         # multiprocessing's resource tracker, a child of the worker, exits on its own once the worker is gone (10 ms on Python 3.15).
