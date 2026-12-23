@@ -347,7 +347,7 @@ def seed_board(report: BenchmarkReport, *, board_id: str, version: str, track: s
                           statement="built-in OpenDPD dataset (opendpd datasets import-builtin)"),
             result=ResultSummary(metric_profile_id=report.metric_profile_id, metric_profile_version=report.metric_profile_version,
                                  split_version=report.dataset.split_version, evidence_type=TRACK_EVIDENCE[track],
-                                 seeds=list(entry.seeds), metrics=dict(entry.aggregate),
+                                 seeds=list(entry.seeds), metrics={k: v for k, v in entry.aggregate.items() if v.n == len(entry.seeds)},
                                  resources=ResourceBudget(device=report.device, mean_wall_clock_s=statistics.fmean(walls) if walls else None)),
             benchmark_report_sha256=report.report_sha256, benchmark_plan_sha256=report.plan_sha256, failure_conditions=failures,
             licence=LicenceCheck(code="Apache-2.0", weights="not redistributed (runs of the maintainers' benchmark workspace)",

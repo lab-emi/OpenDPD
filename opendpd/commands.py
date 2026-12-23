@@ -909,6 +909,8 @@ def cmd_leaderboard(args) -> int:
                 show(result)
             return 0 if result.passed else 1
         if args.leaderboard_command == "seed":
+            if Path(args.out).suffix.lower() == ".md":
+                raise WorkspaceError(f"--out {args.out} names the Markdown rendering; name the board's JSON file")
             for path in (Path(args.out), Path(args.out).with_suffix(".md")):
                 if path.exists():
                     raise WorkspaceError(f"{path} already exists; a new board version is a new file, never an overwrite")

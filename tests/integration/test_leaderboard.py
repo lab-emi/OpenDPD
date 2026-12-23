@@ -301,6 +301,13 @@ def test_a_board_seeded_from_the_report_is_a_reference_benchmark_whose_entries_t
     edited = report.model_copy(update={"seeds": [0, 1, 2, 3]})
     with pytest.raises(ValueError, match="not intact"):
         lb.seed_board(edited, board_id="x", version="v-test", track="pa_modeling")
+    # a report aggregates a metric over the seeds that have it; the board shows it only when every seed does
+    first = next(e for e in report.entries if e.entry_id == "pa-gru")
+    seeds = [first.seeds[0].model_copy(update={"metrics": {**first.seeds[0].metrics, "EVM": None}}), *first.seeds[1:]]
+    partial = report.model_copy(update={"entries": [first.model_copy(update={"seeds": seeds, "aggregate": lb.aggregate(seeds)})]}).sealed()
+    card = lb.seed_board(partial, board_id="x", version="v-test", track="pa_modeling").entry("pa-gru").submission
+    assert "EVM" not in card.result.metrics and card.result.metrics["NMSE"] == first.aggregate["NMSE"]
+    assert item(lb.check(card, tmp_path), "aggregate").status == "ok"
     written = lb.write_board(board, tmp_path / "boards" / "pa.json")
     assert written.intact and lb.load_board(tmp_path / "boards" / "pa.json").board_sha256 == written.board_sha256
     assert (tmp_path / "boards" / "pa.md").read_text().startswith("# pa v-test — reference benchmark")
@@ -322,6 +329,8 @@ def test_seeding_never_overwrites_a_board_or_a_document(tmp_path, capsys):
     (tmp_path / "README.md").write_text("notes", encoding="utf-8")
     assert seed(tmp_path / "README.json") == 2 and not (tmp_path / "README.json").exists()
     assert (tmp_path / "README.md").read_text(encoding="utf-8") == "notes"
+    # the rendering would replace the board that was just written
+    assert seed(tmp_path / "board.md") == 2 and not (tmp_path / "board.md").exists()
 
 
 def test_a_board_edited_after_it_was_sealed_is_refused_instead_of_sealed_again(submission, tmp_path, capsys):
