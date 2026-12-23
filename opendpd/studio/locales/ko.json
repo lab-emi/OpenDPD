@@ -716,6 +716,8 @@
   "the input of dataset '{dataset}' is all zero; nothing can be modelled": "데이터셋 '{dataset}'의 입력이 모두 0이므로 모델링할 수 없습니다",
   "the legacy checkpoint convention requires the DPD run to use the same seed and frame_length as its PA surrogate (PA: seed={seed}, frame_length={frame})": "기존 체크포인트 규칙에 따라 DPD 실행은 PA 대리 모델과 같은 seed와 frame_length를 사용해야 합니다(PA: seed={seed}, frame_length={frame})",
   "the legacy metric profile needs {fields}; without them ACLR/EVM would be computed on guesses": "기존 지표 프로파일에는 {fields}이(가) 필요하며, 없으면 ACLR/EVM이 추측에 기반합니다",
+  "the trainer shares {name} with the frozen PA": "학습 시 고정된 PA 모델과 동일한 {name} 값을 사용해야 합니다",
+  "set {name} to the PA value {value} or choose another PA": "{name}을 PA 값 {value}로 설정하거나 다른 PA를 선택하세요",
   "the legacy trainer applies one {name} to both the DPD and the frozen PA model; the PA was trained with {value}": "기존 학습기는 DPD와 고정된 PA 모델에 같은 {name}을(를) 적용합니다. 이 PA는 {value}(으)로 학습되었습니다",
   "the output of dataset '{dataset}' is all zero; nothing can be modelled": "데이터셋 '{dataset}'의 출력이 모두 0이므로 모델링할 수 없습니다",
   "the run finished without a verified checkpoint artifact": "이 실행은 검증된 체크포인트 없이 끝났습니다",

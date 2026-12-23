@@ -716,6 +716,8 @@
   "the input of dataset '{dataset}' is all zero; nothing can be modelled": "数据集 '{dataset}' 的输入全为零，无法建模",
   "the legacy checkpoint convention requires the DPD run to use the same seed and frame_length as its PA surrogate (PA: seed={seed}, frame_length={frame})": "现有检查点约定要求 DPD 实验与其 PA 代理模型使用相同的随机种子和帧长（PA：seed={seed}，frame_length={frame}）",
   "the legacy metric profile needs {fields}; without them ACLR/EVM would be computed on guesses": "原有指标配置需要 {fields}；缺少这些信息时 ACLR/EVM 只能依赖猜测计算",
+  "the trainer shares {name} with the frozen PA": "训练器要求 DPD 与冻结的 PA 模型使用相同的 {name}",
+  "set {name} to the PA value {value} or choose another PA": "请将 {name} 设为该 PA 的值 {value}，或选择其他 PA",
   "the legacy trainer applies one {name} to both the DPD and the frozen PA model; the PA was trained with {value}": "原有训练器对 DPD 和冻结的 PA 模型使用同一个 {name}；该 PA 训练时为 {value}",
   "the output of dataset '{dataset}' is all zero; nothing can be modelled": "数据集 '{dataset}' 的输出全为零，无法建模",
   "the run finished without a verified checkpoint artifact": "该实验结束时没有生成已验证的检查点文件",

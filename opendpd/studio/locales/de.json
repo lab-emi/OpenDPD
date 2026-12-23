@@ -716,6 +716,8 @@
   "the input of dataset '{dataset}' is all zero; nothing can be modelled": "der Eingang von Datensatz '{dataset}' ist durchgehend null; es gibt nichts zu modellieren",
   "the legacy checkpoint convention requires the DPD run to use the same seed and frame_length as its PA surrogate (PA: seed={seed}, frame_length={frame})": "Die bestehende Checkpoint-Konvention verlangt für den DPD-Lauf denselben Seed und dieselbe frame_length wie beim PA-Ersatzmodell (PA: seed={seed}, frame_length={frame})",
   "the legacy metric profile needs {fields}; without them ACLR/EVM would be computed on guesses": "das bisherige Metrikprofil benötigt {fields}; ohne diese Angaben würden ACLR/EVM auf Annahmen beruhen",
+  "the trainer shares {name} with the frozen PA": "Das Training verwendet denselben Wert für {name} wie das eingefrorene PA-Modell",
+  "set {name} to the PA value {value} or choose another PA": "Setzen Sie {name} auf den PA-Wert {value} oder wählen Sie ein anderes PA-Modell",
   "the legacy trainer applies one {name} to both the DPD and the frozen PA model; the PA was trained with {value}": "Der bestehende Trainer verwendet ein {name} für DPD und eingefrorenes PA-Modell; der PA wurde mit {value} trainiert",
   "the output of dataset '{dataset}' is all zero; nothing can be modelled": "der Ausgang von Datensatz '{dataset}' ist durchgehend null; es gibt nichts zu modellieren",
   "the run finished without a verified checkpoint artifact": "Der Lauf endete ohne geprüften Checkpoint",

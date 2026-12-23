@@ -716,6 +716,8 @@
   "the input of dataset '{dataset}' is all zero; nothing can be modelled": "de ingang van dataset '{dataset}' is volledig nul; er valt niets te modelleren",
   "the legacy checkpoint convention requires the DPD run to use the same seed and frame_length as its PA surrogate (PA: seed={seed}, frame_length={frame})": "de bestaande checkpointafspraak vereist dat de DPD-uitvoering dezelfde seed en frame_length gebruikt als het PA-surrogaat (PA: seed={seed}, frame_length={frame})",
   "the legacy metric profile needs {fields}; without them ACLR/EVM would be computed on guesses": "het oorspronkelijke meetprofiel vereist {fields}; zonder deze gegevens zouden ACLR/EVM op aannames worden berekend",
+  "the trainer shares {name} with the frozen PA": "De training gebruikt dezelfde {name} als het bevroren PA-model",
+  "set {name} to the PA value {value} or choose another PA": "Stel {name} in op de PA-waarde {value} of kies een andere PA",
   "the legacy trainer applies one {name} to both the DPD and the frozen PA model; the PA was trained with {value}": "de bestaande trainer gebruikt één {name} voor zowel de DPD als het vaste PA-model; de PA is getraind met {value}",
   "the output of dataset '{dataset}' is all zero; nothing can be modelled": "de uitgang van dataset '{dataset}' is volledig nul; er valt niets te modelleren",
   "the run finished without a verified checkpoint artifact": "de uitvoering is afgerond zonder geverifieerd checkpointbestand",
