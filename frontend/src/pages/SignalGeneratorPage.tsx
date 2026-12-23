@@ -32,7 +32,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useEffect, useRef, useState } from 'react'
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router'
-import { api, ApiError, downloadFile } from '@/api/client'
+import { api, ApiError, downloadFile, WEB_MODE } from '@/api/client'
 import { analyzerLink } from '@/api/signalAnalyzer'
 import { useNrTestModelCatalog, type NrTmCatalog, type NrTmResolution } from '@/api/nrTestModels'
 import { isGeneratorConfig, useGenerateBatch, useGeneratedSignal, useGeneratorPresets, type GeneratedSignal, type GeneratorConfig, type GeneratorPreset } from '@/api/signalGenerator'
@@ -62,6 +62,8 @@ function NumberField({ label, value, onChange, unit = '', help }: { label: Messa
   useEffect(() => { if (!focused.current) setRaw(Number.isFinite(value) ? String(value) : '') }, [value])
   return <TextField fullWidth type="number" label={`${t(label)}${unit ? ` (${unit})` : ''}`} value={raw} onFocus={() => { focused.current = true }} onBlur={() => { focused.current = false; setRaw(Number.isFinite(value) ? String(value) : '') }} onChange={e => { setRaw(e.target.value); onChange(e.target.value === '' ? NaN : Number(e.target.value)) }} error={!Number.isFinite(value)} helperText={help} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: 'any' } }} />
 }
+
+const selectionLimit = () => t('generator.selectionLimit') + (WEB_MODE ? ` ${t('generator.selectionLimit.hosted')}` : '')
 
 export function SignalGeneratorPage() {
   const presets = useGeneratorPresets()
@@ -238,7 +240,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
     try {
       if (file.size > 65536) throw new Error(t('generator.configTooLarge'))
       const checked = await api.post<GeneratorConfig>('/signal-generator/validate', JSON.parse(await file.text()))
-      if (!configs[checked.preset_id] && selected.length >= MAX_SELECTED) throw new Error(t('generator.selectionLimit'))
+      if (!configs[checked.preset_id] && selected.length >= MAX_SELECTED) throw new Error(selectionLimit())
       setConfigs(old => ({ ...old, [checked.preset_id]: checked })); setActiveId(checked.preset_id)
       setFamily(familyOf(checked)); setAutomatic(false)
       setPilotText(checked.pilot_indices.join(', ')); setAdvanced(true); setError(null)
@@ -316,7 +318,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
       </Stack></Box>}
       {!validLengths && <Alert severity="error">{t(matlink.active ? 'matlink.generatorLength' : 'generator.lengthLimit')}</Alert>}
       {totalSamples > BATCH_SAMPLE_LIMIT && <Alert severity="warning" data-testid="generator-batch-limit">{t('generator.batchTooLarge', { signals: selected.length, count: formatNumber(totalSamples), limit: formatNumber(BATCH_SAMPLE_LIMIT) })}</Alert>}
-      {selected.length >= MAX_SELECTED && !(family === 'nr' && catalog && !tm.recipe) && <Alert severity="info">{t('generator.selectionLimit')}</Alert>}
+      {selected.length >= MAX_SELECTED && !(family === 'nr' && catalog && !tm.recipe) && <Alert severity="info">{selectionLimit()}</Alert>}
       {working && <LinearProgress aria-label={t('generator.generating')} />}
       <Reveal on={error || generate.error}>{(generate.isError || !!error) && <ErrorState error={failure} lines={failureLines} />}</Reveal>
     </Stack></Paper>
