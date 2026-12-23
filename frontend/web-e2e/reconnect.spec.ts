@@ -22,6 +22,7 @@ test('web polling survives a dropped connection and reload, restores plots, and 
     if (path === '/session') body = { authenticated: true, mode: 'web', version: '2.2.0.dev0', expires_at: new Date(Date.now() + 3600000).toISOString() }
     else if (path === '/settings') body = { language: 'en' }
     else if (path === '/system/capabilities') body = { version: '2.2.0.dev0', workspace: 'Temporary workspace', note: '', devices: [{ device: 'cpu', detected: true }, { device: 'cuda', detected: true, name: 'GPU', count: 1 }], custom_dataset_imports: false }
+    else if (path === '/datasets' || path === '/arena/submissions') body = []
     else if (path === '/runs') body = [record()]
     else if (path === '/runs/count') body = { count: 1 }
     else if (path === `/runs/${id}`) body = record()
