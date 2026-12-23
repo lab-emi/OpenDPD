@@ -6,6 +6,7 @@ translated. A model that cannot be quantized is an error, never a float result u
 """
 import contextlib
 import io
+import warnings
 from types import SimpleNamespace
 
 import torch
@@ -37,6 +38,23 @@ def test_backbone_without_quantizable_layers_is_refused(backbone):
     model = CoreModel(input_size=2, hidden_size=4, num_layers=1, backbone_type=backbone)
     with pytest.raises(RuntimeError, match=f"'{backbone}' has no layer that can be quantized"):
         quant.get_quant_model(SimpleNamespace(quant=True), model)
+
+
+@pytest.mark.parametrize("backbone, floating", [("lstm", "LSTM"), ("tres_deltagru", "Conv1d"), ("qgru", None)])
+def test_layers_that_stay_in_floating_point_are_named(backbone, floating):
+    """--quant converts linear and GRU layers only: 95 % of a "w16a16" lstm is float."""
+    model = CoreModel(input_size=2, hidden_size=8, num_layers=1, backbone_type=backbone)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        network = quant.get_quant_model(SimpleNamespace(quant=True), model)
+    messages = [str(w.message) for w in caught if "floating point" in str(w.message)]
+    if floating is None:
+        assert not messages
+        return
+    left = sum(p.numel() for m in network.modules() if type(m).__name__ == floating
+               for p in m.parameters(recurse=False))
+    assert len(messages) == 1 and f"{left} of {sum(p.numel() for p in network.parameters())}" in messages[0]
+    assert floating in messages[0]
 
 
 def test_quantized_training_without_its_float_checkpoint_stores_nothing(tmp_path, monkeypatch):
