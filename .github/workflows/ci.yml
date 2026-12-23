@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     env:
       MPLBACKEND: Agg
       TQDM_DISABLE: "1"
@@ -107,6 +107,32 @@ jobs:
       - name: API contract is committed (docs/contracts/openapi.json)
         run: python scripts/export_openapi.py --check
 
+  # The lower bounds in pyproject.toml are a promise only if something installs them.
+  lowest-versions:
+    name: Lowest declared versions (Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MPLBACKEND: Agg
+      TQDM_DISABLE: "1"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - name: Install the lowest version of every direct dependency
+        run: |
+          uv venv --python 3.11
+          uv pip install --python .venv --resolution lowest-direct --torch-backend=cpu -e ".[dev]"
+          uv pip list --python .venv
+      - name: Unit tests, legacy pipeline, command line and HTTP API
+        run: >
+          uv run --no-project --python .venv python -m pytest -q -m "not extended"
+          tests/*.py tests/unit tests/integration/test_cli_run.py tests/integration/test_studio_api.py
+
   desktop-install:
     name: Default install (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -144,13 +170,22 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           uv run --no-project --python .venv python scripts/audit_requirements.py > /tmp/opendpd-audit.txt
-          uvx pip-audit --strict --no-deps --disable-pip -r /tmp/opendpd-audit.txt
+          python -I scripts/check_dependency_audit.py /tmp/opendpd-audit.txt
       - name: Cross-platform package and input boundary regression tests
         run: uv run --no-project --python .venv python -m pytest tests/integration/test_packages.py tests/unit/test_security_upgrade.py -q
       # The SDK and MATLINK start their own service; socket options differ between platforms.
       - name: SDK and MATLINK start their local service
         if: matrix.os == 'macos-latest'
         run: uv run --no-project --python .venv python -m pytest tests/unit/test_launcher.py tests/integration/test_matlink_sdk.py tests/integration/test_sdk_matlab.py -q
+      # A hosted Mac may report MPS and fail on the first allocation. Those tests then skip, and the job says so.
+      - name: Metal kernels and device adapters
+        if: matrix.os == 'macos-latest'
+        run: |
+          usable="$(uv run --no-project --python .venv python -m tests.fixtures.devices)"
+          if [ "$usable" != yes ]; then
+            echo "::notice title=MPS not covered::This runner cannot allocate on MPS; the Metal kernel tests were skipped."
+          fi
+          uv run --no-project --python .venv python -m pytest tests/unit/test_metal_rnn.py tests/unit/test_device_adapters.py tests/unit/test_devices.py tests/test_device_pipeline.py tests/integration/test_ilc_runs.py -q -rs
       - name: Real browser fallback remains reachable
         run: uv run --no-project --python .venv python -m pytest tests/integration/test_launcher_browser_fallback.py -q
 
@@ -266,16 +301,35 @@ jobs:
           test "${pkg_version}" = "${wheel_version}"
 
       - name: Exercise the release artifact upload
+        id: distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-distribution-roundtrip
+          if-no-files-found: error
           path: dist/
           retention-days: 1
 
+      # A rerun may have older artifacts with the same name. Require this build's ID.
+      - name: Verify the distribution artifact ID
+        env:
+          ARTIFACT_ID: ${{ steps.distribution.outputs.artifact-id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
+      # An artifact can be missing from the listing for a moment after its upload: a failed download is tried once more.
       - name: Exercise the release artifact download
+        id: download
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ci-distribution-roundtrip
+          artifact-ids: ${{ steps.distribution.outputs.artifact-id }}
+          path: .ci-distribution-roundtrip/
+      - name: Wait before the second download
+        if: steps.download.outcome == 'failure'
+        run: rm -rf .ci-distribution-roundtrip/ && sleep 45
+      - name: Exercise the release artifact download (second attempt)
+        if: steps.download.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.distribution.outputs.artifact-id }}
           path: .ci-distribution-roundtrip/
 
       - name: Artifact transfer preserves every distribution byte

@@ -17,7 +17,7 @@ from opendpd.runtime.supervisor import Supervisor
 from opendpd.schemas import RunEventType, RunStatus, TERMINAL_STATUSES, WorkerInfo
 from opendpd.services import experiments
 from opendpd.services.recipes import instantiate
-from opendpd.services.workspace import Workspace
+from opendpd.services.workspace import Conflict, Workspace
 
 pytestmark = pytest.mark.integration
 
@@ -93,6 +93,10 @@ def test_run_completes_through_worker_with_events(runtime):
     record = sup.submit(smoke(), idempotency_key="k1")
     assert record.status == RunStatus.queued
     assert sup.submit(smoke(), idempotency_key="k1").run_id == record.run_id   # idempotent
+    changed = smoke()
+    changed.training.seed += 1
+    with pytest.raises(Conflict, match=record.run_id):
+        sup.submit(changed, idempotency_key="k1")
     final = wait_for(lambda: (r := store.get_run(record.run_id)) and r.status in TERMINAL_STATUSES and r)
     assert final.status == RunStatus.succeeded, final.error
     assert final.worker and final.exit_code == 0 and final.result_id and final.progress_epoch == 3
@@ -152,6 +156,33 @@ def test_api_stays_responsive_and_queue_is_serial(runtime):
         store.transition(first.run_id, RunStatus.succeeded)
 
 
+def test_cancel_marker_is_cleared_before_the_terminal_state_is_visible(tmp_path, monkeypatch):
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    try:
+        sup = Supervisor(ws, store)
+        run_id = experiments.create_run(ws, smoke()).run_id
+        store.upsert_run(experiments.load_run(ws, run_id))
+        store.transition(run_id, RunStatus.running, started_at=datetime.now(timezone.utc))
+        store.transition(run_id, RunStatus.cancel_requested)
+        marker = ws.run_dir(run_id) / "CANCEL"
+        marker.touch()
+        transition = store.transition
+
+        def publish(*args, **kwargs):
+            final = transition(*args, **kwargs)
+            assert final.status == RunStatus.cancelled
+            assert not marker.exists()  # a concurrent poll can already see this status
+            return final
+
+        monkeypatch.setattr(store, "transition", publish)
+        sup._settle(run_id, 3)
+        assert store.get_run(run_id).status == RunStatus.cancelled
+    finally:
+        store.close()
+
+
 def test_killed_worker_is_reported_as_failed(runtime):
     ws, store, sup = runtime
     record = sup.submit(smoke(epochs=40))
@@ -207,27 +238,132 @@ def test_restart_recovery_marks_interrupted(tmp_path):
     store.close()
 
 
-def test_stop_terminates_workers_and_marks_interrupted(tmp_path):
+@pytest.mark.parametrize("known,final", [(RunStatus.running, RunStatus.succeeded),
+                                         (RunStatus.cancel_requested, RunStatus.cancelled)])
+def test_a_run_that_finished_after_the_service_was_gone_keeps_its_result(tmp_path, known, final):
+    # A closed terminal ends Studio at once; its workers have their own session and compute on.
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    queued = experiments.create_run(ws, smoke(epochs=1))
+    done = experiments.execute_run(ws, queued.run_id)
+    assert done.status == RunStatus.succeeded, done.error
+    store.upsert_run(queued.model_copy(update={"status": known, "started_at": done.started_at,
+                                               "worker": WorkerInfo(pid=2 ** 22 - 1, create_time=1.0, host="h")}))
+    Supervisor(ws, store).recover()
+    for record in (store.get_run(done.run_id), experiments.load_run(ws, done.run_id)):
+        assert record.status == final and record.result_id == done.result_id
+        assert record.finished_at == done.finished_at and record.exit_code == 0
+    assert experiments.load_result(ws, done.run_id) is not None
+    store.close()
+
+
+def test_the_service_ends_within_ten_seconds_when_a_worker_does_not_react(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from opendpd.server.app import create_app
+
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    stuck = ("import json, pathlib, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+             "pathlib.Path('events.jsonl').write_text(json.dumps({'ts': '2026-01-01T00:00:00+00:00', 'type': 'progress', "
+             "'payload': {'scope': 'live', 'phase': 'train'}}) + chr(10)); time.sleep(60)")
+    monkeypatch.setattr(Supervisor, "worker_command", lambda self, record: [sys.executable, "-c", stuck])
+    app = create_app(ws.root, bootstrap_token="tok")
+    with TestClient(app, base_url="http://127.0.0.1"):
+        sup = app.state.supervisor
+        record = sup.submit(smoke())
+        wait_for(lambda: any(e.type == RunEventType.progress for e in sup.store.events_after(record.run_id)))
+        process = sup._active[record.run_id].process
+        requested = time.monotonic()
+    assert time.monotonic() - requested < 9                           # one second of the ten is the HTTP drain
+    assert process.poll() is not None
+    assert experiments.load_run(ws, record.run_id).status == RunStatus.interrupted
+
+
+@pytest.mark.parametrize("timeout", [0.2, 20])
+def test_stop_terminates_workers_and_marks_interrupted(tmp_path, timeout):
     ws = Workspace.create(tmp_path / "ws")
     ws.register_builtin_dataset("DPA_200MHz")
     store = RunStore(ws.root / "metadata.sqlite")
     sup = Supervisor(ws, store, poll_interval=0.1, cancel_grace=60)
     sup.start()
-    record = sup.submit(smoke(epochs=40))
-    running = wait_for(lambda: (r := store.get_run(record.run_id)) and r.status == RunStatus.running and r.worker and r)
+    record = sup.submit(smoke(epochs=3000))
+    running = wait_for(lambda: (r := store.get_run(record.run_id)) and r.status == RunStatus.running and r.worker
+                       and (timeout < 1 or r.progress_epoch) and r)
     t0 = time.perf_counter()
-    sup.stop(timeout=0.2)
+    sup.stop(timeout=timeout)
     assert time.perf_counter() - t0 < 15
     with pytest.raises(RuntimeError):
         sup.submit(smoke())
+    # The worker was terminated, or it followed the CANCEL file and called its run cancelled. Nobody
+    # cancelled it: the service stopped, and the database and run.json say so in the same words.
     final = store.get_run(record.run_id)
-    # Either the worker honoured the cancel file at an epoch boundary within
-    # the bounded wait (cancelled) or it was terminated (interrupted).
-    assert final.status in (RunStatus.interrupted, RunStatus.cancelled), final
-    if final.status == RunStatus.interrupted:
-        assert "shut down" in final.status_reason
+    assert final.status == RunStatus.interrupted and "shut down" in final.status_reason
+    assert experiments.load_run(ws, record.run_id).status == RunStatus.interrupted
+    assert experiments.load_run(ws, record.run_id).status_reason == final.status_reason
+    assert final.exit_code                                            # a signal, or 3 when it stopped by itself
+    if timeout > 1:
+        assert final.exit_code == 3 and "checkpoint-best" in final.status_reason
+        assert experiments.load_artifacts(ws, record.run_id).by_kind("checkpoint")
     assert not is_same_process(running.worker.pid, running.worker.create_time)
     store.close()
+
+
+@pytest.mark.parametrize("broken", ["_request_cancel_file", "_drain_events", "_finalize", "kill_tree"])
+def test_a_failing_run_does_not_keep_another_worker_alive_on_stop(tmp_path, monkeypatch, broken):
+    from opendpd.runtime import supervisor as module
+
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store, poll_interval=0.1)
+    monkeypatch.setattr(sup, "_device_key", lambda record: record.run_id)              # two devices, two workers at once
+    monkeypatch.setattr(sup, "worker_command", lambda record: [sys.executable, "-c", "import time; time.sleep(60)"])
+    sup.start()
+    first, second = sup.submit(smoke()), sup.submit(smoke())
+    workers = wait_for(lambda: len(sup.active_run_ids()) == 2 and [a.process for a in sup._active.values()])
+
+    def failing(original, is_first):
+        def step(target, *args, **kwargs):
+            if is_first(target):
+                raise RuntimeError("injected")
+            return original(target, *args, **kwargs)
+        step.__name__ = broken
+        return step
+
+    if broken == "kill_tree":
+        monkeypatch.setattr(module, broken, failing(module.kill_tree, lambda pid: pid == workers[0].pid))
+    else:
+        monkeypatch.setattr(sup, broken, failing(getattr(sup, broken), lambda active: active.run_id == first.run_id))
+    sup.stop(timeout=0.2)
+    assert all(process.poll() is not None for process in workers)
+    assert store.get_run(second.run_id).status == RunStatus.interrupted
+    if broken != "_finalize":
+        assert store.get_run(first.run_id).status == RunStatus.interrupted
+    store.close()
+
+
+def test_a_failing_run_does_not_stop_the_supervisor_from_watching_the_others(runtime, monkeypatch):
+    ws, store, sup = runtime
+    monkeypatch.setattr(sup, "_device_key", lambda record: record.run_id)
+    monkeypatch.setattr(sup, "worker_command", lambda record: [sys.executable, "-c", "raise SystemExit(5)"])
+    finalize, broken = sup._finalize, []
+
+    def failing(active, **kwargs):
+        if active.run_id in broken:
+            raise RuntimeError("injected")
+        finalize(active, **kwargs)
+
+    monkeypatch.setattr(sup, "_finalize", failing)
+    with sup._lock:
+        first = sup.submit(smoke())
+        broken.append(first.run_id)
+        second = sup.submit(smoke())
+    final = wait_for(lambda: (r := store.get_run(second.run_id)).status in TERMINAL_STATUSES and r, timeout=20)
+    assert final.exit_code == 5 and final.status == RunStatus.failed
+    broken.clear()                                                    # the record is written as soon as it can be
+    assert wait_for(lambda: (r := store.get_run(first.run_id)).status in TERMINAL_STATUSES and r, timeout=20).exit_code == 5
 
 
 def test_store_state_machine_and_schema_version(tmp_path):
@@ -284,5 +420,107 @@ def test_missing_worker_executable_fails_once_and_releases_dispatch_slot(tmp_pat
         assert experiments.load_run(ws, record.run_id).status == RunStatus.failed
         assert slots.acquire(blocking=False)
         slots.release()
+    finally:
+        store.close()
+
+
+def test_two_runs_with_one_key_do_not_keep_the_service_from_starting(tmp_path):
+    """The same command started twice, or an imported run whose key is in use: the index used to refuse the second one."""
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    records = []
+    for _ in range(2):
+        now = datetime.now(timezone.utc)
+        record = experiments.create_run(ws, smoke()).model_copy(update={
+            "idempotency_key": "both", "status": RunStatus.cancelled, "started_at": now, "finished_at": now, "status_reason": "test"})
+        experiments.save_run(ws, record)
+        records.append(record)
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store)
+    try:
+        sup.recover()
+        assert {r.run_id for r in store.list_runs()} == {r.run_id for r in records}
+        assert sup.submit(smoke(), idempotency_key="both").run_id in {r.run_id for r in records}
+        assert len(ws.list_run_ids()) == 2
+    finally:
+        store.close()
+
+
+def test_a_key_used_on_the_command_line_is_known_before_the_run_is_indexed(tmp_path):
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store)
+    try:
+        sup.recover()
+        made = experiments.create_run(ws, smoke(), idempotency_key="cli")
+        assert sup.submit(smoke(), idempotency_key="cli").run_id == made.run_id
+        with pytest.raises(Conflict):
+            sup.submit(smoke(epochs=4), idempotency_key="cli")
+        assert ws.list_run_ids() == [made.run_id]
+    finally:
+        store.close()
+
+
+def test_the_command_line_leaves_a_run_that_waits_in_studio(tmp_path, capsys):
+    from opendpd.commands import main
+
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store)                     # not started: the run stays queued
+    try:
+        waiting = sup.submit(smoke(), idempotency_key="shared")
+        (tmp_path / "config.json").write_text(smoke().model_dump_json(), encoding="utf-8")
+        argv = ["run", "--config", str(tmp_path / "config.json"), "--idempotency-key", "shared", "--workspace", str(ws.root)]
+        assert main(argv) == 1
+        assert f"run {waiting.run_id} already exists" in (out := capsys.readouterr().out) and "it waits in Studio" in out
+        assert experiments.load_run(ws, waiting.run_id).status == RunStatus.queued
+    finally:
+        store.close()
+
+
+def test_a_run_that_cannot_be_written_leaves_no_folder(tmp_path):
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    with pytest.raises(ValueError):
+        experiments.create_run(ws, smoke().model_copy(update={"notes": "\ud800"}))         # cannot be stored as UTF-8
+    assert ws.list_run_ids() == [] and not any(ws.runs_dir.iterdir())
+
+
+def test_a_command_line_run_whose_process_was_killed_is_interrupted(tmp_path, capsys):
+    """A closed terminal or a kill leaves run.json at 'running'; nobody corrected it, and Studio did not know the run."""
+    from opendpd.commands import main
+
+    root = tmp_path / "ws"
+    ws = Workspace.create(root)
+    ws.register_builtin_dataset("DPA_200MHz")
+    (tmp_path / "config.json").write_text(smoke(epochs=200).model_dump_json(), encoding="utf-8")
+    process = subprocess.Popen([sys.executable, "-c", "import sys; from opendpd.commands import main; sys.exit(main(sys.argv[1:]))",
+                                "run", "--config", str(tmp_path / "config.json"), "--workspace", str(root)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        run_id = wait_for(lambda: next(iter(ws.list_run_ids()), None))
+        wait_for(lambda: list((ws.run_dir(run_id) / "save").rglob("*.pt")))
+        store = RunStore(root / "metadata.sqlite")
+        sup = Supervisor(ws, store)
+        sup.recover()
+        assert store.get_run(run_id) is None                    # still computing: left to the process that owns it
+    finally:
+        process.kill()
+        process.wait(timeout=20)
+    assert experiments.load_run(ws, run_id).status == RunStatus.running
+    capsys.readouterr()
+    assert main(["runs", "list", "--status", "interrupted", "--workspace", str(root)]) == 0
+    assert run_id in capsys.readouterr().out
+    assert main(["runs", "show", run_id, "--workspace", str(root)]) == 0
+    assert "its process ended without a final status" in capsys.readouterr().out
+    assert experiments.load_run(ws, run_id).status == RunStatus.running        # reading commands write nothing
+    try:
+        Supervisor(ws, store).recover()                         # Studio starts again
+        known, stored = store.get_run(run_id), experiments.load_run(ws, run_id)
+        assert known.status == stored.status == RunStatus.interrupted
+        assert "checkpoint-best" in stored.status_reason and stored.started_at <= stored.finished_at
+        assert experiments.load_artifacts(ws, run_id) is not None
     finally:
         store.close()

@@ -15,8 +15,11 @@ import shutil
 import socket
 import time
 import traceback
+import zipfile
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pydantic import ValidationError
@@ -28,6 +31,7 @@ from opendpd.schemas import (
     ArtifactManifest,
     BaselineScore,
     DatasetEvidence,
+    DatasetManifest,
     DatasetSourceKind,
     DPDReference,
     EvaluationResult,
@@ -56,6 +60,7 @@ from opendpd.schemas import (
     SignalStage,
     SurrogateCoverage,
     TaskType,
+    TERMINAL_STATUSES,
     TrainingConfig,
     WorkerInfo,
     can_transition,
@@ -72,9 +77,12 @@ from opendpd.services.legacy_adapter import (
     run_step,
 )
 from opendpd.services.workspace import (
+    Conflict,
+    RunNotFound,
     Workspace,
     WorkspaceError,
     read_json,
+    read_model,
     sha256_file,
     software_provenance,
     write_json_atomic,
@@ -104,21 +112,32 @@ def _now() -> datetime:
 def load_run(ws: Workspace, run_id: str) -> RunRecord:
     path = ws.run_dir(run_id) / RUN_FILE
     if not path.exists():
-        raise WorkspaceError(f"run '{run_id}' does not exist in {ws.root}")
-    return RunRecord.model_validate(read_json(path))
+        raise RunNotFound(f"run '{run_id}' does not exist in {ws.root}")
+    return read_model(path, RunRecord)
 
 
 def save_run(ws: Workspace, record: RunRecord) -> None:
     write_json_atomic(ws.run_dir(record.run_id) / RUN_FILE, record)
 
 
+def is_mock_run(ws: Workspace, record: RunRecord) -> bool:
+    """Whether the run scores captures of the mock instrument adapter instead of a measurement."""
+    if record.task != TaskType.evaluate_measured:
+        return False
+    try:
+        measurement = load_resolved(ws, record.run_id).measurement
+    except (WorkspaceError, OSError, ValueError):
+        return False
+    return measurement is not None and measurement.source == "mock_adapter"
+
+
 def load_resolved(ws: Workspace, run_id: str) -> ResolvedExperimentConfig:
-    return ResolvedExperimentConfig.model_validate(read_json(ws.run_dir(run_id) / RESOLVED_CONFIG_FILE))
+    return read_model(ws.run_dir(run_id) / RESOLVED_CONFIG_FILE, ResolvedExperimentConfig)
 
 
 def load_artifacts(ws: Workspace, run_id: str) -> Optional[ArtifactManifest]:
     path = ws.run_dir(run_id) / ARTIFACTS_FILE
-    return ArtifactManifest.model_validate(read_json(path)) if path.exists() else None
+    return read_model(path, ArtifactManifest) if path.exists() else None
 
 
 def load_result(ws: Workspace, run_id: str, profile_id: Optional[str] = None) -> Optional[EvaluationResult]:
@@ -126,11 +145,11 @@ def load_result(ws: Workspace, run_id: str, profile_id: Optional[str] = None) ->
     path = ws.run_dir(run_id) / (RESULT_FILE if profile_id is None else f"{RESULTS_DIR}/{profile_id}.json")
     if not path.exists():
         return None
-    result = EvaluationResult.model_validate(read_json(path))
+    result = read_model(path, EvaluationResult)
     declaration = ws.run_dir(run_id) / "rf-conditions.json"
     if declaration.exists():
         from opendpd.schemas.rf import RFConditions
-        result.rf_conditions = RFConditions.model_validate(read_json(declaration))
+        result.rf_conditions = read_model(declaration, RFConditions)
     return result
 
 
@@ -160,7 +179,39 @@ def _checkpoint_of(ws: Workspace, run_id: str, expected_task: TaskType, field: s
     if not checkpoints or checkpoints[0].file.sha256 is None:
         raise ConfigError([ConfigIssue(field, f"run '{run_id}' has no registered checkpoint",
                                        "the run finished without a verified checkpoint artifact")])
+    path = ws.run_dir(run_id) / checkpoints[0].file.path
+    if not path.is_file():
+        raise ConfigError([ConfigIssue(field, f"the checkpoint of run '{run_id}' is missing: {path}",
+                                       "restore the file or train the model again")])
     return record, load_resolved(ws, run_id), checkpoints[0]
+
+
+def _data_problem(ws: Workspace, config: ExperimentConfig, manifest: DatasetManifest) -> Optional[ConfigIssue]:
+    """Data no run can use: without a segment length nothing is scored, and NaN or silent signals only fail (or
+    "succeed" with meaningless numbers) after the training time is spent."""
+    from opendpd.services.datasets import scan_samples
+
+    name, version = manifest.dataset_id, config.dataset.preprocessing_version
+    if config.task != TaskType.evaluate_measured:
+        spec = ws.dataset_version_dir(name, version) / "spec.json"      # what the trainer reads
+        if manifest.signal.nperseg is None or not spec.is_file() or not read_json(spec).get("nperseg"):
+            in_folder = manifest.source.kind == DatasetSourceKind.legacy_dir_import
+            return ConfigIssue("dataset.id", f"dataset '{name}' has no PSD segment length (nperseg); training and evaluation need it",
+                               hint="add nperseg to the spec.json of the split folder and import it again" if in_folder else
+                               "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N")
+    try:
+        bad, input_zero, output_zero = scan_samples(ws, name, version)
+    except (OSError, ValueError) as err:
+        return ConfigIssue("dataset.id", f"the samples of dataset '{name}' version '{version}' cannot be read: {err}",
+                           hint="restore the dataset files or import the data again")
+    if bad:
+        return ConfigIssue("dataset.id", f"dataset '{name}' version '{version}' has {bad:,} samples that are NaN or infinite",
+                           hint="create a version with interpolate_non_finite (opendpd datasets preprocess ID --version NAME "
+                                "--interpolate-non-finite) and select it (--dataset-version NAME), or correct the capture")
+    if input_zero or output_zero:
+        return ConfigIssue("dataset.id", f"the {'input' if input_zero else 'output'} of dataset '{name}' is all zero; nothing can be modelled",
+                           hint="check the column mapping and the capture")
+    return None
 
 
 def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[ConfigIssue], List[ConfigIssue]]:
@@ -176,6 +227,10 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
     if not getattr(ws, "device_available", capabilities.device_available)(device):
         errors.append(ConfigIssue("execution.device", f"device '{device}' is not available on this machine",
                                   hint="choose cpu or a detected device; OpenDPD never switches devices silently"))
+    from opendpd.core.registry import STREAMING, get_model
+    if config.execution.device != "cpu" and get_model(config.model.key).execution_semantics == STREAMING:
+        errors.append(ConfigIssue("execution.device", f"streaming variants are computed on the CPU; the result would name '{device}' "
+                                                      "for numbers it did not produce", hint="set the device to cpu"))
     manifest = ws.get_dataset(config.dataset.id)
     version = config.dataset.preprocessing_version
     dv = manifest.version(version)
@@ -185,6 +240,9 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
                                   f"dataset '{manifest.dataset_id}' has no version '{version}'",
                                   hint=f"available: {names}"))
         return errors, warnings
+    problem = _data_problem(ws, config, manifest)
+    if problem is not None:
+        return errors + [problem], warnings
     split = dv.split if dv is not None else manifest.split
     from opendpd.core.polynomial import POLYNOMIAL_KEYS, context_samples
 
@@ -198,7 +256,6 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
                                     hint=f"re-import with a guard of at least {frame} samples or use a shorter frame"))
     # The gradient DPD trainer selects checkpoints using validation ACLR. A
     # padded loader batch cannot supply the missing real samples for Welch.
-    from opendpd.core.registry import get_model
     if (config.task == TaskType.train_dpd
             and get_model(config.model.key).training_method == "gradient"
             and config.evaluation.profile_id == "opendpd-spectral-v2"
@@ -343,6 +400,9 @@ def resolve_experiment(ws: Workspace, config: ExperimentConfig, *,
         errors, submission_warnings = submission_issues(ws, bound)
         warnings = warnings if warnings is not None else []
         warnings.extend(submission_warnings)
+        if config.measurement is not None and bound.measurement.source != config.measurement.source:
+            warnings.append(ConfigIssue("measurement.source", "the samples are those of a dry run with the mock adapter; "
+                                                              "the result is marked mock"))
         if errors:
             raise ConfigError(errors)
         return resolve(bound, warnings=warnings)
@@ -374,12 +434,78 @@ def find_by_idempotency_key(ws: Workspace, key: str) -> Optional[RunRecord]:
     return None
 
 
+RETRY_MARK = ":attempt-"
+
+
+def latest_attempts(ws: Workspace) -> Dict[str, RunRecord]:
+    """Newest run per plan cell. A cell's first run has the cell's key, its retries ``<key>:attempt-<n>`` (n >= 2)."""
+    latest: Dict[str, Tuple[int, RunRecord]] = {}
+    for record in list_runs(ws):
+        key, _, attempt = (record.idempotency_key or "").partition(RETRY_MARK)
+        number = int(attempt) if attempt.isdecimal() else 1
+        if key and number >= latest.get(key, (0, None))[0]:
+            latest[key] = (number, record)
+    return {key: record for key, (_, record) in latest.items()}
+
+
+def is_abandoned(record: RunRecord) -> bool:
+    """No process will finish this run: it was cancelled or interrupted, or its process on this machine is gone."""
+    from opendpd.runtime import procs
+
+    if record.status in (RunStatus.cancelled, RunStatus.interrupted):
+        return True
+    if record.status not in (RunStatus.running, RunStatus.cancel_requested) or record.worker is None:
+        return False
+    if record.worker.host != socket.gethostname() or (procs.psutil is None and os.name == "nt"):
+        return False                      # cannot tell (os.kill(pid, 0) is Ctrl+C on Windows): never run a cell twice at once
+    return not procs.is_same_process(record.worker.pid, record.worker.create_time)
+
+
+def settled(ws: Workspace, record: RunRecord) -> RunRecord:
+    """The record, or how it ended when its process was killed before it could say so. Nothing is written."""
+    if record.status in TERMINAL_STATUSES or not is_abandoned(record):
+        return record
+    last_write = max(path.stat().st_mtime for path in ws.run_dir(record.run_id).rglob("*") if path.is_file())
+    return _transition(record, RunStatus.interrupted, finished_at=datetime.fromtimestamp(last_write, timezone.utc),
+                       status_reason="its process ended without a final status")
+
+
+def plan_run(ws: Workspace, config: ExperimentConfig, key: str, last: Optional[RunRecord], *, retry_failed: bool = False) -> RunRecord:
+    """The run of one plan cell, given the cell's latest attempt. An abandoned attempt (a failed one only on request)
+    stays on disk and the cell gets a new attempt; any other attempt is the cell's run, bound to the plan by its key."""
+    if last is None:
+        return create_run(ws, config, idempotency_key=key)
+    require_same_config(ws, last, config)
+    if not is_abandoned(last) and not (retry_failed and last.status == RunStatus.failed):
+        return last
+    if last.status not in TERMINAL_STATUSES:
+        last = settled(ws, last)
+        save_run(ws, last)
+    attempt = (last.idempotency_key or key).partition(RETRY_MARK)[2]
+    return create_run(ws, config, idempotency_key=f"{key}{RETRY_MARK}{int(attempt or 1) + 1}", parent_run_id=last.run_id)
+
+
+def require_same_config(ws: Workspace, existing: RunRecord, config: ExperimentConfig) -> None:
+    """An idempotency key names one request: a different configuration is never answered with the run of an earlier
+    one. ``name`` and ``notes`` are labels and may differ."""
+    labels = {"name", "notes"}
+    try:
+        stored = read_model(ws.run_dir(existing.run_id) / USER_CONFIG_FILE, ExperimentConfig)
+        same = stored.model_dump(mode="json", exclude=labels) == config.model_dump(mode="json", exclude=labels)
+    except (OSError, ValueError):
+        same = False
+    if not same:
+        raise Conflict(f"idempotency key '{existing.idempotency_key}' was already used by run {existing.run_id} with a "
+                       "different configuration; use a new key for a new run")
+
+
 def create_run(ws: Workspace, config: ExperimentConfig, *, name: Optional[str] = None,
                idempotency_key: Optional[str] = None, parent_run_id: Optional[str] = None) -> RunRecord:
     """Validate, resolve and persist a queued run. Raises ConfigError / WorkspaceError."""
     if idempotency_key:
         existing = find_by_idempotency_key(ws, idempotency_key)
         if existing is not None:
+            require_same_config(ws, existing, config)
             return existing
     problems = ws.preflight()
     if problems:
@@ -389,6 +515,16 @@ def create_run(ws: Workspace, config: ExperimentConfig, *, name: Optional[str] =
     run_id = ws.new_run_id()
     run_dir = ws.run_dir(run_id)
     (run_dir / "logs").mkdir(parents=True)
+    try:
+        return _write_new_run(ws, run_dir, config, resolved, name=name, idempotency_key=idempotency_key, parent_run_id=parent_run_id)
+    except BaseException:                    # a full disk, or a name that is not valid text: no half-written run stays
+        shutil.rmtree(run_dir, ignore_errors=True)
+        raise
+
+
+def _write_new_run(ws: Workspace, run_dir: Path, config: ExperimentConfig, resolved: ResolvedExperimentConfig, *, name, idempotency_key,
+                   parent_run_id) -> RunRecord:
+    run_id = run_dir.name
     write_json_atomic(run_dir / USER_CONFIG_FILE, config)
     write_json_atomic(run_dir / RESOLVED_CONFIG_FILE, resolved)
     legacy_command = None
@@ -458,7 +594,6 @@ def _prepare_inputs(ws: Workspace, run_dir: Path, resolved: ResolvedExperimentCo
     # S17 budget and warm start are executor-only attributes (read by project.py / the steps with getattr);
     # they are not legacy CLI flags, so the adapter's namespace stays exactly what `main.py` parses
     ns.train_samples = resolved.training.train_samples
-    ns.studio_strict_quantization = bool(resolved.quantization and resolved.quantization.enabled)
     ns.init_weights = None
     q = resolved.quantization
     if q and q.enabled and q.pretrained_run_id and resolved.task == TaskType.train_dpd:
@@ -518,8 +653,27 @@ def apply_thread_budget(resolved: ExperimentConfig) -> int:
 
 def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
                 should_cancel: Optional[Callable[[], bool]] = None) -> RunRecord:
-    """Run a queued run to a terminal state in the current process."""
+    """Run a queued run to a terminal state in the current process. Ctrl+C cancels it at any stage: nothing else would
+    ever end a run that start-up or evaluation left queued or running."""
     emit = emit or (lambda *_: None)
+    try:
+        return _execute_run(ws, run_id, emit=emit, should_cancel=should_cancel)
+    except KeyboardInterrupt:
+        record = load_run(ws, run_id)
+        if record.status in TERMINAL_STATUSES:
+            raise
+        reason = "interrupted by the user (SIGINT)"
+        if record.status == RunStatus.running:
+            record = _transition(record, RunStatus.cancel_requested)
+            emit(RunEventType.status, {"from": "running", "to": "cancel_requested", "reason": reason})
+        previous = record.status
+        record = _transition(record, RunStatus.cancelled, finished_at=_now(), exit_code=1, status_reason=reason)
+        save_run(ws, record)
+        emit(RunEventType.status, {"from": previous.value, "to": "cancelled", "reason": reason})
+        return record
+
+
+def _execute_run(ws: Workspace, run_id: str, *, emit: Emitter, should_cancel: Optional[Callable[[], bool]]) -> RunRecord:
     record = load_run(ws, run_id)
     if record.status != RunStatus.queued:
         raise RuntimeError(f"run {run_id} is {record.status.value}, not queued")
@@ -531,8 +685,12 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
         resolved, dataset_dir=ws.dataset_version_dir(dataset.dataset_id, resolved.dataset.preprocessing_version),
         dataset_name=dataset.dataset_id)
 
-    record = _transition(record, RunStatus.running, started_at=_now(), worker=_worker_info(),
-                         last_heartbeat_at=_now())
+    # Resolve process identity (including a possible cold psutil import) before
+    # stamping the running transition. The first heartbeat shares this timestamp.
+    worker = _worker_info()
+    started = _now()
+    record = _transition(record, RunStatus.running, started_at=started, worker=worker,
+                         last_heartbeat_at=started)
     save_run(ws, record)
     emit(RunEventType.status, {"from": "queued", "to": "running"})
 
@@ -556,6 +714,11 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
         save_run(ws, state["record"])
 
     project = None
+
+    def keep_project(started) -> None:
+        nonlocal project
+        project = started
+
     signals = None
     error: Optional[RunError] = None
     outcome = RunStatus.succeeded
@@ -577,11 +740,12 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
                     monitor.stage("apply" if resolved.task == TaskType.run_dpd else "fit")
                     # baselines never enter the legacy trainer: a deterministic fit, or a one-pass apply for run_dpd
                     project = polynomial.apply_run(ws, run_dir, resolved, ns) if resolved.task == TaskType.run_dpd \
-                        else polynomial.fit_run(ws, run_dir, resolved, ns, on_epoch=on_epoch)
+                        else polynomial.fit_run(ws, run_dir, resolved, ns, on_epoch=on_epoch, should_cancel=should_cancel)
                 else:
                     if resolved.task == TaskType.run_dpd:
                         monitor.stage("apply")
-                    project = run_step(ns, on_epoch=on_epoch, should_cancel=should_cancel, observer=monitor)
+                    run_step(ns, on_epoch=on_epoch, should_cancel=should_cancel, observer=monitor,
+                             on_project=keep_project)
                 if resolved.task == TaskType.run_dpd:
                     from opendpd.services.evaluation import write_dpd_output_metadata
                     write_dpd_output_metadata(ws, run_id, resolved, ns)
@@ -625,13 +789,15 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
             try:
                 with run_in_directory(run_dir):
                     results = measurements.evaluate_measured(ws, run_id, resolved, manifest, signals) if measured \
-                        else evaluate_all(ws, run_id, resolved, manifest, observer=monitor)
+                        else evaluate_all(ws, run_id, resolved, manifest, observer=monitor, should_cancel=should_cancel)
                 result_id = results[resolved.evaluation.profile_id].result_id
                 monitor.complete(results[resolved.evaluation.profile_id])
                 manifest = collect_artifacts(run_dir, run_id, resolved, project)     # results and plots registered
                 write_json_atomic(run_dir / ARTIFACTS_FILE, manifest)
                 emit(RunEventType.artifact, {"artifact_id": "result", "kind": "result", "path": RESULT_FILE,
                                              "profiles": sorted(results)})
+            except RunCancelled as err:
+                outcome, reason = RunStatus.cancelled, str(err)
             except (ValidationError, ValueError, KeyError) as err:
                 outcome = RunStatus.failed
                 error = RunError(code="result_invalid", stage="evaluate", message=f"{type(err).__name__}: {err}")
@@ -643,6 +809,8 @@ def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
     if outcome == RunStatus.running:  # pragma: no cover - defensive
         outcome = RunStatus.failed
     target = outcome
+    if target == RunStatus.cancelled:
+        reason += checkpoint_note(resolved.task, manifest)
     if target == RunStatus.cancelled and record.status == RunStatus.running:
         record = _transition(record, RunStatus.cancel_requested)
         emit(RunEventType.status, {"from": "running", "to": "cancel_requested", "reason": reason})
@@ -691,7 +859,8 @@ def collect_artifacts(run_dir: Path, run_id: str, resolved: ResolvedExperimentCo
                                   file=FileRef(path=_rel(run_dir, path), sha256=sha256_file(path),
                                                size_bytes=path.stat().st_size)))
 
-    if project is not None and resolved.task != TaskType.run_dpd:
+    # a step stopped during its set-up has no log or checkpoint paths yet
+    if getattr(project, "path_save_file_best", None) and resolved.task != TaskType.run_dpd:
         add("checkpoint-best", ArtifactKind.checkpoint, Path(project.path_save_file_best), True,
             "best-validation checkpoint (state_dict)")
         add("log-history", ArtifactKind.log_history, Path(project.path_log_file_hist), True, "per-epoch metrics")
@@ -744,6 +913,34 @@ def collect_artifacts(run_dir: Path, run_id: str, resolved: ResolvedExperimentCo
     return ArtifactManifest(run_id=run_id, artifacts=artifacts, complete=complete)
 
 
+def checkpoint_note(task: TaskType, manifest: Optional[ArtifactManifest]) -> str:
+    """How the reason of a stopped training run ends: what is left of it."""
+    if manifest is None or task not in (TaskType.train_pa, TaskType.train_dpd):
+        return ""
+    return ("; the best checkpoint so far is kept as artifact checkpoint-best"
+            if manifest.by_kind(ArtifactKind.checkpoint) else "; no usable checkpoint had been saved yet")
+
+
+def recover_artifacts(ws: Workspace, run_id: str) -> ArtifactManifest:
+    """Register what a worker that was killed before it wrote its manifest left in the run directory.
+
+    The files of the finished epochs are found by the legacy layout. A checkpoint whose write was cut short
+    has no archive index and is left out."""
+    run_dir = ws.run_dir(run_id)
+    resolved = load_resolved(ws, run_id)
+    files = None
+    if resolved.task in (TaskType.train_pa, TaskType.train_dpd):
+        checkpoint, history, best = (
+            next(iter(sorted(run_dir.glob(pattern.format(resolved.task.value)))), run_dir / "missing")
+            for pattern in ("save/*/{}/**/*.pt", "log/*/{}/**/history/*.csv", "log/*/{}/**/best/*.csv"))
+        if checkpoint.exists() and not zipfile.is_zipfile(checkpoint):
+            checkpoint = run_dir / "missing"
+        files = SimpleNamespace(path_save_file_best=checkpoint, path_log_file_hist=history, path_log_file_best=best)
+    manifest = collect_artifacts(run_dir, run_id, resolved, files)
+    write_json_atomic(run_dir / ARTIFACTS_FILE, manifest)
+    return manifest
+
+
 def _best_row(run_dir: Path, manifest: ArtifactManifest) -> Dict[str, str]:
     import csv
 
@@ -760,10 +957,21 @@ def _n_params(path: str) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+def back_off_note(power_change_db: Optional[float]) -> Optional[str]:
+    """A lower output power improves ACLR by itself: said next to the scores, never corrected for."""
+    from opendpd.services.measurements import LEVEL_TOLERANCE_DB
+
+    if power_change_db is None or power_change_db >= -LEVEL_TOLERANCE_DB:
+        return None
+    return (f"output RMS power with DPD is {power_change_db:+.2f} dB relative to the same PA surrogate without DPD; part of any "
+            "improvement over the no-DPD baseline may be power back-off rather than linearization")
+
+
 def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest, *,
                  profile: MetricProfile, metrics: List[MetricValue], n_valid: int,
                  target_gain: Optional[float], signal_chain: Optional[List[SignalStage]] = None,
-                 baselines: Optional[List[BaselineScore]] = None, surrogate_coverage: Optional[SurrogateCoverage] = None,
+                 baselines: Optional[List[BaselineScore]] = None, output_power_change_db: Optional[float] = None,
+                 surrogate_coverage: Optional[SurrogateCoverage] = None,
                  scaling: Optional[ScalingInfo] = None, measurement: Optional[MeasurementEvidence] = None,
                  execution: Optional[ExecutionEvidence] = None, ilc: Optional[dict] = None, limitations: Optional[List[str]] = None) -> EvaluationResult:
     """Assemble the evidence around metrics scored by ``opendpd.core.metrics``."""
@@ -863,7 +1071,8 @@ def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
     elif resolved.task in (TaskType.train_pa, TaskType.evaluate_pa):
         evidence = EvidenceType.pa_modeling
         reference = SignalReference(kind="measured_pa_output",
-                                    description="measured PA output of the test split (dataset *_output)")
+                                    description=("synthetic" if dataset.origin.value == "synthetic" else "measured")
+                                    + " PA output of the test split (dataset *_output)")
         models.append(ModelEvidence(role="pa", model=resolved.model, run_id=dpd_run_id, weights_sha256=dpd_sha,
                                     n_parameters=dpd_params, lookahead_samples=_lookahead(resolved.model),
                                     execution_semantics=semantics,
@@ -886,6 +1095,9 @@ def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
                                     lookahead_samples=_lookahead(pa.model),
                                     training_path="least_squares" if is_least_squares(pa.model.key) else "gradient"))
         limitations.append(f"simulated through the learned PA surrogate {pa.run_id}; not a measured PA output")
+        back_off = back_off_note(output_power_change_db)
+        if back_off:
+            limitations.append(back_off)
         if surrogate_coverage is not None and surrogate_coverage.fraction_above_fitted_peak > 0:
             limitations.append(f"{surrogate_coverage.fraction_above_fitted_peak:.2%} of the pre-distorted samples exceed "
                                "the amplitude range the surrogate was fitted on (extrapolation)")
@@ -909,6 +1121,7 @@ def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
         software=software_provenance(), device=resolved.execution.device_spec, seed=resolved.training.seed,
         numeric_mode=f"float32 / reproducibility={resolved.training.reproducibility}",
         limitations=limitations, signal_chain=signal_chain or [], baselines=baselines or [],
+        output_power_change_db=output_power_change_db,
         surrogate_coverage=surrogate_coverage, scaling=scaling, measurement=measurement,
     )
 
@@ -936,43 +1149,49 @@ def training_history(ws: Workspace, run_id: str) -> List[HistoryPoint]:
 
 # --- lineage --------------------------------------------------------------------------
 
-def lineage(ws: Workspace, run_id: str) -> RunLineage:
-    """Parents (what this run used) and children (what used it), read from resolved configurations."""
-    records = {r.run_id: r for r in list_runs(ws)}
-    if run_id not in records:
-        raise WorkspaceError(f"run '{run_id}' does not exist")
-
-    def links_of(rid: str) -> List[LineageLink]:
-        record = records[rid]
-        out: List[LineageLink] = []
-        if record.parent_run_id:
-            out.append(_link(records, record.parent_run_id, LineageRelation.retry_of))
-        try:
-            resolved = load_resolved(ws, rid)
-        except (OSError, ValidationError):
-            return out
-        if resolved.initialization is not None:
-            out.append(_link(records, resolved.initialization.run_id, LineageRelation.initialised_from,
-                             resolved.initialization.checkpoint_sha256))
-        if resolved.quantization and resolved.quantization.enabled and resolved.quantization.pretrained_run_id:
-            out.append(_link(records, resolved.quantization.pretrained_run_id, LineageRelation.initialised_from,
-                             resolved.quantization.pretrained_checkpoint_sha256))
-        if resolved.dpd_reference is not None:
-            out.append(_link(records, resolved.dpd_reference.run_id, LineageRelation.dpd_model,
-                             resolved.dpd_reference.checkpoint_sha256))
-        if resolved.pa_reference is not None:
-            relation = LineageRelation.pa_model if record.task == TaskType.evaluate_pa else LineageRelation.pa_surrogate
-            out.append(_link(records, resolved.pa_reference.run_id, relation, resolved.pa_reference.checkpoint_sha256))
-        if resolved.measurement is not None:
-            out.append(_link(records, resolved.measurement.apply_run_id, LineageRelation.measured_playback))
+def links_of(ws: Workspace, records: Dict[str, RunRecord], rid: str, *, strict: bool = False) -> List[LineageLink]:
+    """What this run used. A configuration that cannot be read counts as no links, unless ``strict`` raises for it."""
+    record = records[rid]
+    out: List[LineageLink] = []
+    if record.parent_run_id:
+        out.append(_link(records, record.parent_run_id, LineageRelation.retry_of))
+    try:
+        resolved = load_resolved(ws, rid)
+    except (OSError, ValueError):
+        if strict:
+            raise
         return out
+    if resolved.initialization is not None:
+        out.append(_link(records, resolved.initialization.run_id, LineageRelation.initialised_from,
+                         resolved.initialization.checkpoint_sha256))
+    if resolved.quantization and resolved.quantization.enabled and resolved.quantization.pretrained_run_id:
+        out.append(_link(records, resolved.quantization.pretrained_run_id, LineageRelation.initialised_from,
+                         resolved.quantization.pretrained_checkpoint_sha256))
+    if resolved.dpd_reference is not None:
+        out.append(_link(records, resolved.dpd_reference.run_id, LineageRelation.dpd_model,
+                         resolved.dpd_reference.checkpoint_sha256))
+    if resolved.pa_reference is not None:
+        relation = LineageRelation.pa_model if record.task == TaskType.evaluate_pa else LineageRelation.pa_surrogate
+        out.append(_link(records, resolved.pa_reference.run_id, relation, resolved.pa_reference.checkpoint_sha256))
+    if resolved.measurement is not None:
+        out.append(_link(records, resolved.measurement.apply_run_id, LineageRelation.measured_playback))
+    return out
 
-    parents = links_of(run_id)
+
+def lineage(ws: Workspace, run_id: str) -> RunLineage:
+    """Parents (what this run used) and children (what used it), read from resolved configurations. Another run whose
+    files are damaged is left out."""
+    records = {run_id: load_run(ws, run_id)}
+    for other in ws.list_run_ids():
+        with suppress(OSError, ValueError, WorkspaceError):
+            records[other] = load_run(ws, other)
+
+    parents = links_of(ws, records, run_id)
     children: List[LineageLink] = []
     for other in sorted(records):
         if other == run_id:
             continue
-        for link in links_of(other):
+        for link in links_of(ws, records, other):
             if link.run_id == run_id:
                 children.append(_link(records, other, link.relation, link.checkpoint_sha256))
     return RunLineage(run_id=run_id, parents=parents, children=children)

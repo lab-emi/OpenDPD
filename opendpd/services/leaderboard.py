@@ -4,15 +4,18 @@ entries, and render every board to Markdown. Boards are files; nothing here talk
 
 from __future__ import annotations
 
+import math
 import shutil
 import statistics
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from opendpd.core.metric_profiles import get_profile
 from opendpd.core.registry import get_model
 from opendpd.schemas import ArtifactKind, BenchmarkReport, BetterDirection, MetricStats, RunStatus, SeedScore, TaskType
+from opendpd.schemas.benchmark import canonical_sha256
 from opendpd.schemas.leaderboard import (
     MIN_EXTERNAL_ACCEPTED, MIN_INDEPENDENT_RECOMPUTATIONS, MIN_SEEDS, RECOMPUTE_TOLERANCE, TRACK_EVIDENCE, TRACK_GATES,
     TRACK_RANK_METRIC, TRANSITIONS, BoardEntry, CheckItem, ComparabilityKey, DataCard, HistoryEvent, Leaderboard, LicenceCheck,
@@ -22,8 +25,8 @@ from opendpd.schemas.leaderboard import (
 from opendpd.services import experiments
 from opendpd.services.benchmark import aggregate
 from opendpd.services.evaluation import evaluate_run
-from opendpd.services.packages import PackageError, export_run, import_package, inspect_package
-from opendpd.services.workspace import Workspace, WorkspaceError, read_json, sha256_file, write_json_atomic
+from opendpd.services.packages import PackageError, _json_member, export_run, import_package, inspect_package
+from opendpd.services.workspace import Workspace, WorkspaceError, read_json, read_model, sha256_file, write_json_atomic
 
 TODO = "TODO"    # the draft's placeholder for statements only a person can make
 TASK_TRACK: Dict[TaskType, str] = {TaskType.train_pa: "pa_modeling", TaskType.evaluate_pa: "pa_modeling",
@@ -54,6 +57,9 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
         result = experiments.load_result(ws, run_id)
         if result is None:
             raise WorkspaceError(f"run '{run_id}' has no stored result")
+        if result.is_mock:
+            raise WorkspaceError(f"run '{run_id}' is mock evidence: its captures come from the mock instrument adapter, "
+                                 "not from a physical PA; it cannot be submitted")
         these = (resolved.task, resolved.model.key, resolved.dataset.id, result.metric_profile_id)
         if facts is None:
             facts = these
@@ -68,7 +74,11 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
         if wall is not None:
             walls.append(wall)
         device = result.device
-        seeds.append(SeedScore(seed=result.seed if result.seed is not None else resolved.training.seed, run_id=run_id,
+        seed = result.seed if result.seed is not None else resolved.training.seed
+        twin = next((s.run_id for s in seeds if s.seed == seed), None)
+        if twin is not None:
+            raise WorkspaceError(f"runs '{twin}' and '{run_id}' have the same seed {seed}; name one run per seed")
+        seeds.append(SeedScore(seed=seed, run_id=run_id,
                                config_sha256=record.config_sha256,
                                checkpoint_sha256=checkpoints[0].file.sha256 if checkpoints else None,
                                surrogate_run_id=next((m.run_id for m in result.models if m.role == "pa"), None) if role == "dpd" else None,
@@ -94,7 +104,7 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
         method=MethodCard(name=get_model(model_key).display_name, description=TODO, licence=TODO), model=model_card, data=data_card,
         result=ResultSummary(metric_profile_id=profile_id, metric_profile_version=profile.version,
                              split_version=resolved.dataset.split_version, evidence_type=TRACK_EVIDENCE[TASK_TRACK[task]],
-                             seeds=seeds, metrics=aggregate(seeds),
+                             seeds=seeds, metrics=_card_aggregate(seeds),
                              resources=ResourceBudget(device=device, mean_wall_clock_s=statistics.fmean(walls) if walls else None)),
         packages=packages, licence=LicenceCheck(code=TODO, weights=TODO, data=TODO, redistribution_allowed=False, statement=TODO),
         conflict_of_interest=TODO, citation=TODO, isolated_validation=TODO)
@@ -104,7 +114,7 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
 
 
 def load_card(path: Path) -> SubmissionCard:
-    return SubmissionCard.model_validate(read_json(Path(path)))
+    return read_model(Path(path), SubmissionCard)
 
 
 # --- check ------------------------------------------------------------------------------------------------------
@@ -114,6 +124,44 @@ def _field(card: SubmissionCard, dotted: str) -> str:
     for part in dotted.split("."):
         obj = getattr(obj, part)
     return str(obj)
+
+
+def _card_aggregate(seeds: List[SeedScore]) -> Dict[str, MetricStats]:
+    """A metric without a value on every seed has no aggregate: a mean over fewer seeds than the card lists misleads."""
+    return {name: stats for name, stats in aggregate(seeds).items() if stats.n == len(seeds)}
+
+
+def _agrees(got: Optional[float], want: Optional[float]) -> bool:
+    return got is want if got is None or want is None else abs(got - want) <= RECOMPUTE_TOLERANCE    # NaN never agrees
+
+
+def _aggregate_problems(card: SubmissionCard) -> List[str]:
+    """The board shows and ranks by the aggregate, while a recomputation reproduces the per-seed values: the first must
+    follow from the second."""
+    seeds, shown = card.result.seeds, card.result.metrics
+    problems = [f"seed {s.seed}: {name} is not a finite number" for s in seeds for name, v in s.metrics.items()
+                if v is not None and not math.isfinite(v)]
+    want = _card_aggregate(seeds)
+    for name in sorted({*want, *shown}):
+        ref, got = want.get(name), shown.get(name)
+        if ref is None:
+            problems.append(f"{name}: aggregated without a value on every seed")
+        elif got is None:
+            problems.append(f"{name}: missing from the aggregate")
+        else:
+            problems += [f"{name}: {f} is {getattr(got, f)}, the per-seed values give {getattr(ref, f)}"
+                         for f in ("mean", "std", "min", "max") if not _agrees(getattr(got, f), getattr(ref, f))]
+    return problems
+
+
+def _is_mock(path: Path, run_id: str) -> bool:
+    """Neither the card nor the package manifest says where captures came from; the resolved configuration and the stored
+    result inside an inspected package do, and either one is enough."""
+    config, result = f"run/{run_id}/{experiments.RESOLVED_CONFIG_FILE}", f"run/{run_id}/{experiments.RESULT_FILE}"
+    with zipfile.ZipFile(path) as zf:
+        measurement = _json_member(zf, config).get("measurement") or {}
+        stored = _json_member(zf, result) if result in zf.namelist() else {}
+    return measurement.get("source") == "mock_adapter" or stored.get("is_mock", False) is not False
 
 
 def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, workspace: Optional[Path] = None) -> Recomputation:
@@ -130,7 +178,8 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
         workspace = Path(tmp)
     ws = Workspace.open_or_create(Path(workspace))
     deltas: List[float] = []
-    notes: List[str] = []
+    devices = {card.result.resources.device}
+    notes: List[str] = _aggregate_problems(card)
     try:
         for ref in card.packages:
             seed = next(s for s in card.result.seeds if s.run_id == ref.run_id)
@@ -142,12 +191,16 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
                                      note=f"package {ref.path}: dataset '{report.dataset_id}' is not in the package and not "
                                           f"available here ({'; '.join(report.missing)})")
             result = evaluate_run(ws, ref.run_id, card.result.metric_profile_id)
+            devices.add(result.device)
             got = {m.name: m.value for m in result.metrics}
-            for name, expected in seed.metrics.items():
-                if expected is None or got.get(name) is None:
-                    notes.append(f"{ref.run_id}: {name} has no value on one side")
+            for name in sorted({*seed.metrics, *got}):
+                expected, value = seed.metrics.get(name), got.get(name)
+                if expected is None and value is None:
+                    continue    # the profile has no value for this run, and the card says so
+                if expected is None or value is None:
+                    notes.append(f"{ref.run_id}: {name} has a value only {'in the recomputation' if expected is None else 'on the card'}")
                     continue
-                deltas.append(abs(got[name] - expected))
+                deltas.append(abs(value - expected))
     except (PackageError, WorkspaceError, FileNotFoundError) as err:
         return Recomputation(by=by, kind=kind, within_tolerance=False, note=f"recomputation failed: {err}")
     finally:
@@ -158,6 +211,11 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
     note = (f"{len(card.packages)} package(s) imported into a fresh workspace and re-scored under "
             f"{card.result.metric_profile_id}; max |delta| {worst:.3g} dB against the card"
             if worst is not None else "nothing could be compared") + ("; " + "; ".join(notes) if notes else "")
+    if worst is not None and worst > RECOMPUTE_TOLERANCE and devices != {"cpu"}:
+        note += (f"; trained on {card.result.resources.device}, re-scored on {result.device}: an accelerator rounds differently "
+                 "from the CPU and from other versions of its kernels, usually by less than 1e-5 dB")
+        if result.device == "mps":
+            note += "; OPENDPD_DISABLE_METAL_RNN=1 repeats the kernels of OpenDPD 2.4.3"
     return Recomputation(by=by, kind=kind, within_tolerance=within, max_abs_delta=worst, note=note)
 
 
@@ -169,7 +227,8 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
     items.append(CheckItem(name="statements", status="fail" if todo else "ok",
                            detail=f"still TODO: {', '.join(todo)}" if todo else "every statement is filled in"))
     if card.packages:
-        problems: List[str] = []
+        covered = {ref.run_id for ref in card.packages}
+        problems = [f"seed {s.seed}: no share package for run {s.run_id}" for s in card.result.seeds if s.run_id not in covered]
         for ref in card.packages:
             from opendpd.safe_paths import contained_path
             try:
@@ -191,18 +250,31 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
             seed = next(s for s in card.result.seeds if s.run_id == ref.run_id)
             if manifest.kind != "share":
                 problems.append(f"{ref.path}: a {manifest.kind} package is private; submit the share package")
-            if manifest.run_id != ref.run_id or manifest.config_sha256 != seed.config_sha256:
-                problems.append(f"{ref.path}: run or configuration hash differs from seed {seed.seed}")
+            if (manifest.run_id, manifest.config_sha256, manifest.seed) != (ref.run_id, seed.config_sha256, seed.seed):
+                problems.append(f"{ref.path}: run, configuration hash or seed number differs from seed {seed.seed}")
             if manifest.dataset.dataset_id != card.data.dataset_id or (card.data.raw_sha256 and manifest.dataset.raw_sha256 != card.data.raw_sha256):
                 problems.append(f"{ref.path}: dataset differs from the data card")
             if manifest.metric_profile_id not in (None, card.result.metric_profile_id):
                 problems.append(f"{ref.path}: result profile {manifest.metric_profile_id} differs from the card")
+            if TASK_TRACK[manifest.task] != card.track:
+                problems.append(f"{ref.path}: a {manifest.task.value} run is not evidence for the {card.track} track")
+            try:
+                if _is_mock(path, manifest.run_id):
+                    problems.append(f"{ref.path}: mock evidence: the captures come from the mock instrument adapter, not from a physical PA")
+            except (PackageError, ValueError, AttributeError):
+                problems.append(f"{ref.path}: the stored result cannot be read")
         items.append(CheckItem(name="packages", status="fail" if problems else "ok",
-                               detail="; ".join(problems) if problems else f"{len(card.packages)} share package(s), hashes and run ids match"))
+                               detail="; ".join(problems) if problems else f"{len(card.packages)} share package(s), one per seed; hashes and run ids match"))
+    elif card.track == "dpd_measured":
+        items.append(CheckItem(name="packages", status="fail",
+                               detail="a benchmark-v1 report holds no measured runs; only the share packages show that the captures are not mock"))
     else:
         items.append(CheckItem(name="packages", status="ok",
                                detail=f"maintainers' entry copied from benchmark-v1 report {card.benchmark_report_sha256[:12]}; "
                                       "the report's per-seed runs are the traceability"))
+    wrong = _aggregate_problems(card)
+    items.append(CheckItem(name="aggregate", status="fail" if wrong else "ok",
+                           detail="; ".join(wrong) if wrong else "mean, std, min and max follow from the per-seed values"))
     n = len(card.result.seeds)
     items.append(CheckItem(name="seeds", status="ok" if n >= MIN_SEEDS else "warn",
                            detail=f"{n} seed(s)" + ("" if n >= MIN_SEEDS else f": uncertainty is not established below {MIN_SEEDS}")))
@@ -231,12 +303,22 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
 # --- boards -----------------------------------------------------------------------------------------------------
 
 def load_board(path: Path) -> Leaderboard:
-    return Leaderboard.model_validate(read_json(Path(path)))
+    """Refuse a board that is not what was sealed; the next write would seal the edit. The hash has no key: it detects
+    damage and careless edits, not a deliberate forgery."""
+    board, raw = read_model(Path(path), Leaderboard), read_json(Path(path))
+    # the hash of the file as stored also counts: a field that a later release adds with a default is not an edit
+    stored = canonical_sha256({k: v for k, v in raw.items() if k != "board_sha256"})
+    if not board.intact and board.board_sha256 != stored:
+        raise WorkspaceError(f"board {path} does not match its board_sha256: it was edited or damaged after it was sealed; "
+                             "restore the sealed file and use `opendpd leaderboard amend` for a correction")
+    return board
 
 
 def write_board(board: Leaderboard, path: Path) -> Leaderboard:
-    """Seal and write the JSON; the Markdown rendering sits next to it."""
+    """Seal and write the JSON, replacing the previous state of the same board; the Markdown rendering sits next to it."""
     board = board.sealed()
+    if not Leaderboard.model_validate_json(board.model_dump_json()).intact:
+        raise ValueError("the board would not load again (JSON has no NaN or infinity); it is not written")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(path, board)
@@ -275,7 +357,7 @@ def seed_board(report: BenchmarkReport, *, board_id: str, version: str, track: s
                           statement="built-in OpenDPD dataset (opendpd datasets import-builtin)"),
             result=ResultSummary(metric_profile_id=report.metric_profile_id, metric_profile_version=report.metric_profile_version,
                                  split_version=report.dataset.split_version, evidence_type=TRACK_EVIDENCE[track],
-                                 seeds=list(entry.seeds), metrics=dict(entry.aggregate),
+                                 seeds=list(entry.seeds), metrics={k: v for k, v in entry.aggregate.items() if v.n == len(entry.seeds)},
                                  resources=ResourceBudget(device=report.device, mean_wall_clock_s=statistics.fmean(walls) if walls else None)),
             benchmark_report_sha256=report.report_sha256, benchmark_plan_sha256=report.plan_sha256, failure_conditions=failures,
             licence=LicenceCheck(code="Apache-2.0", weights="not redistributed (runs of the maintainers' benchmark workspace)",
@@ -291,12 +373,17 @@ def seed_board(report: BenchmarkReport, *, board_id: str, version: str, track: s
                        history=[HistoryEvent(action="created", by=by, reason=f"version {version} seeded with {len(entries)} reference entries")])
 
 
-def add_entry(board: Leaderboard, card: SubmissionCard, result: SubmissionCheck, *, by: str) -> Leaderboard:
+def _admit(board: Leaderboard, card: SubmissionCard, result: SubmissionCheck) -> None:
+    """The same bar for a new entry and for a corrected one."""
     if not result.passed:
         failed = [i for i in result.items if i.status == "fail"]
         raise ValueError("the submission does not pass the checklist: " + "; ".join(f"{i.name}: {i.detail}" for i in failed))
     if card.track != board.track:
         raise ValueError(f"a {card.track} submission does not go on the {board.track} board")
+
+
+def add_entry(board: Leaderboard, card: SubmissionCard, result: SubmissionCheck, *, by: str) -> Leaderboard:
+    _admit(board, card, result)
     entry = BoardEntry(entry_id=card.submission_id, submission=card, key=ComparabilityKey.of(card),
                        history=[HistoryEvent(action="submitted", by=by,
                                              reason="; ".join(f"{i.name}: {i.detail}" for i in result.items if i.status == "warn") or "checklist passed")])
@@ -332,8 +419,9 @@ def review_entry(board: Leaderboard, entry_id: str, review: Review) -> Leaderboa
 
 
 def amend_entry(board: Leaderboard, entry_id: str, *, action: str, by: str, reason: str,
-                corrected: Optional[SubmissionCard] = None) -> Leaderboard:
-    """Retract or correct an accepted entry; what was shown before stays in the history."""
+                corrected: Optional[SubmissionCard] = None, result: Optional[SubmissionCheck] = None) -> Leaderboard:
+    """Retract or correct an accepted entry; what was shown before stays in the history. A correction needs the
+    checklist result of the corrected card and starts again as self-reported: the reviews were of the previous numbers."""
     entry = board.entry(entry_id)
     if action not in ("retract", "correct"):
         raise ValueError("action is retract or correct")
@@ -346,7 +434,11 @@ def amend_entry(board: Leaderboard, entry_id: str, *, action: str, by: str, reas
             raise ValueError("a correction needs the corrected submission card")
         if corrected.submission_id != entry.submission.submission_id or corrected.submitter != entry.submission.submitter:
             raise ValueError("a correction keeps the submission id and the submitter")
+        if result is None:
+            raise ValueError("a correction needs the checklist result of the corrected card")
+        _admit(board, corrected, result)
         update["submission"] = corrected
+        update["evidence_grade"] = "self_reported"
         update["key"] = ComparabilityKey.of(corrected)
     updated = entry.model_copy(update=update)
     return board.model_copy(update={"entries": [updated if e.entry_id == entry_id else e for e in board.entries],

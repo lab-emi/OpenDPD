@@ -6,7 +6,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import type { ReactNode } from 'react'
-import { ApiConnectionError, ApiError } from '@/api/client'
+import { ApiConnectionError, ApiError, WEB_MODE } from '@/api/client'
 import { formatTime, message as localize, t } from '@/i18n'
 
 /** The four non-happy states every list/detail must render (UX spec §2). */
@@ -79,7 +79,7 @@ export function DisconnectedState({ lastUpdate, onRefresh }: { lastUpdate: Date 
       }
     >
       <AlertTitle>{t('state.disconnected.title')}</AlertTitle>
-      {t('state.disconnected.body', { time })}
+      {t(WEB_MODE ? 'state.disconnected.body' : 'state.disconnected.local', { time })}
     </Alert>
   )
 }

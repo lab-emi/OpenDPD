@@ -9,6 +9,7 @@ states whether the card meets the S17 evidence bar.
 
 from __future__ import annotations
 
+import itertools
 import math
 import statistics
 from pathlib import Path
@@ -43,9 +44,10 @@ from opendpd.schemas.benchmark import MetricStats
 from opendpd.schemas.conditions import ALL_TASKS, MIN_CONDITIONS_FOR_EVIDENCE, PROTOCOL_ID, AdaptationTask
 from opendpd.services.benchmark import _machine, stats
 from opendpd.services.config import ConfigError
-from opendpd.services.experiments import create_run, execute_run, list_runs, load_artifacts, load_result
+from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run, require_same_config
+from opendpd.services.removal import is_indexed
 from opendpd.services.recipes import get_recipe
-from opendpd.services.workspace import Workspace, WorkspaceError, read_json, software_provenance, write_json_atomic
+from opendpd.services.workspace import Workspace, WorkspaceError, read_json, read_model, software_provenance, write_json_atomic
 
 REPORTS_DIR = "adaptation"
 
@@ -65,7 +67,8 @@ BUILTIN_CARDS: Dict[str, ConditionSet] = {
 
 
 def seal_card(card: ConditionSet) -> ConditionSet:
-    return card.model_copy(update={"card_sha256": card.compute_sha256()})
+    """A valid seal is kept: it is the identity the card was published under."""
+    return card if card.intact else card.model_copy(update={"card_sha256": card.compute_sha256()})
 
 
 def builtin_card(card_id: str) -> ConditionSet:
@@ -75,8 +78,8 @@ def builtin_card(card_id: str) -> ConditionSet:
 
 
 def load_card(path: Path) -> ConditionSet:
-    card = ConditionSet.model_validate(read_json(Path(path)))
-    if card.card_sha256 is not None and card.card_sha256 != card.compute_sha256():
+    card = read_model(Path(path), ConditionSet)
+    if card.card_sha256 is not None and not card.intact:
         raise WorkspaceError(f"{path}: the card was edited after it was sealed (card_sha256 does not match)")
     return seal_card(card)
 
@@ -120,6 +123,10 @@ def make_plan(ws: Workspace, card: ConditionSet, *, pa_recipe: str, dpd_recipe: 
               seeds: Optional[List[int]] = None, budgets: Optional[List[int]] = None,
               tasks: Optional[List[AdaptationTask]] = None, profile_id: str = "legacy-opendpd-v1",
               device: str = "cpu", target: Optional[TargetRule] = None) -> AdaptationPlan:
+    metrics = [m.name for m in get_profile(profile_id).metrics]
+    ExecutionConfig(device=device)
+    if target is not None and target.metric not in metrics:
+        raise WorkspaceError(f"target metric '{target.metric}' is not in profile '{profile_id}' (it has {', '.join(metrics)})")
     card = seal_card(card)
     audit_card(ws, card)
     entries = [_entry("pa", pa_recipe)]
@@ -128,7 +135,6 @@ def make_plan(ws: Workspace, card: ConditionSet, *, pa_recipe: str, dpd_recipe: 
     plan = AdaptationPlan(condition_set=card, entries=entries, tasks=list(tasks or ALL_TASKS),
                           budgets=list(budgets or [2000]), seeds=list(seeds or [0]), metric_profile_id=profile_id,
                           device=device, target=target)
-    get_profile(profile_id)
     return plan.model_copy(update={"plan_sha256": plan.compute_sha256()})
 
 
@@ -137,8 +143,8 @@ def write_plan(plan: AdaptationPlan, path: Path) -> None:
 
 
 def load_plan(path: Path) -> AdaptationPlan:
-    plan = AdaptationPlan.model_validate(read_json(Path(path)))
-    if plan.plan_sha256 is None or plan.plan_sha256 != plan.compute_sha256():
+    plan = read_model(Path(path), AdaptationPlan)
+    if not plan.intact:
         raise WorkspaceError(f"{path}: the plan was edited after it was registered (plan_sha256 does not match)")
     return plan
 
@@ -212,41 +218,58 @@ def refusals_path(ws: Workspace, plan: AdaptationPlan) -> Path:
     return ws.root / REPORTS_DIR / f"{plan.plan_sha256[:12]}.refusals.json"
 
 
-def run_plan(ws: Workspace, plan: AdaptationPlan, *,
+def run_plan(ws: Workspace, plan: AdaptationPlan, *, retry_failed: bool = False,
              on_cell: Optional[Callable[[str, RunRecord], None]] = None) -> Dict[str, RunRecord]:
-    """Execute every cell in this process; finished runs are reused. A cell whose configuration is refused, or whose
-    dependency failed, is recorded next to the plan so the report can show why it has no number."""
+    """Execute every cell in this process; finished runs are reused, a cancelled or interrupted run gets a new
+    attempt, a failed one only with ``retry_failed``. A cell whose configuration is refused, or whose dependency
+    failed, is recorded next to the plan so the report can show why it has no number. Ctrl+C stops the plan: the
+    cancelled run is then the last one passed to ``on_cell``."""
     runs: Dict[str, RunRecord] = find_runs(ws, plan)
-    refusals: Dict[str, str] = {}
-    for seed in plan.seeds:
-        for entry, task, condition, budget in cells_of(plan):
+    path = refusals_path(ws, plan)
+    refusals: Dict[str, str] = read_json(path) if path.exists() else {}      # a stopped plan keeps what it did not reach
+    try:
+        for seed, (entry, task, condition, budget) in itertools.product(plan.seeds, cells_of(plan)):
             key = cell_key(plan, entry.entry_id, task, condition.condition_id, budget, seed)
+            refusals.pop(key, None)
             existing = runs.get(key)
             if existing is not None and existing.status == RunStatus.succeeded:
                 continue
             try:
                 config = _config(plan, entry, task, condition, budget, seed, runs)
-                record = create_run(ws, config, idempotency_key=key)
+                record = plan_run(ws, config, key, existing, retry_failed=retry_failed)
             except KeyError as err:
                 refusals[key] = f"dependency missing: {err.args[0]}"
                 continue
             except ConfigError as err:
                 refusals[key] = "; ".join(f"{i.field}: {i.message}" for i in err.issues)
                 continue
-            if record.status == RunStatus.queued:
+            if record.status == RunStatus.queued and not is_indexed(ws, record.run_id):
                 record = execute_run(ws, record.run_id)
             runs[key] = record
             if on_cell is not None:
                 on_cell(key, record)
-    path = refusals_path(ws, plan)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(path, refusals)
+            if record.status == RunStatus.cancelled:
+                break
+    finally:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(path, refusals)
     return runs
 
 
 def find_runs(ws: Workspace, plan: AdaptationPlan) -> Dict[str, RunRecord]:
-    prefix = f"adapt-{plan.plan_sha256[:12]}-"
-    return {r.idempotency_key: r for r in list_runs(ws) if r.idempotency_key and r.idempotency_key.startswith(prefix)}
+    """The latest attempt of every cell that has one, by cell key."""
+    latest = latest_attempts(ws)
+    runs = {}
+    for seed, (entry, task, condition, budget) in itertools.product(plan.seeds, cells_of(plan)):
+        key = cell_key(plan, entry.entry_id, task, condition.condition_id, budget, seed)
+        if key in latest:
+            try:
+                config = _config(plan, entry, task, condition, budget, seed, latest)
+            except KeyError as err:
+                raise WorkspaceError(f"missing dependency for {key}: {err.args[0]}") from err
+            require_same_config(ws, latest[key], config)
+            runs[key] = latest[key]
+    return runs
 
 
 # --- reports ------------------------------------------------------------------------------------
@@ -350,7 +373,7 @@ def store_report(ws: Workspace, report: AdaptationReport) -> Path:
 
 
 def load_report(path: Path) -> AdaptationReport:
-    report = AdaptationReport.model_validate(read_json(Path(path)))
+    report = read_model(Path(path), AdaptationReport)
     if not report.intact:
         raise WorkspaceError(f"{path}: the report was edited after it was sealed (report_sha256 does not match)")
     return report

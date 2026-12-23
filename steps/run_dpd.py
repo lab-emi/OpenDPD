@@ -5,9 +5,8 @@ __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 import os
 import pandas as pd
 import torch
-import models as model
-from modules.paths import create_folder
 from project import Project
+from steps.networks import build_network, load_weights, to_device
 from utils.util import count_net_params
 from modules.data_collector import load_dataset
 
@@ -28,33 +27,15 @@ def main(proj: Project):
     else:
         _, _, _, _, X_test, _ = load_dataset(dataset_name=proj.dataset_name)
 
-    # Create DPD Output Folder
-    create_folder(['dpd_out'])
-
     ###########################################################################################################
     # Network Settings
     ###########################################################################################################
     # Instantiate DPD Model
-    net_pa = model.CoreModel(input_size=2,
-                             hidden_size=proj.PA_hidden_size,
-                             num_layers=proj.PA_num_layers,
-                             backbone_type=proj.PA_backbone,
-                             user_definition=getattr(proj, 'PA_user_definition', None),
-                             num_dvr_units=proj.num_dvr_units,
-                             thx=proj.thx,
-                             thh=proj.thh)
+    net_pa = build_network(proj, 'PA')
     n_net_pa_params = count_net_params(net_pa)
     print("::: Number of PA Model Parameters: ", n_net_pa_params)
     pa_model_id = proj.gen_pa_model_id(n_net_pa_params)
-    net_dpd = model.CoreModel(input_size=2,  # I and Q
-                              hidden_size=proj.DPD_hidden_size,
-                              num_layers=proj.DPD_num_layers,
-                              backbone_type=proj.DPD_backbone,
-                              user_definition=getattr(proj, 'DPD_user_definition', None),
-                              window_size=proj.window_size,
-                              num_dvr_units=proj.num_dvr_units,
-                              thx=proj.thx,
-                              thh=proj.thh)
+    net_dpd = build_network(proj, 'DPD')
 
     net_dpd = get_quant_model(proj, net_dpd)
     
@@ -68,14 +49,14 @@ def main(proj: Project):
     if proj.args.quant:
         path_dpd_model = os.path.join('save', proj.dataset_name, 'train_dpd', pa_model_id.split('_P_')[0], proj.args.quant_dir_label, dpd_model_id + '.pt')
         print("::: Loading Quantized DPD Model: ", path_dpd_model)
-    net_dpd.load_state_dict(torch.load(path_dpd_model, map_location='cpu', weights_only=True))
+    load_weights(net_dpd, path_dpd_model)
 
     # Get parameter count
     n_net_params = count_net_params(net_dpd)
     print("::: Number of Network Parameters: ", n_net_params)
 
     # Move the network to the proper device
-    net_dpd = net_dpd.to(proj.device)
+    net_dpd = to_device(proj, net_dpd)
 
     ###########################################################################################################
     # Run DPD
@@ -95,13 +76,16 @@ def main(proj: Project):
     # Export Pre-distorted PA Inputs using the Test Set Data
     ###########################################################################################################
     pa_in = pd.DataFrame({'I': X_test[:, 0], 'Q': X_test[:, 1], 'I_dpd': dpd_out[:, 0], 'Q_dpd': dpd_out[:, 1]})
-    path_file_pa_in = os.path.join('dpd_out', dpd_model_id + '.csv')
-    if proj.args.quant:
-        path_file_pa_in = os.path.join('dpd_out', proj.args.quant_dir_label, dpd_model_id + '.csv')
-        if not os.path.exists(os.path.join('dpd_out', proj.args.quant_dir_label)):
-            os.makedirs(os.path.join('dpd_out', proj.args.quant_dir_label))
-    pa_in.to_csv(path_file_pa_in, index=False)
-    print("DPD outputs saved to the ./dpd_out folder.")
+    # The signal belongs to one dataset, PA and quantization label; a DPD id alone does not name them
+    quant_label = proj.args.quant_dir_label if proj.args.quant else ''
+    dir_pa_in = os.path.join('dpd_out', proj.dataset_name, pa_model_id.split('_P_')[0], quant_label)
+    os.makedirs(dir_pa_in, exist_ok=True)
+    proj.path_dpd_out = os.path.join(dir_pa_in, dpd_model_id + '.csv')
+    pa_in.to_csv(proj.path_dpd_out, index=False)
+    print("DPD outputs saved to: ", proj.path_dpd_out)
+    path_old_layout = os.path.join('dpd_out', quant_label, dpd_model_id + '.csv')
+    if os.path.exists(path_old_layout):
+        print(f"Warning: {path_old_layout} comes from an earlier version and was not updated.")
 
     ###########################################################################################################
     # Plotting
@@ -116,7 +100,7 @@ def main(proj: Project):
             demod = Demodulator.from_dataset(proj.dataset_name)
         except Exception:
             demod = None
-        plot_dir = get_plot_dir_run_dpd(proj.dataset_name, dpd_model_id)
+        plot_dir = get_plot_dir_run_dpd(proj.dataset_name, pa_model_id, dpd_model_id, quant_label)
         dpd_out_np = dpd_out.numpy() if hasattr(dpd_out, 'numpy') else np.array(dpd_out)
         try:
             generate_plots_run_dpd(plot_dir, X_test, dpd_out_np, spec, demod=demod)

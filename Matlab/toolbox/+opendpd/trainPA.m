@@ -1,7 +1,7 @@
 function job = trainPA(project, dataset, options)
 %TRAINPA Submit PA training. Training/ModelParameters use the OpenDPD schema.
-% Device="auto" (default) picks Studio's own default: the first detected of cuda, mps, cpu; least-squares
-% models always run on cpu. NumThreads=0 lets the service decide.
+% Device="auto" (default) picks Studio's own default: the first detected of cuda, mps, cpu that suits
+% every model of the run; least-squares models always run on cpu. NumThreads=0 lets the service decide.
 arguments
     project (1,1) opendpd.Project
     dataset

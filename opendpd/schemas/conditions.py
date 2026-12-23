@@ -16,8 +16,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import Field, model_validator
 
-from .benchmark import MetricStats
-from .benchmark import canonical_sha256
+from .benchmark import MetricStats, canonical_sha256, seal_holds
 from .common import SCHEMA_VERSION, Sha256, Slug, SoftwareProvenance, StrictModel, utcnow
 from .experiment import ModelSpec, ParamValue, TaskType, TrainingConfig
 
@@ -83,6 +82,10 @@ class ConditionSet(StrictModel):
 
     def compute_sha256(self) -> str:
         return canonical_sha256(self.registered_content())
+
+    @property
+    def intact(self) -> bool:
+        return seal_holds(self, "card_sha256", "created_at")
 
 
 class AdaptationEntry(StrictModel):
@@ -159,6 +162,10 @@ class AdaptationPlan(StrictModel):
 
     def compute_sha256(self) -> str:
         return canonical_sha256(self.registered_content())
+
+    @property
+    def intact(self) -> bool:
+        return seal_holds(self, "plan_sha256", "created_at")
 
 
 class ConditionAudit(StrictModel):
@@ -245,7 +252,7 @@ class AdaptationReport(StrictModel):
 
     @property
     def intact(self) -> bool:
-        return self.report_sha256 is not None and self.report_sha256 == self.content_sha256()
+        return seal_holds(self, "report_sha256")
 
     def summary(self) -> "AdaptationReportSummary":
         return AdaptationReportSummary(

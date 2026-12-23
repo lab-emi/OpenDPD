@@ -14,6 +14,13 @@ export function deviceOptions(devices: DeviceInfo[]) {
     : [{ ...d, value: d.device, label: d.device }])
 }
 
+/** The first detected device of cuda, mps, cpu that suits every model of a run; a DPD trains through its PA. A service that
+ * sends no recommendation leaves every detected accelerator suitable. The Apple GPU is slow for quantised recurrent models. */
+export function recommendedDevice(devices: ReturnType<typeof deviceOptions>, models: Array<string | null | undefined>, quantized = false): string {
+  const suits = (d: DeviceInfo) => !(d.device === 'mps' && quantized) && models.every(m => !m || !d.recommended_models || d.recommended_models.includes(m))
+  return ['cuda', 'mps'].map(kind => devices.find(d => d.device === kind && d.detected && suits(d))?.value).find(Boolean) ?? 'cpu'
+}
+
 export function executionDevice(value: string): NonNullable<ExperimentConfigInput['execution']> {
   return value.startsWith('cuda:')
     ? { device: 'cuda', device_index: Number(value.slice(5)) }

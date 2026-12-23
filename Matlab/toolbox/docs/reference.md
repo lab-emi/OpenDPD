@@ -89,7 +89,7 @@ Training options shared by `trainPA` and `trainDPD`:
 | --- | --- |
 | `Model` | `"gru"` |
 | `ModelParameters`, `Training` | Empty structs; use existing OpenDPD schema fields. |
-| `Device` | `"auto"`: Studio's default (first detected of `cuda`, `mps`, `cpu`; `cpu` for least-squares models). Or `"cpu"`, `"cuda"`, `"mps"`, which require locally supported hardware and model. |
+| `Device` | `"auto"`: Studio's default (first detected of `cuda`, `mps`, `cpu` that suits every model of the run; `cpu` for least-squares models). Or `"cpu"`, `"cuda"`, `"mps"`, which require locally supported hardware and model. |
 | `DeviceIndex` | `0`; the logical CUDA device when `Device` resolves to `"cuda"`. |
 | `NumThreads` | `0`: the service decides. A positive integer sets the CPU thread count. |
 | `Profile` | `"opendpd-spectral-v2"` |

@@ -13,6 +13,7 @@ Responsibilities (plan S03):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -29,6 +30,7 @@ from opendpd.runtime.db import RunStore
 from opendpd.runtime.procs import is_same_process, kill_tree, process_identity, worker_info
 from opendpd.runtime.worker import CANCEL_FILE, EVENTS_FILE
 from opendpd.schemas import (
+    ArtifactManifest,
     ExperimentConfig,
     RunError,
     RunEventType,
@@ -41,6 +43,7 @@ from opendpd.services import experiments
 from opendpd.services.workspace import Workspace
 
 log = logging.getLogger("opendpd.supervisor")
+START_UP_GRACE_S = 2.0       # a worker that is loading PyTorch or the data polls nothing and has nothing to save
 
 
 def _now() -> datetime:
@@ -57,6 +60,7 @@ class _Active:
     events_offset: int = 0
     cancel_requested_at: Optional[datetime] = None
     killed: bool = False
+    computing: bool = False      # a stage after "prepare" was reported
     partial: str = ""
     started_at: datetime = field(default_factory=_now)
     owns_dispatch_slot: bool = False
@@ -109,12 +113,12 @@ class Supervisor:
 
     def stop(self, timeout: float = 10.0) -> None:
         """Stop accepting work, ask workers to stop, wait a bounded time, then
-        terminate what is left and mark those runs interrupted."""
+        terminate what is left. Runs that did not finish end as interrupted."""
         self._accepting = False
         with self._lock:
             active = list(self._active.values())
             for a in active:
-                self._request_cancel_file(a)
+                self._guarded(self._request_cancel_file, a)
         deadline = time.monotonic() + timeout
         for a in active:
             remaining = max(0.0, deadline - time.monotonic())
@@ -127,18 +131,37 @@ class Supervisor:
         if self._thread is not None:
             self._thread.join(timeout=5)
         with self._lock:
+            # Every worker first: a run that cannot be recorded must not leave the next one computing.
             for a in list(self._active.values()):
-                self._drain_events(a)
                 if a.process.poll() is None:
-                    kill_tree(a.process.pid, grace_seconds=2)
-                    a.killed = True
-                self._finalize(a, shutdown=True)
+                    self._guarded(self._kill, a, grace_seconds=2)
+            for a in list(self._active.values()):
+                self._guarded(self._drain_events, a)
+                self._guarded(self._finalize, a, shutdown=True)
             self._active.clear()
+
+    @staticmethod
+    def _guarded(step, active: _Active, **kwargs) -> None:
+        """One run's failure is logged; it never keeps the other runs from being observed or stopped."""
+        try:
+            step(active, **kwargs)
+        except Exception:  # noqa: BLE001 - see above
+            log.exception("run %s: %s failed", active.run_id, step.__name__)
+
+    @staticmethod
+    def _kill(active: _Active, grace_seconds: float) -> None:
+        active.killed = True
+        try:
+            kill_tree(active.process.pid, grace_seconds=grace_seconds, process=active.process)
+        finally:
+            if active.process.poll() is None:         # the walk over its descendants failed
+                active.process.kill()
+                active.process.wait(timeout=grace_seconds)
 
     def index_workspace(self, run_id: Optional[str] = None) -> int:
         """Register finished runs another entry point (CLI, Python API) wrote into this workspace.
         One workspace, three entry points: a run made by ``opendpd run`` must be visible here.
-        Runs still active elsewhere are left to the process that owns them."""
+        Runs still active elsewhere are left to the process that owns them; a run whose process is gone is interrupted."""
         now = time.monotonic()
         if run_id is None:
             if now - self._last_index < 2.0:
@@ -151,10 +174,15 @@ class Supervisor:
             if rid in known:
                 continue
             try:
-                record = experiments.load_run(self.ws, rid)
+                stored = experiments.load_run(self.ws, rid)
+                record = experiments.settled(self.ws, stored)
+                if record.status not in TERMINAL_STATUSES:
+                    continue
+                if record is not stored:                 # its process was killed: record that, and what it left behind
+                    note = experiments.checkpoint_note(record.task, self._manifest(rid))
+                    record = record.model_copy(update={"status_reason": record.status_reason + note})
+                    experiments.save_run(self.ws, record)
             except Exception:  # noqa: BLE001 - a foreign or half-written run.json is skipped, never guessed
-                continue
-            if record.status not in TERMINAL_STATUSES:
                 continue
             self.store.upsert_run(record)
             added += 1
@@ -174,8 +202,21 @@ class Supervisor:
                         kill_tree(w.pid)
                         reason = ("service restarted while the run was in progress; the orphaned worker "
                                   f"(pid {w.pid}) was terminated")
+                    reason += experiments.checkpoint_note(record.task, self._manifest(record.run_id))
                 self._ingest_file_events(record.run_id)
-                self._mark_interrupted(record.run_id, reason)
+                if status == RunStatus.queued or not self._adopt_outcome(record.run_id):
+                    self._mark_interrupted(record.run_id, reason)
+
+    def _adopt_outcome(self, run_id: str) -> bool:
+        """Workers have their own session: one can outlive the service and finish. What it recorded is the outcome."""
+        file_record = self._file_record(run_id)
+        if file_record is None or file_record.status not in TERMINAL_STATUSES:
+            return False
+        try:
+            self._settle(run_id, file_record.exit_code)
+        except Exception:  # noqa: BLE001 - a run that cannot be recorded must not keep the service from starting
+            log.exception("run %s: its recorded outcome could not be taken over", run_id)
+        return self.store.get_run(run_id).status in TERMINAL_STATUSES
 
     # -- public operations ------------------------------------------------------
     def submit(self, config: ExperimentConfig, *, name: Optional[str] = None,
@@ -184,8 +225,9 @@ class Supervisor:
             raise RuntimeError("the service is shutting down and no longer accepts runs")
         with self._lock:
             if idempotency_key:
-                existing = self.store.find_idempotent(idempotency_key)
+                existing = self.store.find_idempotent(idempotency_key) or self._made_elsewhere(idempotency_key)
                 if existing is not None:
+                    experiments.require_same_config(self.ws, existing, config)
                     return existing
             record = experiments.create_run(self.ws, config, name=name, idempotency_key=None,
                                             parent_run_id=parent_run_id)
@@ -195,6 +237,16 @@ class Supervisor:
             self.store.append_event(record.run_id, RunEventType.status, {"from": None, "to": "queued"})
         self._wake.set()
         return record
+
+    def _made_elsewhere(self, idempotency_key: str) -> Optional[RunRecord]:
+        """A run of the command line or a package with this key that is not in the index yet."""
+        for run_id in set(self.ws.list_run_ids()) - set(self.store.run_ids()):
+            with contextlib.suppress(Exception):         # a half-written record, as in index_workspace
+                record = experiments.load_run(self.ws, run_id)
+                if record.idempotency_key == idempotency_key:
+                    self.index_workspace(run_id)
+                    return record
+        return None
 
     def cancel(self, run_id: str) -> RunRecord:
         """Idempotent. Queued runs are cancelled at once; running runs enter
@@ -219,7 +271,7 @@ class Supervisor:
     def retry(self, run_id: str, *, name: Optional[str] = None) -> RunRecord:
         """Create a *new* run from the parent's user config (the failed record is kept)."""
         run_dir = self.ws.run_dir(run_id)
-        config = ExperimentConfig.model_validate(json.loads((run_dir / experiments.USER_CONFIG_FILE).read_text()))
+        config = ExperimentConfig.model_validate(json.loads((run_dir / experiments.USER_CONFIG_FILE).read_text(encoding="utf-8")))
         return self.submit(config, name=name, parent_run_id=run_id)
 
     @property
@@ -243,24 +295,27 @@ class Supervisor:
     def _tick(self) -> None:
         with self._lock:
             for a in list(self._active.values()):
-                self._drain_events(a)
-                code = a.process.poll()
-                if code is not None:
-                    self._drain_events(a)
-                    self._finalize(a)
-                    del self._active[a.run_id]
-                    continue
-                if (self.max_runtime_seconds is not None and a.cancel_requested_at is None
-                        and (_now() - a.started_at).total_seconds() >= self.max_runtime_seconds):
-                    self.cancel(a.run_id)
-                if a.cancel_requested_at and not a.killed:
-                    waited = (_now() - a.cancel_requested_at).total_seconds()
-                    if waited > self.cancel_grace:
-                        log.warning("run %s did not stop within %.0fs; terminating", a.run_id, self.cancel_grace)
-                        kill_tree(a.process.pid, grace_seconds=3)
-                        a.killed = True
+                self._guarded(self._observe, a)
             if self._accepting:
                 self._dispatch()
+
+    def _observe(self, a: _Active) -> None:
+        self._drain_events(a)
+        code = a.process.poll()
+        if code is not None:
+            self._drain_events(a)
+            self._finalize(a)
+            del self._active[a.run_id]
+            return
+        if (self.max_runtime_seconds is not None and a.cancel_requested_at is None
+                and (_now() - a.started_at).total_seconds() >= self.max_runtime_seconds):
+            self.cancel(a.run_id)
+        if a.cancel_requested_at and not a.killed:
+            waited = (_now() - a.cancel_requested_at).total_seconds()
+            grace = self.cancel_grace if a.computing else min(self.cancel_grace, START_UP_GRACE_S)
+            if waited > grace:
+                log.warning("run %s did not stop within %.0fs; terminating", a.run_id, grace)
+                self._kill(a, grace_seconds=3)
 
     def _dispatch(self) -> None:
         busy: Dict[str, int] = {}
@@ -319,18 +374,15 @@ class Supervisor:
         return self.worker_module
 
     def worker_command(self, record: RunRecord) -> List[str]:
-        module = self.worker_module_for(record)
-        invocation = ["-P", "-m", module] if sys.version_info >= (3, 11) else [
-            "-c", "import sys; sys.path.pop(0); import runpy; runpy.run_module(" + repr(module) + ", run_name='__main__', alter_sys=True)"]
-        return [sys.executable, *invocation, "--workspace", str(self.ws.root),
+        return [sys.executable, "-P", "-m", self.worker_module_for(record), "--workspace", str(self.ws.root),
                 "--run-id", record.run_id]
 
     def _request_cancel_file(self, active: _Active) -> None:
+        if active.cancel_requested_at is None:
+            active.cancel_requested_at = _now()       # first: the grace period also covers a file that cannot be written
         cancel = self.ws.run_dir(active.run_id) / CANCEL_FILE
         if not cancel.exists():
             cancel.write_text(_now().isoformat())
-        if active.cancel_requested_at is None:
-            active.cancel_requested_at = _now()
 
     # -- events --------------------------------------------------------------------
     def _drain_events(self, active: _Active) -> None:
@@ -380,6 +432,9 @@ class Supervisor:
             # The worker's own status bookkeeping is informational; the store
             # decides status transitions when the process is observed.
             return
+        active = self._active.get(run_id)
+        if active is not None and type_ == RunEventType.progress and payload.get("phase") != "prepare":
+            active.computing = True
         updates = {"last_heartbeat_at": _now()}
         if type_ == RunEventType.progress and payload.get("scope") != "live":
             updates["progress_epoch"] = int(payload.get("epoch", 0)) + 1
@@ -388,7 +443,6 @@ class Supervisor:
 
     # -- finalisation ------------------------------------------------------------------
     def _finalize(self, active: _Active, shutdown: bool = False) -> None:
-        run_id = active.run_id
         if active.owns_dispatch_slot:
             self.dispatch_slots.release()
             active.owns_dispatch_slot = False
@@ -396,17 +450,22 @@ class Supervisor:
             active.log_file.close()
         except OSError:
             pass
-        code = active.process.poll()
+        self._settle(active.run_id, active.process.poll(), killed=active.killed, shutdown=shutdown)
+
+    def _settle(self, run_id: str, code: Optional[int], *, killed: bool = False, shutdown: bool = False) -> None:
+        """Record the final state of a run whose worker is gone, in the store and in run.json."""
         record = self.store.get_run(run_id)
         if record is None or record.status in TERMINAL_STATUSES:
             return
         file_record = self._file_record(run_id)
-        manifest = experiments.load_artifacts(self.ws, run_id)
+        manifest = self._manifest(run_id, recover=file_record is None or file_record.status != RunStatus.succeeded)
         error: Optional[RunError] = None
         result_id = file_record.result_id if file_record else None
+        after_grace = "worker terminated after the cancel grace period" + experiments.checkpoint_note(record.task, manifest)
 
-        if shutdown and (active.killed or code is None):
-            target, reason = RunStatus.interrupted, "service shut down while the run was in progress"
+        if shutdown and (killed or code is None):
+            target = RunStatus.interrupted
+            reason = "service shut down while the run was in progress" + experiments.checkpoint_note(record.task, manifest)
         elif file_record is not None and file_record.status in TERMINAL_STATUSES:
             target, reason, error = file_record.status, file_record.status_reason, file_record.error
             if target == RunStatus.succeeded and (manifest is None or not manifest.complete):
@@ -416,18 +475,24 @@ class Supervisor:
             target = RunStatus.failed
             reason = f"worker exited with code {code} without recording a result"
             hint = "out-of-memory kills and forced terminations end this way; see logs/worker.log"
-            if active.killed:
-                target, reason = RunStatus.cancelled, "worker terminated after the cancel grace period"
+            if killed:
+                target, reason = RunStatus.cancelled, after_grace
             else:
                 error = RunError(code="worker_died", stage="run", message=reason, hint=hint)
 
         if record.status == RunStatus.cancel_requested and target == RunStatus.succeeded:
             target = RunStatus.cancelled
             reason = "worker finished after cancellation was requested; artifacts and result were kept"
-        if record.status == RunStatus.cancel_requested and target == RunStatus.failed and active.killed:
-            target, reason, error = RunStatus.cancelled, "worker terminated after the cancel grace period", None
-        if record.status == RunStatus.cancel_requested and code == 3:
-            target, reason, error = RunStatus.cancelled, "worker stopped after cancellation was requested", None
+        if record.status == RunStatus.cancel_requested and target == RunStatus.failed and killed:
+            target, reason, error = RunStatus.cancelled, after_grace, None
+        if record.status == RunStatus.cancel_requested and code == 3 and target != RunStatus.cancelled:
+            target, error = RunStatus.cancelled, None
+            reason = "worker stopped after cancellation was requested" + experiments.checkpoint_note(record.task, manifest)
+        if record.status == RunStatus.running and target == RunStatus.cancelled:
+            # Nobody cancelled this run: its worker followed the CANCEL file of a shutdown, or a signal.
+            target, detail = RunStatus.interrupted, reason
+            reason = ("service shut down while the run was in progress" if shutdown or not self._accepting
+                      else "the worker stopped without a cancel request") + f": {detail}"
 
         # Timestamps come from the executor's own clock when the worker recorded them: the same two
         # points `opendpd run` stamps in-process, so durations compare across paths. The supervisor's
@@ -438,12 +503,24 @@ class Supervisor:
             if file_record.started_at is not None and record.started_at is not None \
                     and file_record.started_at >= record.started_at:
                 stamps["started_at"] = file_record.started_at
+        # The worker is gone. Readers can observe the terminal status as soon
+        # as SQLite commits, before the file-side mirror below is written.
+        try:
+            (self.ws.run_dir(run_id) / CANCEL_FILE).unlink(missing_ok=True)
+        except OSError:
+            log.warning("run %s: could not clear cancellation marker", run_id)
         final = self.store.transition(run_id, target, reason=reason, exit_code=code, error=error, result_id=result_id,
                                       **stamps)
         experiments.save_run(self.ws, final)
-        cancel = self.ws.run_dir(run_id) / CANCEL_FILE
-        if cancel.exists():
-            cancel.unlink()
+
+    def _manifest(self, run_id: str, recover: bool = True) -> Optional[ArtifactManifest]:
+        """The worker's manifest. A killed worker wrote none: what its finished epochs left is registered then."""
+        try:
+            manifest = experiments.load_artifacts(self.ws, run_id)
+            return experiments.recover_artifacts(self.ws, run_id) if manifest is None and recover else manifest
+        except Exception:  # noqa: BLE001 - the outcome of the run is recorded either way
+            log.warning("run %s: its artifact manifest is not available", run_id, exc_info=True)
+            return None
 
     def _file_record(self, run_id: str) -> Optional[RunRecord]:
         try:

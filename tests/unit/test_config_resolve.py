@@ -5,6 +5,7 @@ import pytest
 from opendpd.schemas import ModelSpec, ExperimentConfig, ResolvedExperimentConfig, TaskType, TrainingConfig
 from opendpd.schemas.examples import experiment_train_dpd_smoke, experiment_train_pa_smoke
 from opendpd.services.config import ConfigError, canonical_json, config_sha256, resolve, validate
+from opendpd.services.recipes import instantiate
 
 
 def test_pa_quantization_and_unused_pretraining_are_refused():
@@ -74,12 +75,23 @@ def test_unknown_profile_is_rejected():
 
 def test_warnings_for_smoke_length_and_untested_device():
     data = experiment_train_pa_smoke().model_dump()
-    data["execution"]["device"] = "mps"
+    data["model"] = {"key": "tres_gru"}                  # its recorded evidence is from CUDA and MPS
+    data["execution"]["device"] = "cpu"
     report = validate(data)
     assert report.ok
     fields = {w.field for w in report.warnings}
     assert {"training.epochs", "execution.device"} <= fields
-    assert any("mps" in w for w in report.resolved.resolution.warnings)
+    assert any("no recorded test evidence on cpu" in w for w in report.resolved.resolution.warnings)
+
+
+def test_training_without_validation_is_refused_before_it_starts():
+    """The trainer picks the best epoch by a VAL metric: without it the first epoch ended in a KeyError and no model."""
+    config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
+    config.training.eval_val = False
+    report = validate(config)
+    assert not report.ok and [e.field for e in report.errors] == ["training.eval_val"]
+    config.model = ModelSpec(key="mp_ls", parameters={"K": 3, "Q": 5})
+    assert validate(config).ok, "a least-squares fit has no epochs to choose from"
 
 
 def test_validate_reports_schema_errors_with_paths():
@@ -109,3 +121,16 @@ def test_training_defaults_have_one_source():
 def test_run_dpd_selection_metric_not_applicable():
     from opendpd.services.config import SELECTION_METRIC
     assert SELECTION_METRIC[TaskType.run_dpd] == "not_applicable"
+
+
+def test_frozen_pa_keeps_delta_parameters_with_a_gru_dpd(tmp_path):
+    from opendpd.services.legacy_adapter import build_namespace
+    cfg = experiment_train_dpd_smoke()
+    cfg.pa_reference.model = ModelSpec(key="deltagru", parameters={"thx": .075, "thh": .04})
+    cfg.pa_reference.checkpoint_sha256 = "a" * 64
+    args = build_namespace(resolve(cfg), dataset_dir=tmp_path, dataset_name="dpa-200mhz")
+    assert (args.thx, args.thh) == (.075, .04)
+    cfg.model = ModelSpec(key="tres_deltagru", parameters={"thx": .075, "thh": .01})
+    with pytest.raises(ConfigError) as exc:
+        resolve(cfg)
+    assert [issue.field for issue in exc.value.issues] == ["model.parameters.thh"]

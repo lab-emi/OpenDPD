@@ -15,7 +15,7 @@ submissions are accepted and two of them are independently recomputed
 |---|---|---|---|
 | `pa_modeling` | PA behavioural model against the measured PA output | [v2026.09/pa_modeling.md](v2026.09/pa_modeling.md) | open; reference entries only |
 | `dpd_surrogate` | DPD scored through the frozen PA surrogate of the same seed | [v2026.09/dpd_surrogate.md](v2026.09/dpd_surrogate.md) | open; reference entries only |
-| `dpd_measured` | DPD scored on a capture of a physical PA (`docs/protocols/measured-dpd.md`) | [v2026.09/dpd_measured.md](v2026.09/dpd_measured.md) | open; **no entry**: no physical PA has been measured with the S16 path |
+| `dpd_measured` | DPD scored on a capture of a physical PA (`docs/protocols/measured-dpd.md`) | [v2026.09/dpd_measured.md](v2026.09/dpd_measured.md) | open; **no entry**: no physical PA has been measured with the S16 path. Captures of the mock instrument adapter are refused |
 | `standard_evaluation` | data-aided EVM / ACLR on the reference waveform | — | closed until the S15 cross-validation record is filled (`docs/protocols/waveform-profiles.md` §7) |
 | `robustness` | adaptation across conditions (`conditions-v1`) | — | closed until a measured condition set meets the S17 evidence bar (`docs/protocols/conditions-v1.md` §7) |
 | `deployment` | fixed-point packages with verified targets | — | closed until the S19 fixed-point rules are approved (`docs/protocols/fixed-point-v1.md` §8) |
@@ -27,7 +27,15 @@ review, correction and versioning path is real before anybody uses it.
 
 A version is a directory. Its boards are sealed by a hash that covers every
 entry, review and history event; a new version is a new directory that
-names the hash it supersedes. Nothing here is overwritten or deleted.
+names the hash it supersedes. Nothing here is overwritten or deleted, and
+`opendpd leaderboard seed` refuses to write over an existing board.
+
+**What the seal shows.** Every `opendpd leaderboard` command refuses a board
+whose content does not match its `board_sha256`, so damage and careless hand
+edits are detected and never sealed again. The hash has no key: anybody who
+edits a board on purpose can also compute a new one, so the seal is no proof
+against deliberate forgery. Against that, compare the board with the
+repository's git history and recompute the entries from their packages.
 
 ## How entries are shown
 

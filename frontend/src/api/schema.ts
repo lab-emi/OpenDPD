@@ -113,6 +113,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/arena/submissions/{submission_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Idempotent. A cancelled evaluation has status ``interrupted`` and an error that says it was cancelled.
+         */
+        post: operations["cancel_api_v1_arena_submissions__submission_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artifacts/{run_id}/{artifact_id}": {
         parameters: {
             query?: never;
@@ -4219,6 +4239,11 @@ export interface components {
             instances?: components["schemas"]["DeviceInstance"][];
             /** Name */
             name?: string | null;
+            /**
+             * Recommended Models
+             * @description models for which this device is a sensible default
+             */
+            recommended_models?: string[];
             /** Tested Models */
             tested_models?: string[];
         };
@@ -4345,6 +4370,11 @@ export interface components {
              * @default float32
              */
             numeric_mode: string;
+            /**
+             * Output Power Change Db
+             * @description RMS output power of the PA surrogate with DPD relative to its output for the same input without DPD.
+             */
+            output_power_change_db?: number | null;
             reference: components["schemas"]["SignalReference"];
             /** Result Id */
             result_id: string;
@@ -7529,6 +7559,11 @@ export interface components {
             /** Idempotency Key */
             idempotency_key?: string | null;
             /**
+             * Is Mock
+             * @default false
+             */
+            is_mock: boolean;
+            /**
              * Last Event Seq
              * @default 0
              */
@@ -8810,6 +8845,37 @@ export interface operations {
         };
     };
     submission_api_v1_arena_submissions__submission_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaSubmission"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_arena_submissions__submission_id__cancel_post: {
         parameters: {
             query?: never;
             header?: never;

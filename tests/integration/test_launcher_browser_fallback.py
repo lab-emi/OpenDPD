@@ -6,7 +6,7 @@ import socket
 import subprocess
 import sys
 import time
-import httpx
+import httpx2
 import pytest
 
 pytestmark = pytest.mark.integration
@@ -35,7 +35,7 @@ def test_browser_failure_keeps_real_service_alive(tmp_path):
                 pytest.fail('Browser fallback did not become ready')
             assert 'SSH session detected' in text and f'-L {port}:127.0.0.1:{port}' in text
             url=re.search(r'OpenDPD Studio: (http://\S+)',text).group(1)
-            with httpx.Client(trust_env=False,follow_redirects=True) as client:
+            with httpx2.Client(trust_env=False,follow_redirects=True) as client:
                 assert client.get(url).status_code==200
                 for _ in range(3):
                     assert process.poll() is None

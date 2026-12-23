@@ -613,6 +613,7 @@ test('with 16 signals selected and a matrix preset highlighted, the model cards 
   const cards = within(screen.getByRole('group', { name: 'Test model' })).getAllByRole('button')
   for (const card of cards) expect(card).toBeDisabled()
   expect(screen.getAllByText(/^Select up to 16 presets and 4,000,000 total I\/Q samples\./)).toHaveLength(1)
+  expect(screen.queryByText(/Hosted workspace/)).not.toBeInTheDocument()
   expect(screen.getByTestId('nrtm-selection-full')).toBeVisible()
   fireEvent.click(cards[2]!)
   expect(screen.getByText('16 / 16 presets selected')).toBeVisible()
@@ -622,6 +623,7 @@ test('with 16 signals selected and a matrix preset highlighted, the model cards 
   expect(within(screen.getByRole('group', { name: 'Test model' })).getAllByRole('button').every(card => !card.hasAttribute('disabled'))).toBe(true)
   expect(screen.queryByTestId('nrtm-selection-full')).not.toBeInTheDocument()
   expect(screen.getAllByText(/^Select up to 16 presets and 4,000,000 total I\/Q samples\./)).toHaveLength(1)
+  expect(screen.queryByText(/Hosted workspace/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add another test model' })).toBeDisabled()
   expect(calls.filter(c => c.method === 'POST' && c.path.endsWith('/batches'))).toHaveLength(0)
 }, 30000)
@@ -726,6 +728,9 @@ test('an entry whose edits the server is still checking is named as such, and th
   // The answer comes without the user returning to the tab: the entry takes the derived id and the line goes.
   await waitFor(() => expect(screen.queryByTestId('generator-blocked-entry')).not.toBeInTheDocument())
   expect(screen.getByTestId(chip(recipeWith({}, { n_cell_id: 1000 })))).not.toHaveAttribute('data-draft')
+  // Generate stays off under the Wi-Fi 6 card, where nothing is selected, for that reason only; the NR card enables it.
+  expect(generateButton()).toHaveAccessibleDescription(/^No Wi-Fi 6 signal is selected/)
+  fireEvent.click(screen.getByRole('button', { name: /01 ·.*5G NR/ }))
   await waitFor(() => expect(generateButton()).toBeEnabled())
   expect(GENERATE_HELD.test(document.body.textContent ?? '')).toBe(false)
 })

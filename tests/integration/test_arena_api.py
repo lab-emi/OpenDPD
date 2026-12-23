@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 
 import pytest
 from fastapi.testclient import TestClient
@@ -67,6 +68,17 @@ def test_arena_routes_authentication_csrf_and_no_client_metrics(tmp_path, monkey
         for forged in ({"score": 999}, {"budgets": [2000]}, {"rankings": {"overall": {"rank": 1}}}, {"model_parameters": {}}):
             assert client.post("/api/v1/arena/submissions", json={**body, **forged}).status_code == 422
         assert client.post("/api/v1/arena/submissions", json=body).status_code == 422
+        # Cancelling needs the same token as submitting, and answers for an evaluation that is over or unknown.
+        done = store(app.state.arena, "3", protocol, ArenaRow(**values(protocol, origin="workspace")))
+        shown = client.get(f"/api/v1/arena/submissions/{done.submission_id}").json()
+        assert client.post(f"/api/v1/arena/submissions/{done.submission_id}/cancel").json() == shown
+        assert shown["status"] == "failed" and "Cancelled" not in shown["error"]        # its evidence is a stub
+        assert client.post("/api/v1/arena/submissions/arena-" + "4" * 32 + "/cancel").status_code == 404
+        assert client.post("/api/v1/arena/submissions/elsewhere/cancel").status_code == 422
+        token = client.headers.pop(CSRF_HEADER)
+        assert client.post(f"/api/v1/arena/submissions/{done.submission_id}/cancel").status_code == 403
+        client.headers[CSRF_HEADER] = token
+        shutil.rmtree(app.state.arena.directory(done.submission_id))
         # A record that lost its accepted request is shown as failed; it cannot take the workspace's API down.
         lost = store(app.state.arena, "7", protocol, ArenaRow(**values(protocol, origin="workspace")))
         (app.state.arena.directory(lost.submission_id) / "request.json").unlink()

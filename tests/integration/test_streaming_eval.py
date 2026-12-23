@@ -109,6 +109,21 @@ def test_the_windowed_variant_carries_its_history(ws):
     assert e.consistency.within_tolerance
 
 
+def test_streaming_runs_record_the_cpu_they_are_computed_on(ws, pa, streamed_pa, monkeypatch, capsys):
+    from opendpd.services import capabilities
+
+    monkeypatch.setattr(capabilities, "_device_cache", {"cuda": {"detected": True, "count": 1}, "mps": {"detected": True}})
+    before = ws.list_run_ids()
+    for device in ("mps", "cuda"):
+        with pytest.raises(ConfigError, match="computed on the CPU") as info:
+            create_run(ws, stream_config(ws, pa.run_id, device=device))
+        assert [i.field for i in info.value.issues] == ["execution.device"]
+        assert main(["stream", pa.run_id, "--workspace", str(ws.root), "--device", device]) == 2
+        assert "set the device to cpu" in capsys.readouterr().err
+    assert ws.list_run_ids() == before
+    assert load_result(ws, streamed_pa.run_id).device == "cpu"
+
+
 def test_the_cli_streams_a_run_and_refuses_what_has_no_variant(ws, pa, tmp_path, capsys):
     assert main(["stream", pa.run_id, "--workspace", str(ws.root), "--chunk", "512"]) == 0
     out = capsys.readouterr().out

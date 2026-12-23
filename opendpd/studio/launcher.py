@@ -206,20 +206,36 @@ def existing_instance(workspace: Path) -> Optional[Lock]:
 
 # -- surfaces: native window or browser ----------------------------------------------
 
+def http_server(app, host: str, port: int):
+    """The uvicorn server of a local Studio.
+
+    Lifespan shutdown stops the supervisor, and Uvicorn first waits for open responses. An open run page holds an
+    event stream, so that wait is bounded and the streams end themselves once ``stopping`` is true.
+    """
+    import uvicorn
+
+    class Server(uvicorn.Server):
+        def handle_exit(self, sig, frame):
+            if not self.should_exit:       # a repeated Ctrl+C would make Uvicorn skip lifespan shutdown
+                super().handle_exit(sig, frame)
+
+    server = Server(uvicorn.Config(app, host=host, port=port, log_level="warning",
+                                   timeout_graceful_shutdown=SHUTDOWN_GRACE_S))
+    app.state.stopping = lambda: server.should_exit
+    return server
+
+
 class BackgroundServer:
     """uvicorn in a daemon thread: the GUI toolkit needs the main thread."""
 
     def __init__(self, app, host: str, port: int):
-        import uvicorn
-        self.server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning"))
+        self.server = http_server(app, host, port)
         self.thread = threading.Thread(target=self.server.run, name="opendpd-server", daemon=True)
 
     def start(self) -> None:
         self.thread.start()
 
     def stop(self, timeout: float) -> None:
-        # An open SSE response can outlive the window. Bound Uvicorn's HTTP
-        # drain so it reaches lifespan shutdown and stops the supervisor.
         self.server.config.timeout_graceful_shutdown = timeout
         self.server.should_exit = True
         # Keep workspace ownership until lifespan cleanup actually finishes.
@@ -229,12 +245,14 @@ class BackgroundServer:
 
 
 def _active_run_count(app) -> int:
-    """Runs the supervisor would have to stop if the server went away now."""
+    """Runs and Arena evaluations that would have to stop if the server went away now."""
     store = getattr(app.state, "store", None)
     if store is None:
         return 0
     from opendpd.schemas import RunStatus
-    return sum(store.count_runs(status=s) for s in (RunStatus.queued, RunStatus.running, RunStatus.cancel_requested))
+    arena = getattr(app.state, "arena", None)
+    return sum(store.count_runs(status=s) for s in (RunStatus.queued, RunStatus.running, RunStatus.cancel_requested)) \
+        + (sum(arena.counts()) if arena is not None else 0)
 
 
 def preferred_language(workspace: Path) -> str:
@@ -417,10 +435,10 @@ def _launch_locked(workspace: Path, *, port: Optional[int], surface: str, out, s
     _sigterm_as_keyboard_interrupt()
     try:
         if serve is None:
-            import uvicorn
-            uvicorn.run(app, host=HOST, port=chosen, log_level="warning")
-        else:
-            serve(app, HOST, chosen)
+            server = http_server(app, HOST, chosen)
+            server.run()
+            return 0 if server.started else 3          # uvicorn's own code for a failed start-up
+        serve(app, HOST, chosen)
         return 0
     except KeyboardInterrupt:
         return 0
@@ -518,6 +536,12 @@ def doctor(workspace: Optional[Path] = None, out=None) -> int:
         except Exception as err:  # noqa: BLE001
             problems.append(f"{name} not importable: {err}")
             print(f"  {name:<9} MISSING", file=out)
+    from opendpd.services import capabilities
+    if capabilities.detect_devices()["mps"]["detected"]:
+        failure = capabilities.check_mps()
+        print(f"  mps       {'NOT USABLE' if failure else 'training step ok'}", file=out)
+        if failure:
+            problems.append(failure)
     status = static_status()
     print(f"  frontend  {'present' if status['present'] else 'MISSING'}"
           f"{'  version ' + str(status['version']) if status['version'] else ''}", file=out)
@@ -536,9 +560,13 @@ def doctor(workspace: Optional[Path] = None, out=None) -> int:
             problems.extend(Workspace.open_or_create(ws).preflight())
         except Exception as err:  # noqa: BLE001
             problems.append(f"workspace cannot be opened: {err}")
-        running = existing_instance(ws)
+        running = existing_instance(ws) if ws.is_dir() else None
         if running:
             print(f"  running   pid {running.pid} on port {running.port}", file=out)
+    else:
+        parent = next(p for p in ws.absolute().parents if p.exists())
+        if not (parent.is_dir() and os.access(parent, os.W_OK)):
+            problems.append(f"workspace cannot be created: {parent} is not a folder you can write to; choose another with --workspace")
     try:
         print(f"  port      {choose_port(None)} free", file=out)
     except LaunchError as err:

@@ -3,6 +3,7 @@ hash-bound per-seed reports, and regression checks against baselines that only a
 
 from __future__ import annotations
 
+import itertools
 import math
 import os
 import platform
@@ -40,9 +41,18 @@ from opendpd.schemas.benchmark import (
     RegressionItem,
     SeedScore,
 )
-from opendpd.services.experiments import create_run, execute_run, list_runs, load_artifacts, load_result
+from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run, require_same_config
+from opendpd.services.removal import is_indexed
 from opendpd.services.recipes import get_recipe
-from opendpd.services.workspace import Workspace, WorkspaceError, read_json, software_provenance, write_json_atomic
+from opendpd.services.workspace import (
+    Workspace,
+    WorkspaceError,
+    checked_identifier,
+    read_json,
+    read_model,
+    software_provenance,
+    write_json_atomic,
+)
 
 DEFAULT_SEEDS = (0, 1, 2)
 FIT_FILE = "fit.json"
@@ -82,7 +92,14 @@ def default_entries(tier: str) -> List[BenchmarkEntry]:
 
 def make_plan(dataset_id: str, *, tier: str = "cpu_regression", seeds=DEFAULT_SEEDS, profile_id: str = "legacy-opendpd-v1",
               device: str = "cpu", preprocessing_version: str = "raw-v1",
-              entries: Optional[List[BenchmarkEntry]] = None) -> BenchmarkPlan:
+              entries: Optional[List[BenchmarkEntry]] = None, ws: Optional[Workspace] = None) -> BenchmarkPlan:
+    """A sealed plan cannot be corrected, so a name that every run would refuse is refused here. The dataset and its
+    version are looked up in ``ws``; without it only the form of the dataset id is checked."""
+    get_profile(profile_id)
+    ExecutionConfig(device=device)
+    checked_identifier(dataset_id, "dataset")
+    if ws is not None and ws.get_dataset(dataset_id).version(preprocessing_version) is None and preprocessing_version != "raw-v1":
+        raise WorkspaceError(f"dataset '{dataset_id}' has no version '{preprocessing_version}'")
     plan = BenchmarkPlan(tier=tier, dataset=DatasetRef(id=dataset_id, preprocessing_version=preprocessing_version),
                          metric_profile_id=profile_id, device=device, seeds=list(seeds),
                          entries=entries if entries is not None else default_entries(tier))
@@ -94,8 +111,8 @@ def write_plan(plan: BenchmarkPlan, path: Path) -> None:
 
 
 def load_plan(path: Path) -> BenchmarkPlan:
-    plan = BenchmarkPlan.model_validate(read_json(Path(path)))
-    if plan.plan_sha256 is None or plan.plan_sha256 != plan.compute_sha256():
+    plan = read_model(Path(path), BenchmarkPlan)
+    if not plan.intact:
         raise WorkspaceError(f"plan {path} was edited after registration (its content does not match plan_sha256); "
                              "register a new plan instead of changing one")
     return plan
@@ -123,29 +140,35 @@ def _ordered(plan: BenchmarkPlan) -> List[BenchmarkEntry]:
     return [e for e in plan.entries if e.task == TaskType.train_pa] + [e for e in plan.entries if e.task != TaskType.train_pa]
 
 
-def run_plan(ws: Workspace, plan: BenchmarkPlan, *,
+def run_plan(ws: Workspace, plan: BenchmarkPlan, *, retry_failed: bool = False,
              on_run: Optional[Callable[[str, int, RunRecord], None]] = None) -> Dict[Tuple[str, int], RunRecord]:
     """Execute every (entry, seed) in this process. Runs are keyed by the plan hash, so re-running a plan reuses
-    finished runs and only fills the gaps; a failed surrogate leaves its DPD entries without a run for that seed."""
+    finished runs and only fills the gaps: a cancelled or interrupted run gets a new attempt, a failed one only with
+    ``retry_failed``. A failed surrogate leaves its DPD entries without a run for that seed. Ctrl+C stops the plan:
+    the cancelled run is then the last one returned."""
     runs: Dict[Tuple[str, int], RunRecord] = {}
-    for seed in plan.seeds:
-        for entry in _ordered(plan):
-            pa_run = runs.get((entry.pa_entry, seed)) if entry.pa_entry else None
-            if entry.pa_entry and (pa_run is None or pa_run.status != RunStatus.succeeded):
-                continue
-            record = create_run(ws, entry_config(plan, entry, seed, pa_run.run_id if pa_run else None),
-                                idempotency_key=run_key(plan, entry.entry_id, seed))
-            if record.status == RunStatus.queued:
-                record = execute_run(ws, record.run_id)
-            runs[(entry.entry_id, seed)] = record
-            if on_run is not None:
-                on_run(entry.entry_id, seed, record)
+    latest = find_runs(ws, plan)
+    for seed, entry in itertools.product(plan.seeds, _ordered(plan)):
+        pa_run = runs.get((entry.pa_entry, seed)) if entry.pa_entry else None
+        if entry.pa_entry and (pa_run is None or pa_run.status != RunStatus.succeeded):
+            continue
+        record = plan_run(ws, entry_config(plan, entry, seed, pa_run.run_id if pa_run else None),
+                          run_key(plan, entry.entry_id, seed), latest.get((entry.entry_id, seed)), retry_failed=retry_failed)
+        if record.status == RunStatus.queued and not is_indexed(ws, record.run_id):
+            record = execute_run(ws, record.run_id)
+        runs[(entry.entry_id, seed)] = record
+        if on_run is not None:
+            on_run(entry.entry_id, seed, record)
+        if record.status == RunStatus.cancelled:
+            break
     return runs
 
 
 def find_runs(ws: Workspace, plan: BenchmarkPlan) -> Dict[Tuple[str, int], RunRecord]:
-    keys = {run_key(plan, e.entry_id, s): (e.entry_id, s) for e in plan.entries for s in plan.seeds}
-    return {keys[r.idempotency_key]: r for r in list_runs(ws) if r.idempotency_key in keys}
+    """The latest attempt of every (entry, seed) that has one."""
+    latest = latest_attempts(ws)
+    keys = {(e.entry_id, s): run_key(plan, e.entry_id, s) for e in plan.entries for s in plan.seeds}
+    return {cell: latest[key] for cell, key in keys.items() if key in latest}
 
 
 # --- reports ---------------------------------------------------------------------------
@@ -188,6 +211,11 @@ def build_report(ws: Workspace, plan: BenchmarkPlan) -> BenchmarkReport:
         fit = None
         for seed in plan.seeds:
             record = runs.get((entry.entry_id, seed))
+            if record is not None:
+                pa = runs.get((entry.pa_entry, seed))
+                if entry.pa_entry and pa is None:
+                    raise WorkspaceError(f"missing PA for {entry.entry_id} seed {seed}")
+                require_same_config(ws, record, entry_config(plan, entry, seed, pa.run_id if pa else None))
             result = load_result(ws, record.run_id, plan.metric_profile_id) \
                 if record is not None and record.status == RunStatus.succeeded else None
             if result is None:
@@ -224,7 +252,7 @@ def build_report(ws: Workspace, plan: BenchmarkPlan) -> BenchmarkReport:
 
 
 def load_report(path: Path) -> BenchmarkReport:
-    report = BenchmarkReport.model_validate(read_json(Path(path)))
+    report = read_model(Path(path), BenchmarkReport)
     if not report.intact:
         raise WorkspaceError(f"report {path} does not match its report_sha256: a number was edited or the file is "
                              "damaged; regenerate it with `opendpd benchmark report`")
@@ -295,7 +323,7 @@ def draft_baseline(report: BenchmarkReport, *, tolerance_db: float = 0.5, basis:
 
 
 def load_baseline(path: Path) -> RegressionBaseline:
-    return RegressionBaseline.model_validate(read_json(Path(path)))
+    return read_model(Path(path), RegressionBaseline)
 
 
 def check_regression(report: BenchmarkReport, baseline: RegressionBaseline) -> RegressionCheck:

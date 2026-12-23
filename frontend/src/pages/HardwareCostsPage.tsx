@@ -64,8 +64,8 @@ export function HardwareCostsPage() {
     {!ids.length && <Typography>{label('chooseRuns')}</Typography>}
     {ids.length > 0 && report.isPending && <LoadingState />}{report.isError && <ErrorState error={report.error} />}
     {report.data && <>
-      {Object.entries(report.data.missing).map(([id, reason]) => <Alert severity="warning" key={id}>{id}: {reason}</Alert>)}
-      {report.data.comparison_notes?.map(note => <Alert key={note} severity="warning">{note}</Alert>)}
+      {Object.entries(report.data.missing).map(([id, reason]) => <Alert severity="warning" key={id}>{id}: {message(reason)}</Alert>)}
+      {report.data.comparison_notes?.map(note => <Alert key={note} severity="warning">{message(note)}</Alert>)}
       {entries.some(e => e.synthetic) && <Alert severity="warning">{label('syntheticPlotNotice')}</Alert>}
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <TextField size="small" select label={label('costAxis')} value={x?.key ?? ''} sx={{ minWidth: 245 }} onChange={e => setXKey(e.target.value as keyof Values)}>{usableAxes.map(a => <MenuItem key={a.key} value={a.key}>{axisLabel(a)}</MenuItem>)}</TextField>
@@ -75,7 +75,7 @@ export function HardwareCostsPage() {
       {points.length > 0 && x && selectedMetric ? <PlotlyChart title={label('title')} data-testid="hardware-scatter" traces={points.map(p => ({ x: [p.x], y: [p.y], name: `${p.index + 1}. ${p.entry.title}`, mode: 'markers', marker: { size: 12, color: palette[p.index % palette.length], symbol: seriesSymbol(p.index) } }))} layout={{ xaxis: { title: { text: axisLabel(x) } }, yaxis: { title: { text: `${message(selectedMetric.display_name)} (${selectedMetric.unit})` } }, height: 380, showlegend: false }} /> : <Typography>{label('missingAxis')}</Typography>}
       <Typography variant="body2">{label('scatterHelp')}</Typography>
       {entries.map((entry, index) => <CostCard key={entry.entry_id} entry={entry} index={index} />)}
-      <Box component="details"><Typography component="summary">{t('sweep.protocol')}</Typography><ul>{report.data.notes.map(note => <li key={note}>{note}</li>)}</ul></Box>
+      <Box component="details"><Typography component="summary">{t('sweep.protocol')}</Typography><ul>{report.data.notes.map(note => <li key={note}>{message(note)}</li>)}</ul></Box>
     </>}
     {adding && <AddCostDialog ids={ids} profile={profile} onClose={() => setAdding(false)} />}
   </Stack>
@@ -83,22 +83,22 @@ export function HardwareCostsPage() {
 
 function CostCard({ entry, index }: { entry: Entry; index: number }) {
   return <Paper variant="outlined" sx={{ p: 2, borderLeft: 4, borderLeftColor: palette[index % palette.length] }}><Stack spacing={1}>
-    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}><Typography variant="h3">{index + 1}. {entry.title}</Typography><Chip size="small" label={label(entry.source_kind)} /><Chip size="small" variant="outlined" label={message(entry.rf_evidence_type)} />{entry.synthetic && <Chip size="small" color="warning" label="SYNTHETIC / MOCK" />}{entry.stale && <Chip size="small" color="error" label={label('stale')} />}</Stack>
+    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}><Typography variant="h3">{index + 1}. {message(entry.title)}</Typography><Chip size="small" label={label(entry.source_kind)} /><Chip size="small" variant="outlined" label={message(entry.rf_evidence_type)} />{entry.synthetic && <Chip size="small" color="warning" label={label('syntheticMark')} />}{entry.stale && <Chip size="small" color="error" label={label('stale')} />}</Stack>
     <Link component={RouterLink} to={`/results/${entry.run_id}?profile=${entry.profile_id}`}>{entry.run_id}</Link>
-    <Typography variant="body2">{entry.metric_basis} · {entry.execution_semantics}</Typography>
-    <Typography variant="body2">{entry.target}{entry.process ? ` · ${entry.process}` : ''}{entry.clock_hz ? ` · ${numeric(entry.clock_hz / 1e6)} MHz` : ''} · {label('batch')}: {entry.batch_size ?? t('common.na')}</Typography>
-    <Typography variant="body2">{entry.boundary}</Typography>
+    <Typography variant="body2">{message(entry.metric_basis)} · {message(entry.execution_semantics)}</Typography>
+    <Typography variant="body2">{message(entry.target)}{entry.process ? ` · ${entry.process}` : ''}{entry.clock_hz ? ` · ${numeric(entry.clock_hz / 1e6)} MHz` : ''} · {label('batch')}: {entry.batch_size ?? t('common.na')}</Typography>
+    <Typography variant="body2">{message(entry.boundary)}</Typography>
     <TableContainer role="region" tabIndex={0} aria-label={`${label('costs')} ${index + 1}`}><Table size="small"><TableHead><TableRow><TableCell>{label('quantity')}</TableCell><TableCell align="right">{label('value')}</TableCell></TableRow></TableHead><TableBody>
       {axes.map(a => <TableRow key={a.key}><TableCell>{axisLabel(a)}</TableCell><TableCell align="right">{entry.values[a.key] == null ? t('common.na') : numeric(entry.values[a.key]! * a.scale)}</TableCell></TableRow>)}
     </TableBody></Table></TableContainer>
     <Box component="details"><Typography component="summary">{label('precisionSource')}</Typography><Stack spacing={1} sx={{ pt: 1 }}>
-      {entry.precision.map(p => <Typography key={p.module} variant="body2">{p.module}: {p.format}</Typography>)}
+      {entry.precision.map(p => <Typography key={p.module} variant="body2">{message(p.module)}: {message(p.format)}</Typography>)}
       <Typography variant="body2">{label('parameters')}: {entry.stored_parameter_count ?? t('common.na')} · {label('tensorElements')}: {entry.stored_tensor_elements ?? t('common.na')}</Typography>
-      <Typography variant="body2">{label('lookahead')}: {entry.lookahead_samples ?? t('common.na')} {t('sweep.samples')} · {entry.lookahead_lower_bound_s == null ? t('common.na') : `${numeric(entry.lookahead_lower_bound_s * 1e9)} ns`} · {label('warmup')}: {entry.warmup_samples ?? t('common.na')} {t('sweep.samples')}</Typography>
-      <Typography variant="body2">{label('activity')}: {entry.activity}</Typography>
-      <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>Weights SHA256: {entry.weights_sha256}<br />Result SHA256: {entry.result_sha256}<br />Source SHA256: {entry.source_file.sha256}</Typography>
+      <Typography variant="body2">{label('lookahead')}: {entry.lookahead_samples ?? t('common.na')} {t('analyzer.samples')} · {entry.lookahead_lower_bound_s == null ? t('common.na') : `${numeric(entry.lookahead_lower_bound_s * 1e9)} ns`} · {label('warmup')}: {entry.warmup_samples ?? t('common.na')} {t('analyzer.samples')}</Typography>
+      <Typography variant="body2">{label('activity')}: {message(entry.activity)}</Typography>
+      <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{label('weightsHash')}: {entry.weights_sha256}<br />{label('resultHash')}: {entry.result_sha256}<br />{label('sourceHash')}: {entry.source_file.sha256}</Typography>
       {entry.source_type !== 'checkpoint_shapes' && <DownloadLink href={`${API}/hardware/reports/${entry.source_file.sha256}/download`} download>{label('downloadSource')}</DownloadLink>}
-      <ul>{entry.limitations.filter(Boolean).map(note => <li key={note}>{note}</li>)}</ul>
+      <ul>{entry.limitations.filter(Boolean).map(note => <li key={note}>{message(note)}</li>)}</ul>
     </Stack></Box>
   </Stack></Paper>
 }

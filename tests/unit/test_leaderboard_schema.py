@@ -49,6 +49,11 @@ def test_an_entry_is_traceable_to_packages_or_a_report_and_the_aggregate_matches
     with pytest.raises(ValidationError, match="aggregates 2 values"):
         SubmissionCard.model_validate(data)
     data = example()
+    data["result"]["seeds"][1]["run_id"] = data["result"]["seeds"][0]["run_id"]
+    data["packages"].pop(1)
+    with pytest.raises(ValidationError, match="every seed needs its own run"):
+        SubmissionCard.model_validate(data)
+    data = example()
     data["packages"][0]["run_id"] = "run-not-a-seed"
     with pytest.raises(ValidationError, match="not one of the card's seeds"):
         SubmissionCard.model_validate(data)

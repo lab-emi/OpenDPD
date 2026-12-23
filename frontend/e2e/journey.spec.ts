@@ -171,6 +171,26 @@ test.describe('J2 — my own data (mock API)', () => {
 })
 
 test.describe('component gallery', () => {
+  test('the wheel scrolls the page over a plot and zooms the plot only with Ctrl', async ({ page }) => {
+    await installFakeApi(page)
+    await page.goto('/gallery')
+    await expect(page.getByTestId('perf-probe')).toBeVisible({ timeout: 20_000 })
+    const plot = page.getByTestId('spectrum-plot').first().locator('.js-plotly-plot')
+    const area = plot.locator('.nsewdrag')
+    await area.scrollIntoViewIfNeeded()
+    const range = () => plot.evaluate((el) => (el as HTMLElement & { _fullLayout: { xaxis: { range: number[] } } })['_fullLayout'].xaxis.range)
+    const before = await range(), scrolled = await page.evaluate(() => scrollY)
+    await area.hover()
+    await page.mouse.wheel(0, 60)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrolled)
+    expect(await range()).toEqual(before)
+    await area.hover()
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -100)
+    await page.keyboard.up('Control')
+    await expect.poll(async () => { const r = await range(); return r[1]! - r[0]! }).toBeLessThan(before[1]! - before[0]!)
+  })
+
   test('renders real-size charts quickly and matches the visual baseline', async ({ page }, testInfo) => {
     await installFakeApi(page)
     await page.goto('/gallery')

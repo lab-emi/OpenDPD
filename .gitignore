@@ -58,6 +58,7 @@ opendpd_env/
 
 # OpenDPD specific
 dpd_out/
+custom_datasets/
 log/
 logs/
 save/

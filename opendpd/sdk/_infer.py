@@ -1,4 +1,4 @@
-"""Isolated CPU inference for the SDK: rebuilds the run's model in its own process.
+"""Isolated inference for the SDK: rebuilds the run's model in its own process.
 
 PyTorch is imported here, never in the Python host that MATLAB attaches to.
 """
@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--execution", default="auto")
     parser.add_argument("--chunk-samples", type=int, default=0)
+    parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
     try:
         import torch
@@ -29,7 +30,7 @@ def main():
 
         x = np.load(args.directory / "input.npy", allow_pickle=False)
         y, metadata = apply_waveform(Workspace.open(Path(args.workspace)), args.run_id, x, execution=args.execution,
-                                     chunk_samples=args.chunk_samples or None)
+                                     chunk_samples=args.chunk_samples or None, device=args.device)
         np.save(args.directory / "output.npy", y, allow_pickle=False)
         (args.directory / "metadata.json").write_text(json.dumps(metadata, allow_nan=False), encoding="utf-8")
         return 0

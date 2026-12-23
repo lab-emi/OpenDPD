@@ -9,7 +9,7 @@ The guided Experiment view shows progress for PA training/testing and DPD traini
 - **Batch context:** the view reports I/Q sequences per batch, complex samples per sequence and sample rate, so framing is explicit.
 - **Refresh rate:** plots update once per epoch by default, reusing validation predictions. **Advanced settings → Plot updates** offers a batch interval, marked red with a warning that extra inference and plotting can severely slow training. Browser delivery may coalesce updates on slow connections; stored formal metrics remain independent of display refreshes.
 - **Terminal:** expand the bar at the bottom for worker output. Its tabs let you inspect an earlier step's log without leaving the current experiment step.
-- **Pan and zoom:** plots support interaction and recover the fitted view when panning leaves too little data visible. Use the plot controls to reset the view manually.
+- **Pan and zoom:** the wheel scrolls the page; hold Ctrl/Cmd or pinch to zoom at the pointer, and drag to pan. Plots recover the fitted view when panning leaves too little data visible. Use the plot controls to reset the view manually.
 
 See the [Studio walkthrough](tutorials/gui-quickstart.md) for the guided flow. Exported reports use the stored result and plot data, so changing a browser view does not recompute a metric.
 
@@ -35,7 +35,7 @@ python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --pl
 | Training curves | Track loss, ACLR, EVM and NMSE across epochs. |
 | GIFs and `dashboard.html` | Review the saved plot sequence after training. |
 
-After training, saved epoch plots are re-rendered with consistent axis limits for comparison. Metrics and constellations must be interpreted with their signal assumptions; see the [signal-metric FAQ](faq.md#why-do-apa_200mhz-metadata-and-paper-descriptions-differ).
+After training, saved epoch plots are re-rendered with consistent axis limits for comparison. Each figure shows the model of its own epoch, and `best/` shows the epoch whose checkpoint was saved. Metrics and constellations must be interpreted with their signal assumptions; see the [signal-metric FAQ](faq.md#why-do-apa_200mhz-metadata-and-paper-descriptions-differ).
 
 ![Example DPD training animation](../pics/overview_test.gif)
 

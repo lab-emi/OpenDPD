@@ -16,7 +16,7 @@ e[k]   = G*x - PA(u[k])
 u[k+1] = clip(u[k] + alpha[k] * inverse_gain * e[k], peak_limit)
 ```
 
-The surrogate replay uses the selected accelerator; polynomial fitting and coefficient arithmetic use CPU complex128 for numerical stability. MPS hardware validation remains pending. The implementation uses a constant gain inverse, not a frequency-dependent BLA inverse. Each rejected update halves the learning step; only lower-error candidates are accepted. The algorithm reports target reached, iteration limit, no improving step, or improvement below tolerance. Cancellation is checked between plant evaluations.
+The surrogate replay uses the selected accelerator (CUDA or MPS); polynomial fitting and coefficient arithmetic use CPU complex128 for numerical stability. The implementation uses a constant gain inverse, not a frequency-dependent BLA inverse. Each rejected update halves the learning step; only lower-error candidates are accepted. The algorithm reports target reached, iteration limit, no improving step, or improvement below tolerance. Cancellation is checked between plant evaluations.
 
 ## Starting hyperparameters
 

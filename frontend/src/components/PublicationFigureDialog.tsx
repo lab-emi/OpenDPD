@@ -10,7 +10,7 @@ import { DownloadLink } from './DownloadLink'
 import { ErrorState } from './StateBlock'
 import { PlotlyChart, seriesDash, seriesSymbol, type PlotTrace } from './PlotlyChart'
 import { SpectrumPanels } from './SpectrumPanels'
-import { hasDPD, nodeTitle, spectrumLegend } from './spectrumNodes'
+import { hasDPD, nodeTitle, spectrumLegend, traceTitle } from './spectrumNodes'
 import type { PlotViewport } from './plotInteractions'
 
 type Sources = components['schemas']['FigureSources']
@@ -78,7 +78,7 @@ export function PublicationFigureDialog({ initial, onClose }: { initial: FigureS
         {source.data?.sources.filter(s => s.kind === panel.kind && (!panel.signal_node || s.signal_node === panel.signal_node) && (panel.kind !== 'power_scan' || s.trace_name === panel.traces[0]?.trace_name)).map((s, i) => {
           const trace = panel.traces.find(tr => tr.run_id === s.run_id && tr.trace_name === s.trace_name)
           return <Stack direction="row" key={`${s.run_id}:${s.trace_name}`} spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <FormControlLabel sx={{ flex: 1, minWidth: 230 }} label={`${s.run_id} · ${s.trace_name} · ${s.source}`} control={<Checkbox checked={!!trace && trace.visible !== false} onChange={e => updatePanel(index, { traces: trace ? panel.traces.map(tr => tr === trace ? { ...tr, visible: e.target.checked } : tr) : [...panel.traces, { run_id: s.run_id, trace_name: s.trace_name, visible: true, color: palette[i % palette.length]!, dash: seriesDash(i) }] })} />} />
+            <FormControlLabel sx={{ flex: 1, minWidth: 230 }} label={`${s.run_id} · ${traceTitle({ name: s.trace_name, source: s.source })} · ${s.source}`} control={<Checkbox checked={!!trace && trace.visible !== false} onChange={e => updatePanel(index, { traces: trace ? panel.traces.map(tr => tr === trace ? { ...tr, visible: e.target.checked } : tr) : [...panel.traces, { run_id: s.run_id, trace_name: s.trace_name, visible: true, color: palette[i % palette.length]!, dash: seriesDash(i) }] })} />} />
             {trace && <><TextField size="small" type="color" label={label('color')} value={trace.color} sx={{ width: 90 }} onChange={e => updatePanel(index, { traces: panel.traces.map(tr => tr === trace ? { ...tr, color: e.target.value } : tr) })} /><TextField size="small" select label={label('dash')} value={trace.dash ?? 'solid'} sx={{ width: 125 }} onChange={e => updatePanel(index, { traces: panel.traces.map(tr => tr === trace ? { ...tr, dash: e.target.value as typeof tr.dash } : tr) })}>{['solid', 'dash', 'dot', 'dashdot', 'longdash'].map(d => <MenuItem key={d} value={d}>{d}</MenuItem>)}</TextField></>}
           </Stack>
         })}
@@ -107,7 +107,7 @@ function PanelPreview({ index, value, onViewport, onVisibility }: { index: numbe
     const ylabel = spectrum ? `PSD (dB re amplitude²/${plot.axis === 'hz' ? 'Hz' : '(cycles/sample)'})` : am ? kind === 'amam' ? 'Output amplitude (stored units)' : 'Phase difference (degrees)' : `${row.y_label ?? plot.y_label} (${row.y_unit ?? plot.y_unit})`
     const result = value.figure.bindings.find(b => b.run_id === trace.run_id)?.review.result
     const synthetic = value.figure.bindings.find(b => b.run_id === trace.run_id)?.review.facts.some(f => f.key === 'dataset_origin' && f.value === 'synthetic')
-    const plotTrace: PlotTrace = { x, y, name: `${trace.run_id} · ${trace.trace_name} [${synthetic ? 'SYNTHETIC / ' : ''}${result?.is_mock ? 'MOCK' : row.source ?? result?.evidence_type ?? row.role}]`, mode: spectrum || kind === 'error_distribution' ? 'lines' : 'markers', visible: trace.visible === false ? 'legendonly' : true, line: { color: trace.color, dash: trace.dash, width: 1.2 }, marker: { color: trace.color, size: am ? 3 : 9, symbol: seriesSymbol(['solid', 'dash', 'dot', 'dashdot', 'longdash'].indexOf(trace.dash ?? 'solid')) } }
+    const plotTrace: PlotTrace = { x, y, name: `${trace.run_id} · ${traceTitle({ name: trace.trace_name, source: row.source ?? (synthetic ? 'synthetic' : undefined) })} [${synthetic ? 'SYNTHETIC / ' : ''}${result?.is_mock ? 'MOCK' : row.source ?? result?.evidence_type ?? row.role}]`, mode: spectrum || kind === 'error_distribution' ? 'lines' : 'markers', visible: trace.visible === false ? 'legendonly' : true, line: { color: trace.color, dash: trace.dash, width: 1.2 }, marker: { color: trace.color, size: am ? 3 : 9, symbol: seriesSymbol(['solid', 'dash', 'dot', 'dashdot', 'longdash'].indexOf(trace.dash ?? 'solid')) } }
     return { plotTrace, xlabel, ylabel }
   })
   const traces = series.map(s => s.plotTrace)

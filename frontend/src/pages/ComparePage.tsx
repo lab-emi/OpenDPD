@@ -17,6 +17,7 @@ import { useCompare, useRunConfig, useRuns, useMetricProfiles } from '@/api/hook
 import type { EvaluationResult, MetricValue } from '@/api/types'
 import { message, t } from '@/i18n'
 import { ConfigDiff } from '@/components/ConfigDiff'
+import { DatasetName } from '@/components/DatasetName'
 import { EvidenceBadge } from '@/components/EvidenceBadge'
 import { SpectrumReview } from '@/components/SpectrumReview'
 import { RFFactsPanel } from '@/components/RFFactsPanel'
@@ -50,6 +51,14 @@ export function bestIndex(results: EvaluationResult[], name: string): number {
   return best
 }
 
+/** The check names a setting and both values: "carrier frequency hz: 3.5e9 vs not provided". */
+function difference(reason: string): string {
+  const [, name, a, b] = /^([^:]+): ([\s\S]+) vs ([\s\S]+)$/.exec(reason) ?? []
+  if (!name) return message(reason)
+  const field = name.replaceAll(' ', '_'), setting = message(field)
+  return `${setting === field ? message(name) : setting}: ${message(a)} / ${message(b)}`
+}
+
 export function ComparePage() {
   const colors = useStudioColors()
   const [params, setParams] = useSearchParams()
@@ -57,6 +66,8 @@ export function ComparePage() {
   const chosenProfiles = params.getAll('profiles')
   const report = useCompare(ids, params.get('profile'), chosenProfiles)
   const available = useRuns('succeeded')
+  const names = Object.fromEntries((available.data ?? []).flatMap(r => r.name ? [[r.run_id, r.name]] : []))
+  const titled = (id: string) => names[id] ? `${names[id]} · ${id}` : id
   const profiles = useMetricProfiles()
   const cfgA = useRunConfig(ids[0] ?? '', ids.length === 2)
   const cfgB = useRunConfig(ids[1] ?? '', ids.length === 2)
@@ -83,8 +94,8 @@ export function ComparePage() {
   const rep = report.data
   const results = rep.results
   const reference = results.find(r => label(r) === referenceId) ?? results[0]!
-  const names: string[] = []
-  for (const r of results) for (const m of r.metrics) if (!names.includes(m.name)) names.push(m.name)
+  const metrics: string[] = []
+  for (const r of results) for (const m of r.metrics) if (!metrics.includes(m.name)) metrics.push(m.name)
   const csvHref = `${API}/results/compare?${ids.map((i) => `runs=${encodeURIComponent(i)}`).join('&')}&format=csv&reference=${encodeURIComponent(referenceId)}&mode=${mode}${chosenProfiles.map(p => `&profiles=${encodeURIComponent(p)}`).join('')}${params.get('profile') ? `&profile=${encodeURIComponent(params.get('profile')!)}` : ''}`
   const problems = (rep.pairs ?? []).map((p) => ({ ...p, incompatibilities: p.incompatibilities ?? [] })).filter((p) => p.incompatibilities.length > 0)
   return (
@@ -98,7 +109,7 @@ export function ComparePage() {
       </Stack>
       <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 2 }}>
         <TextField select size="small" label={t('review.reference')} value={referenceId} onChange={e => chooseReference(e.target.value)} sx={{ minWidth: 220 }}>
-          {results.map(r => <MenuItem key={r.result_id} value={label(r)}>{label(r)}</MenuItem>)}
+          {results.map(r => <MenuItem key={r.result_id} value={label(r)}>{titled(label(r))}</MenuItem>)}
         </TextField>
         <TextField select size="small" label={t('review.addCandidate')} value="" disabled={ids.length >= 8} onChange={e => { const next = new URLSearchParams(params); next.append('runs', e.target.value); next.set('reference', referenceId); if (chosenProfiles.length) next.append('profiles', reference.metric_profile_id); setParams(next) }} sx={{ minWidth: 220 }}>
           <MenuItem value="">{t('review.addCandidate')}</MenuItem>
@@ -110,12 +121,12 @@ export function ComparePage() {
       </Stack>
       <RFFactsPanel result={reference} />
       <Alert severity={rep.comparable ? 'success' : 'warning'} data-testid="compare-verdict">
-        <strong>{mode === 'cross_condition' ? t('review.crossHelp') : rep.comparable ? t('compare.comparable') : t('compare.incompatible')}</strong> {mode === 'same_condition' ? rep.note : ''}
+        <strong>{mode === 'cross_condition' ? t('review.crossHelp') : rep.comparable ? t('compare.comparable') : t('compare.incompatible')}</strong> {mode === 'same_condition' ? message(rep.note) : ''}
         {problems.length > 0 && (
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
             {problems.map((p) => (
               <li key={`${p.a}-${p.b}`}>
-                <code>{p.a}</code> vs <code>{p.b}</code>: {p.incompatibilities.join('; ')}
+                <code>{titled(p.a)}</code> / <code>{titled(p.b)}</code>: {p.incompatibilities.map(difference).join('; ')}
               </li>
             ))}
           </ul>
@@ -131,19 +142,20 @@ export function ComparePage() {
                 <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
                   <span aria-hidden style={{ width: 10, height: 10, borderRadius: 2, background: colors.chart[i % colors.chart.length], display: 'inline-block' }} />
                   <Link component={RouterLink} to={`/results/${encodeURIComponent(label(r))}`}>
-                    {label(r)}
+                    {names[label(r)] ?? label(r)}
                   </Link>
                   <EvidenceBadge evidence={r.evidence_type} mock={r.is_mock} />
                 </Stack>
+                {names[label(r)] && <Typography variant="caption" color="text.secondary" component="div">{label(r)}</Typography>}
                 <Typography variant="caption" color="text.secondary" component="div">
-                  {r.metric_profile_id} v{r.metric_profile_version} · {r.dataset.dataset_id} {r.dataset.preprocessing_version} · {r.reference.kind}
+                  {r.metric_profile_id} v{r.metric_profile_version} · <DatasetName id={r.dataset.dataset_id} /> {r.dataset.preprocessing_version} · {message(r.reference.kind)}
                 </Typography>
               </TableCell>
             ))}
           </TableRow>
         </TableHead>
         <TableBody>
-          {names.map((name) => {
+          {metrics.map((name) => {
             const best = rep.comparable && mode === 'same_condition' ? bestIndex(results, name) : -1
             return (
               <TableRow key={name}>
@@ -165,7 +177,7 @@ export function ComparePage() {
           })}
         </TableBody>
       </Table></TableContainer>
-      <SpectrumReview key={ids.join(':')} results={results} referenceRunId={referenceId} mode={mode} onRestore={figure => {
+      <SpectrumReview key={ids.join(':')} results={results} titled={titled} referenceRunId={referenceId} mode={mode} onRestore={figure => {
         const next = new URLSearchParams(params); next.set('reference', figure.spec.reference_run_id); next.set('mode', figure.spec.mode ?? 'same_condition')
         next.delete('profile'); next.delete('profiles'); ids.forEach(id => next.append('profiles', figure.spec.profiles[id]!)); setParams(next, { replace: true })
       }} />
@@ -174,7 +186,7 @@ export function ComparePage() {
           <Typography variant="h3" component="h2" gutterBottom>
             {t('diff.title')}
           </Typography>
-          <ConfigDiff left={cfgA.data} right={cfgB.data} leftLabel={ids[0]} rightLabel={ids[1]} />
+          <ConfigDiff left={cfgA.data} right={cfgB.data} leftLabel={titled(ids[0]!)} rightLabel={titled(ids[1]!)} />
         </Paper>
       )}
     </Stack>

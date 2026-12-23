@@ -178,7 +178,7 @@ requirement for independent human or agent review.
 
 ## Hardware costs and precision
 
-Open **Hardware costs and RF trade-offs** from a result or comparison. Select up
+Open **Hardware costs** in the local Studio sidebar, or **Hardware costs and RF trade-offs** from a result or comparison. Select up
  to eight runs under one released profile. Storage counts refer to serialized
  tensor payload, not effective sparse parameters. Only reviewed dense GRU
  affine operations are counted automatically; additional operators and unknown

@@ -6,11 +6,12 @@ the dataset identity, preserves frame timing and bounds the presentation data.
 It does not define EVM, fit a new reference or execute imported dataset code.
 """
 
+from functools import partial
 import math
 
 import numpy as np
 
-from datasets.demodulator import Demodulator, IFFTFrameDemodulator, OFDMCPDemodulator
+from datasets.demodulator import Demodulator, IFFTFrameDemodulator, OFDMCPDemodulator, find_peaks
 from opendpd.core.doctor import ANALYSIS_SAMPLES
 from opendpd.core.preprocess import PREPROCESS_VERSION
 from opendpd.schemas.analysis import ConstellationTrace, InspectionConstellation
@@ -52,6 +53,27 @@ def _input_origin(manifest: DatasetManifest, version: str) -> int | None:
     return origin
 
 
+def _cp_sync(demod: OFDMCPDemodulator, clean: np.ndarray) -> list:
+    """The peaks of ``OFDMCPDemodulator._cp_sync``, with its moving sums taken from cumulative sums.
+
+    The original sums ``cp_other`` samples again for every start, about a second per carrier. Its file belongs
+    to the frozen Arena protocol, so it is replaced on the instance instead of being edited.
+    """
+    nfft, cp_len = demod.ofdm_nfft, demod.cp_other
+    search = len(clean) - nfft - cp_len
+    if search <= 0:
+        return []
+
+    def moving_sum(values):
+        total = np.concatenate(([0], np.cumsum(values)))
+        return total[cp_len:cp_len + search] - total[:search]
+
+    power = np.abs(clean) ** 2
+    corr = np.abs(moving_sum(clean[:-nfft] * np.conj(clean[nfft:])))
+    energy = np.sqrt(np.maximum(moving_sum(power[:-nfft]) * moving_sum(power[nfft:]), 0) + 1e-30)
+    return list(find_peaks(corr / energy, height=0.5, distance=nfft // 2)[0])
+
+
 def dataset_constellation(manifest: DatasetManifest, version: str, x: np.ndarray, y: np.ndarray) -> InspectionConstellation:
     """Demodulate only a known packaged capture, with full contiguous samples."""
     def unavailable(reason, status="unavailable"):
@@ -91,6 +113,8 @@ def dataset_constellation(manifest: DatasetManifest, version: str, x: np.ndarray
         # absolute-sample-offset argument. Do not silently change that receiver.
         if origin + start:
             return unavailable("The CP receiver requires the original capture start to preserve carrier phase; use raw-v1 for this plot.")
+        if find_peaks is not None:      # without SciPy the demodulator has its own coarse search
+            demod._cp_sync = partial(_cp_sync, demod)
     else:
         return unavailable("The packaged demodulator does not declare a supported frame-timing strategy.")
     if end - start < nfft:

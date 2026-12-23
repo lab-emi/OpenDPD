@@ -14,6 +14,7 @@ import time
 
 from opendpd.runtime.procs import is_same_process, kill_tree, process_identity
 from opendpd.runtime.arena_limits import ARENA_MAX_RUNTIME_SECONDS
+from opendpd.safe_paths import regular_file
 from opendpd.schemas.arena import (ArenaCatalog, ArenaCoverage, ArenaLeaderboard,
     ArenaProgress, ArenaRankEntry, ArenaRow, ArenaSubmission, ArenaSubmissionRequest)
 from opendpd.schemas.common import utcnow
@@ -27,6 +28,7 @@ SCOPE_NOTE = ("Official baselines ship with this protocol. Your submissions are 
               "from that original measured capture. Cascade outputs are model predictions, not new predistorted hardware PA measurements.")
 MAX_SUBMISSIONS = 64
 MAX_RUNTIME_SECONDS = ARENA_MAX_RUNTIME_SECONDS
+CANCELLED = "Cancelled by the user before the evaluation completed."
 _OFFICIAL, _OFFICIAL_LOCK = {}, threading.Lock()
 
 
@@ -42,7 +44,9 @@ class ArenaController:
         self.root.mkdir(exist_ok=True)
         self.lock = threading.RLock()
         self.stopping = threading.Event()
+        self.cancelling = set()
         self.thread = None
+        self.submitted = None
         self.process = None
         self.evaluator = evaluator or self._evaluate
         self.protocol_provider = protocol_provider
@@ -120,7 +124,7 @@ class ArenaController:
         directory = self.directory(submission_id)
         path = directory / "submission.json"
         try:
-            present = path.is_file() and not path.is_symlink()
+            present = regular_file(path, follow_symlinks=False)
         except OSError:
             raise WorkspaceError("A stored Arena submission is damaged.") from None
         if not present:
@@ -170,6 +174,16 @@ class ArenaController:
                 except WorkspaceError as exc:  # one unreadable record must not close the workspace
                     log.warning("Skipping Arena submission %s: %s", path.parent.name, exc)
             return sorted(records, key=lambda record: record.created_at, reverse=True)
+
+    def counts(self):
+        """Running and queued evaluations. Reads one small record, so a status that is asked for every few seconds can use it."""
+        if self.thread is None or not self.thread.is_alive():
+            return 0, 0
+        try:
+            status = self.get(self.submitted).status
+        except WorkspaceError:                      # the worker runs whatever became of its record
+            status = "running"
+        return int(status == "running"), int(status == "queued")
 
     def _update(self, submission_id, **changes):
         with self.lock:
@@ -230,16 +244,43 @@ class ArenaController:
                 "protocol_sha256": protocol.protocol_sha256, "model_parameters": parameters,
                 "model_provenance": model_provenance})
             write_json_atomic(directory / "submission.json", record)
+            self.submitted = identifier
             self.thread = threading.Thread(target=self._run, args=(identifier,), daemon=True,
                                            name="arena-evaluation")
             self.thread.start()
             return record
 
+    def cancel(self, submission_id):
+        """Stop an active evaluation; a finished one is returned unchanged.
+
+        The frozen record schema has no cancelled state: the record ends as interrupted, and its error says why."""
+        with self.lock:
+            record = self.get(submission_id)
+            if record.status not in {"queued", "running"}:
+                return record
+            self.cancelling.add(submission_id)
+            thread = self.thread
+        self._withdraw(submission_id)
+        if thread is not None:
+            thread.join(timeout=5)
+        with self.lock:
+            record = self.get(submission_id)
+            if record.status in {"queued", "running"} and not (thread and thread.is_alive()):
+                record = self._update(submission_id, status="interrupted", error=CANCELLED)
+            return record
+
+    def _withdraw(self, submission_id):
+        """Hosted adapters also take the evaluation back from the shared queue."""
+
     def _run(self, identifier):
         try:
             self._wait_for_dispatch(identifier)
+            if identifier in self.cancelling:
+                raise RuntimeError(CANCELLED)
             record = self._update(identifier, status="running")
             result = ArenaRow.model_validate(self.evaluator(self.directory(identifier)))
+            if identifier in self.cancelling:
+                raise RuntimeError(CANCELLED)
             if self.stopping.is_set():
                 self._update(identifier, status="interrupted", error="Studio stopped during Arena evaluation.")
                 return
@@ -249,7 +290,11 @@ class ArenaController:
             result = self._recompute_result(record, result)
             self._update(identifier, status=result.status, result=result, error=result.error)
         except Exception as exc:
-            log.exception("Arena evaluation %s failed", identifier)
+            if identifier in self.cancelling:
+                self._update(identifier, status="interrupted", error=CANCELLED)
+                return
+            if not self.stopping.is_set():
+                log.exception("Arena evaluation %s failed", identifier)
             self._update(identifier, status="interrupted" if self.stopping.is_set() else "failed", error=str(exc)[:1000])
 
     def _wait_for_dispatch(self, identifier):
@@ -409,9 +454,14 @@ class ArenaController:
                 while process.poll() is None:
                     if self.stopping.wait(0.2):
                         raise RuntimeError("Studio stopped during evaluation.")
+                    if directory.name in self.cancelling:
+                        raise RuntimeError(CANCELLED)
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Arena evaluation exceeded the 7 day runtime limit.")
                 if process.returncode:
+                    # Ctrl+C in a terminal reaches this process as well, seconds before the server stops its controllers.
+                    if self.stopping.wait(3):
+                        raise RuntimeError("Studio stopped during evaluation.")
                     raise RuntimeError("Arena evaluation failed. See the submission worker.log for details.")
                 if output.is_symlink() or not output.is_file():
                     raise RuntimeError("Arena evaluator produced no valid result.")

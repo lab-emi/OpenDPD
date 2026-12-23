@@ -29,7 +29,7 @@ def read_model(root: Path):
         if path.is_symlink() or meta.is_symlink() or not path.is_file() or not meta.is_file():
             return None
         try:
-            info = json.loads(meta.read_text())
+            info = json.loads(meta.read_text(encoding="utf-8"))
             with path.open('rb') as source:
                 data = source.read(MAX_MODEL_BYTES + 1)
             if len(data) <= MAX_MODEL_BYTES and hashlib.sha256(data).hexdigest() == info['sha256']:

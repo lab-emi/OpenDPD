@@ -25,17 +25,19 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { useMemo, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router'
-import { artifactUrl, WEB_MODE } from '@/api/client'
+import { ApiError, artifactUrl, WEB_MODE } from '@/api/client'
 import { useRunStream } from '@/api/events'
 import { useCancelRun, useCustomDatasetImports, useModels, useRetryRun, useRun, useRunArtifacts, useRunConfig, useRunHistory, useRunLineage, useRuns, useSubmitRun } from '@/api/hooks'
 import { isTerminal, type LineageLink, type LineageRelation, type RunView } from '@/api/types'
 import { message, t, type MessageKey } from '@/i18n'
+import { DatasetName } from '@/components/DatasetName'
 import { LogViewer } from '@/components/LogViewer'
 import { MeasurementDialog } from '@/components/MeasurementDialog'
 import { MetricHistoryChart } from '@/components/MetricHistoryChart'
 import { LiveRunDashboard } from '@/components/LiveRunDashboard'
 import { ExperimentTasks, taskLabel } from '@/components/ExperimentTasks'
 import { RunTimeline } from '@/components/RunTimeline'
+import { RunEvidence } from '@/components/EvidenceBadge'
 import { StatusChip } from '@/components/StatusChip'
 import { useRunWorkflow } from '@/workflow/StudioWorkflow'
 import { DisconnectedState, EmptyState, ErrorState, LoadingState } from '@/components/StateBlock'
@@ -51,6 +53,13 @@ const RELATION: Record<LineageRelation, MessageKey> = {
   pa_model: 'run.lineage.relation.pa_model',
   initialised_from: 'run.lineage.relation.initialised_from',
 }
+
+/** The step of a run that failed, as the worker names it. */
+const STAGE: Partial<Record<string, MessageKey>> = {
+  prepare: 'run.stage.prepare', train: 'run.stage.train', apply: 'run.stage.apply', measure: 'run.stage.measure',
+  evaluate: 'run.stage.evaluate', run: 'run.stage.run', spawn: 'run.stage.spawn', finalize: 'run.stage.finalize',
+}
+const stageName = (stage: string | null | undefined) => { const key = STAGE[stage ?? '']; return key ? t(key) : stage ?? '?' }
 
 const NEXT_STEP: Partial<Record<RunView['status'], MessageKey>> = {
   failed: 'run.next.failed',
@@ -81,6 +90,7 @@ export function RunDetailPage() {
   if (!run.data) return <ErrorState error={run.error} onRetry={() => void run.refetch()} />
   const r = run.data
   const disconnected = run.isError || stream.connection === 'disconnected'
+  const unreachable = active && run.isError && !(run.error instanceof ApiError)
   const nextStep = NEXT_STEP[r.status]
 
   return (
@@ -89,7 +99,8 @@ export function RunDetailPage() {
         <Typography variant="h1" sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>
           {r.name || r.run_id}
         </Typography>
-        <StatusChip status={r.status} stale={r.heartbeat_stale} size="medium" />
+        <StatusChip status={r.status} stale={r.heartbeat_stale} unreachable={unreachable} size="medium" />
+        {(r.result_id || r.is_mock) && <RunEvidence run={r} />}
         {active && <Chip size="small" variant="outlined" label={stream.connection === 'live' ? t('run.live') : stream.connection === 'ended' ? t('run.ended') : t('run.connecting')} data-testid="stream-state" />}
         <Stack direction="row" spacing={1} useFlexGap sx={{ ml: { sm: 'auto' }, width: { xs: '100%', sm: 'auto' }, flexWrap: 'wrap' }}>
           <Button size="small" onClick={stream.reconnect}>{t('run.reconnect')}</Button>
@@ -137,7 +148,7 @@ export function RunDetailPage() {
       {applyOpen && <ApplyDpdDialog run={r} onClose={() => setApplyOpen(false)} />}
       {customDatasets && measureOpen && <MeasurementDialog run={r} onClose={() => setMeasureOpen(false)} />}
       <Typography variant="body2" color="text.secondary">
-        <code>{r.run_id}</code> · {taskLabel(r.task)} · {r.model_key} · {r.dataset_id} · {r.device}
+        <code>{r.run_id}</code> · {taskLabel(r.task)} · {r.model_key} · <DatasetName id={r.dataset_id} /> · {r.device}
         {r.parent_run_id && (
           <>
             {' '}
@@ -162,7 +173,7 @@ export function RunDetailPage() {
       {r.error && (
         <Alert severity="error" data-testid="run-error">
           <AlertTitle>
-            {t('run.error.stage', { stage: message(r.error.stage ?? '?') })}: {message(r.error.message)}
+            {t('run.error.stage', { stage: stageName(r.error.stage) })}: {message(r.error.message)}
           </AlertTitle>
           {r.error.hint && (
             <Typography variant="body2">

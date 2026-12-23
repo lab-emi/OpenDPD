@@ -46,6 +46,13 @@ version are fixed by the hashes inside it. A new version is a new directory
 that names the board hash it supersedes; an old version is never overwritten
 and never deleted.
 
+The board hash (`board_sha256`) is a seal without a key. The tool refuses a
+board whose content does not match it, which detects damage and careless
+edits: a board changes only through `add`, `review` and `amend`. It does not
+detect deliberate forgery, because whoever rewrites a board can also compute
+the matching hash. Protection against that is the reviewed git history of
+`docs/leaderboard/` and the independent recomputation of the entries.
+
 ## 3. Submissions
 
 A submission is a card (`docs/community/submission-template.md`) plus one
@@ -77,13 +84,23 @@ reviewer records it, with their decision, under their name:
 | Item | Blocks? | What it checks |
 |---|---|---|
 | statements | yes | no `TODO` left in the method, data, licence, conflict, citation and isolation statements |
-| packages | yes | every package exists, its hash matches the card, it is a **share** package, its run id, configuration hash, dataset and profile match the card's seed |
+| packages | yes | every seed has the package of its own run; every package exists, its hash matches the card, it is a **share** package, its run id, configuration hash, seed number, dataset and profile match the card's seed; its task belongs to the card's track; it is not **mock** evidence |
+| aggregate | yes | mean, standard deviation, minimum and maximum of every metric follow from the card's per-seed values within `1e-6`; a metric without a value on every seed is not aggregated |
 | duplicate | yes | the submission id and the package hashes are not on the board already |
-| recomputation | yes, when run | every package imported into a **fresh workspace** and re-scored from its checkpoint under the card's profile; every metric within `1e-6` dB of the card |
+| recomputation | yes, when run | every package imported into a **fresh workspace** and re-scored from its checkpoint under the card's profile; every per-seed metric within `1e-6` dB of the card, no metric of the profile left off the card, and the aggregate item holds |
 | seeds | no | fewer than three seeds is shown as "uncertainty not established" |
 | data | no | non-public data is marked; public data without a raw hash cannot be matched |
 | licence | no | no redistribution means the board links, it does not host |
 | isolation | no | recorded; an organisational rule the software cannot verify, the reviewer confirms it |
+
+Mock evidence is an `evaluate_measured` run over captures of the mock
+instrument adapter. `prepare` refuses such a run, and the check refuses its
+package: the run's resolved configuration (`measurement.source`) and its
+stored result (`is_mock`), both inside the share package, say so. A
+`dpd_measured` card without packages is refused, because nothing else shows
+where its captures came from. The software only knows what the run recorded;
+that a capture declared as an operator's is one is the submitter's
+statement, and the reviewer confirms it.
 
 Decisions: `accepted`, `rejected`, `needs_changes`. An acceptance never
 rests on a failed recomputation (the tool refuses it).
@@ -110,8 +127,18 @@ An accepted entry is corrected or retracted by its submitter or by a
 maintainer with a written reason (`opendpd leaderboard amend`). The entry
 stays on the board with its new status; the numbers that were shown before
 are kept in the entry's history, on the board and in its Markdown rendering.
-Nothing is erased. A retracted entry is not ranked and cannot be corrected
-back; a new submission is the way forward.
+Nothing is erased.
+
+A corrected card passes the same checklist (§4) before it replaces the old
+one, and its evidence grade returns to `self_reported`: the earlier reviews
+and recomputations were of the previous numbers. The entry stays ranked with
+that grade shown. A new review (`opendpd leaderboard review`, with
+`--recompute` for `independently_recomputed`) accepts it again and sets the
+grade; an entry whose corrected numbers do not reproduce is corrected again
+or retracted.
+
+A retracted entry is not ranked and cannot be corrected back; a new
+submission is the way forward.
 
 ## 7. Protocol changes
 

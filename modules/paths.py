@@ -144,10 +144,9 @@ def warn_if_model_artifacts_exist(model_id: str, file_paths):
 
 def create_folder(folder_list):
     for folder in folder_list:
-        try:
-            os.makedirs(folder)
-        except:
-            pass
+        os.makedirs(folder, exist_ok=True)
+
+
 def gen_pa_model_id(args):
     dict_pa = {'S': f"{args.seed}",
                'M': args.PA_backbone.upper(),

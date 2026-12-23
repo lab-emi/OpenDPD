@@ -59,6 +59,9 @@ quant_n_bits_w=${QUANT_BITS_W:-16}
 quant_n_bits_a=${QUANT_BITS_A:-16}
 quant_opts=(--quant --n_bits_w "${quant_n_bits_w}" --n_bits_a "${quant_n_bits_a}")
 
+# ${name^^} needs bash 4; macOS ships bash 3.2
+upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
+
 for i_seed in "${seed_values[@]}"; do
   # Train the PA model per seed with the full architecture and training config;
   # the DPD stage looks up the PA checkpoint by seed.
@@ -119,8 +122,8 @@ for i_seed in "${seed_values[@]}"; do
 
     # The dense DPD checkpoint is saved under the PA-model subfolder. Resolve it
     # and require it to exist so QAT fine-tunes it instead of training anew.
-    pa_subdir="PA_S_${i_seed}_M_${PA_backbone^^}_H_${PA_hidden_size}_F_${frame_length}"
-    pretrained_pattern="./save/${dataset_name}/train_dpd/${pa_subdir}/DPD_S_${i_seed}_M_${DPD_backbone[$i]^^}_H_${DPD_hidden_size[$i]}_F_${frame_length}"
+    pa_subdir="PA_S_${i_seed}_M_$(upper "${PA_backbone}")_H_${PA_hidden_size}_F_${frame_length}"
+    pretrained_pattern="./save/${dataset_name}/train_dpd/${pa_subdir}/DPD_S_${i_seed}_M_$(upper "${DPD_backbone[$i]}")_H_${DPD_hidden_size[$i]}_F_${frame_length}"
     pretrained_model=$(ls -1t ${pretrained_pattern}*.pt 2>/dev/null | head -n1 || true)
     if [[ -z "${pretrained_model}" || ! -f "${pretrained_model}" ]]; then
       echo "[ERROR] Pretrained dense DPD model not found for pattern ${pretrained_pattern}*.pt" >&2

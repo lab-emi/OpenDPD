@@ -153,7 +153,7 @@ def read_package(path: Path) -> Tuple[WaveformSpec, str]:
     path = Path(path)
     if path.is_dir():
         path = path / "waveform.json"
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     spec = WaveformSpec.model_validate(doc["spec"])
     return spec, str(doc.get("sha256", ""))
 

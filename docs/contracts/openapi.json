@@ -5344,6 +5344,14 @@
             ],
             "title": "Name"
           },
+          "recommended_models": {
+            "description": "models for which this device is a sensible default",
+            "items": {
+              "type": "string"
+            },
+            "title": "Recommended Models",
+            "type": "array"
+          },
           "tested_models": {
             "items": {
               "type": "string"
@@ -5713,6 +5721,18 @@
             "default": "float32",
             "title": "Numeric Mode",
             "type": "string"
+          },
+          "output_power_change_db": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RMS output power of the PA surrogate with DPD relative to its output for the same input without DPD.",
+            "title": "Output Power Change Db"
           },
           "reference": {
             "$ref": "#/components/schemas/SignalReference"
@@ -14228,6 +14248,11 @@
             ],
             "title": "Idempotency Key"
           },
+          "is_mock": {
+            "default": false,
+            "title": "Is Mock",
+            "type": "boolean"
+          },
           "last_event_seq": {
             "default": 0,
             "minimum": 0.0,
@@ -17532,6 +17557,49 @@
           }
         },
         "summary": "Submission",
+        "tags": [
+          "DPD Arena"
+        ]
+      }
+    },
+    "/api/v1/arena/submissions/{submission_id}/cancel": {
+      "post": {
+        "description": "Idempotent. A cancelled evaluation has status ``interrupted`` and an error that says it was cancelled.",
+        "operationId": "cancel_api_v1_arena_submissions__submission_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "title": "Submission Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArenaSubmission"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
         "tags": [
           "DPD Arena"
         ]
@@ -20915,6 +20983,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "maximum": 9007199254740991,
               "minimum": 0,
               "title": "Offset",
               "type": "integer"

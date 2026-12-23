@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import datasetMock from '@mocks/dataset_builtin.json'
 import runMock from '@mocks/run_running.json'
 import { mockApi, renderWithProviders } from '@/test/utils'
 import { ExperimentsPage } from './ExperimentsPage'
@@ -21,6 +22,24 @@ test('lists runs with 1-based epoch progress', async () => {
   renderWithProviders(<ExperimentsPage />, { route: '/experiments', path: '/experiments' })
   const table = await screen.findByRole('table', { name: 'Experiments' })
   expect(within(table).getByText('Epoch 2 of 3')).toBeInTheDocument()
+})
+
+test('the table names the dataset of a run and keeps the internal id as tooltip', async () => {
+  const dataset = { ...datasetMock.data, dataset_id: 'usr-7f3a', display_name: 'Lab capture 12', source: { ...datasetMock.data.source, kind: 'csv' } }
+  mockApi({ 'GET /api/v1/datasets': () => [dataset], 'GET /api/v1/runs': () => [{ ...runMock.data, dataset_id: 'usr-7f3a' }, { ...runMock.data, run_id: 'run-old', dataset_id: 'removed-1' }] })
+  renderWithProviders(<ExperimentsPage />, { route: '/experiments', path: '/experiments' })
+  expect(await screen.findByText('Lab capture 12')).toHaveAttribute('title', 'usr-7f3a')
+  expect(screen.queryByText('usr-7f3a')).not.toBeInTheDocument()
+  expect(screen.getByText('removed-1')).toBeVisible()
+})
+
+test.each([['Cancelled', 'cancelled'], ['Interrupted', 'interrupted']])('filters %s runs', async (label, status) => {
+  mockApi({ 'GET /api/v1/runs': (url) => url.searchParams.get('status') === status ? [{ ...runMock.data, name: 'stopped early', status }] : [{ ...runMock.data, name: 'other' }] })
+  renderWithProviders(<ExperimentsPage />, { route: '/experiments', path: '/experiments' })
+  await screen.findByRole('link', { name: 'other' })
+  await userEvent.click(screen.getByRole('button', { name: label }))
+  expect(await screen.findByRole('link', { name: 'stopped early' })).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'other' })).not.toBeInTheDocument()
 })
 
 test('importing a package uploads it as multipart, shows the report and links to the imported run', async () => {

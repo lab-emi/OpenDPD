@@ -22,7 +22,8 @@ import { API, WEB_MODE } from '@/api/client'
 import { useAdaptationReport, useAdaptationReports } from '@/api/hooks'
 import type { AdaptationReport, AdaptationReportSummary, CellAggregate } from '@/api/types'
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateBlock'
-import { formatDateTime, t, type MessageKey } from '@/i18n'
+import { DatasetName } from '@/components/DatasetName'
+import { formatDateTime, message, t, type MessageKey } from '@/i18n'
 
 type Task = CellAggregate['task']
 const TASKS: Task[] = ['zero_update', 'few_shot', 'full_retrain']
@@ -78,7 +79,7 @@ function ReportList({ reports, selected }: { reports: AdaptationReportSummary[];
               </Typography>
             </TableCell>
             <TableCell>{r.device}</TableCell>
-            <TableCell>{r.dimension}</TableCell>
+            <TableCell>{message(r.dimension)}</TableCell>
             <TableCell align="right">{r.n_conditions}</TableCell>
             <TableCell>{t('robustness.cells.summary', { ok: r.n_cells - r.n_without_number, total: r.n_cells })}</TableCell>
             <TableCell>
@@ -122,7 +123,7 @@ function ReportBody({ report }: { report: AdaptationReport }) {
   const bar = report.evidence_bar
   const rows = report.condition_set.conditions.filter((c) => !failuresOnly || aggregates.some((a) => a.condition_id === c.condition_id && a.n_failed > 0))
   const failuresOf = (agg: CellAggregate) =>
-    [...new Set(report.cells.filter((c) => c.status !== 'ok' && c.entry_id === agg.entry_id && c.task === agg.task && c.condition_id === agg.condition_id && (c.budget_samples ?? 0) === (agg.budget_samples ?? 0)).map((c) => c.failure ?? t('robustness.matrix.noNumber')))]
+    [...new Set(report.cells.filter((c) => c.status !== 'ok' && c.entry_id === agg.entry_id && c.task === agg.task && c.condition_id === agg.condition_id && (c.budget_samples ?? 0) === (agg.budget_samples ?? 0)).map((c) => message(c.failure) || t('robustness.matrix.noNumber')))]
   return (
     <Stack spacing={2} data-testid="adaptation-report">
       <Typography variant="h2">{report.condition_set.set_id}</Typography>
@@ -135,7 +136,7 @@ function ReportBody({ report }: { report: AdaptationReport }) {
       </Stack>
       {!bar.met ? <Alert severity="warning">{t('robustness.bar.rehearsal')}</Alert> : null}
       <Typography variant="body2">
-        <strong>{t('robustness.repeats')}:</strong> {report.repeats}
+        <strong>{t('robustness.repeats')}:</strong> {message(report.repeats)}
       </Typography>
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
         <TextField select size="small" label={t('robustness.filters.entry')} value={activeEntry} onChange={(e) => setEntry(e.target.value)} sx={{ minWidth: 140 }}>
@@ -176,7 +177,7 @@ function ReportBody({ report }: { report: AdaptationReport }) {
               <TableCell>
                 <strong>{cond.condition_id}</strong> <Chip size="small" variant="outlined" label={t(cond.role === 'source' ? 'robustness.matrix.source' : 'robustness.matrix.target')} />
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                  {cond.dataset_id} · {Object.entries(cond.values ?? {}).map(([k, v]) => `${k}=${String(v)}`).join(', ')}
+                  <DatasetName id={cond.dataset_id} /> · {Object.entries(cond.values ?? {}).map(([k, v]) => `${message(k)}: ${String(v)}`).join(', ')}
                 </Typography>
               </TableCell>
               {columns.map((c) => {
@@ -252,7 +253,7 @@ function ReportBody({ report }: { report: AdaptationReport }) {
       <Typography variant="h3">{t('robustness.limitations')}</Typography>
       <ul data-testid="limitations">
         {(report.limitations ?? []).map((lim) => (
-          <li key={lim}>{lim}</li>
+          <li key={lim}>{message(lim)}</li>
         ))}
       </ul>
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>

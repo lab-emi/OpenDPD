@@ -85,9 +85,14 @@ def _write_logs(hist: Path, best: Path, row: Dict[str, float]) -> None:
 
 
 def fit_run(ws: Workspace, run_dir: Path, resolved: ResolvedExperimentConfig, ns,
-            on_epoch: Optional[Callable[[Dict], None]] = None) -> FitProject:
-    """Fit the baseline for a train_pa / train_dpd run in ``run_dir`` (the current directory)."""
+            on_epoch: Optional[Callable[[Dict], None]] = None,
+            should_cancel: Optional[Callable[[], bool]] = None) -> FitProject:
+    """Fit the baseline for a train_pa / train_dpd run in ``run_dir`` (the current directory).
+
+    ``should_cancel`` is polled before the basis is built and before the solve. Neither can be interrupted, and
+    a solved fit is saved and scored: what remains is short."""
     import torch
+    from opendpd.services.legacy_adapter import RunCancelled
     from modules.data_collector import load_dataset
     from utils.util import set_target_gain
     from opendpd.core.metric_profiles import evaluate
@@ -108,8 +113,14 @@ def fit_run(ws: Workspace, run_dir: Path, resolved: ResolvedExperimentConfig, ns
         raise MemoryError(f"the {key} basis for {len(x_tr)} training samples needs {need / 2 ** 30:.1f} GiB "
                           f"(budget {MEMORY_BUDGET_BYTES / 2 ** 30:.0f} GiB); reduce the memory depths / orders, "
                           "or use benchmark/benchmark_volterra.py on a GPU")
+
+    def stop_point(before: str) -> None:
+        if should_cancel is not None and should_cancel():
+            raise RunCancelled(f"stopped before {before}")
+
     role = "pa" if resolved.task == TaskType.train_pa else "dpd"
     xc, yc = to_complex(x_tr), to_complex(y_tr)
+    stop_point("the least-squares fit")
     if key == "ilc_dpd":
         from opendpd.services.ilc import training_waveform
         post_input, target = training_waveform(ws, run_dir, resolved, x_tr, gain, nperseg, on_epoch)
@@ -118,6 +129,7 @@ def fit_run(ws: Workspace, run_dir: Path, resolved: ResolvedExperimentConfig, ns
         phi, target = segmented_basis(key, params, xc, nperseg), yc
     else:
         phi, target = segmented_basis(key, params, yc / gain, nperseg), xc      # ILA: postdistorter on measured data
+    stop_point("the least-squares solve")
     w, diag = fit_least_squares(phi, target, rcond)
     del phi
     model = PolynomialModel(key, params, w)
@@ -188,12 +200,15 @@ def apply_run(ws: Workspace, run_dir: Path, resolved: ResolvedExperimentConfig, 
 
 def fit_limitations(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig) -> List[str]:
     """What a result must say about a least-squares baseline (read from the fit record of the fitting run)."""
+    from opendpd.services.config import least_squares_device_note
     from opendpd.services.workspace import read_json
 
+    device = resolved.execution.device
+    where = [least_squares_device_note(resolved.model.key, device)] if device != "cpu" else []
     source = resolved.dpd_reference.run_id if resolved.task == TaskType.run_dpd else run_id
     path = ws.run_dir(source) / FIT_FILE
     if not path.exists():
-        return ["least-squares baseline without a fit record"]
+        return [*where, "least-squares baseline without a fit record"]
     fit = read_json(path)
     d = fit["diagnostics"]
     out = [f"least-squares fit: rank {d['rank']} of {d['n_coefficients']} coefficients retained "
@@ -201,4 +216,4 @@ def fit_limitations(ws: Workspace, run_id: str, resolved: ResolvedExperimentConf
            f"train residual {d['train_nmse_db']:.2f} dB; deterministic, no seed or epochs"]
     if fit["role"] == "dpd":
         out.append(fit["method"])
-    return out
+    return out + where

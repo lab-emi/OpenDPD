@@ -1,6 +1,6 @@
 # Installation
 
-[Use the hosted Studio](https://opendpd.com/studio/) without installation, or run OpenDPD **2.4.1** locally. Python 3.12 is the recommended starting point; the compute suite also covers 3.10–3.13.
+[Use the hosted Studio](https://opendpd.com/studio/) without installation, or run OpenDPD **2.4.3** locally. It needs Python 3.11 or newer: Python 3.12 is the recommended starting point, and the compute suite covers 3.11–3.15.
 
 ## Install uv
 
@@ -26,10 +26,14 @@ These commands work on macOS, Linux and Windows; activation is unnecessary becau
 mkdir opendpd-lab
 cd opendpd-lab
 uv venv --python 3.12
-uv pip install --python .venv "opendpd==2.4.1" --torch-backend=auto
+uv pip install --python .venv "opendpd==2.4.3" --torch-backend=auto
 uv run --no-project --python .venv opendpd doctor
 uv run --no-project --python .venv opendpd gui
 ```
+
+!!! note "This site describes the `main` branch"
+    It can be ahead of the released package. [Changes since 2.4.3](releases/unreleased.md) lists the commands and options that
+    2.4.3 does not have yet; for those, install from source.
 
 The package installs PyTorch, the API server, the prebuilt Studio frontend, and pywebview. The old `[gui]` and `[desktop]` extras remain compatible aliases. A released wheel does not require Node.js. Local datasets and runs persist in `~/opendpd-workspace`; change this with `opendpd gui --workspace PATH`.
 
@@ -37,7 +41,7 @@ The package installs PyTorch, the API server, the prebuilt Studio frontend, and 
 
 | Platform | Native window | Compute |
 | --- | --- | --- |
-| Apple Silicon macOS | pywebview installs PyObjC and uses WKWebView | PyTorch's macOS wheel includes MPS; Studio selects it when available |
+| Apple Silicon macOS | pywebview installs PyObjC and uses WKWebView | PyTorch's macOS wheel includes MPS; OpenDPD uses it for the [models it speeds up](performance/apple-silicon.md). The wheels need macOS 14, and MPS needs macOS 15 since PyTorch 2.15; an older system computes on the CPU |
 | Intel macOS | WKWebView on a supported macOS/Python combination | CPU; availability of current PyTorch wheels depends on architecture/version |
 | Linux | pywebview installs Qt, PyQt6 and Qt WebEngine | uv selects a compatible detected GPU backend; Studio supports CUDA/ROCm through `cuda`, otherwise CPU |
 | Windows | pywebview installs pythonnet and uses WebView2 | uv selects CUDA with a compatible NVIDIA driver, otherwise CPU |
@@ -82,11 +86,11 @@ A browser-open failure is nonfatal: Studio continues serving its URL. The launch
 Standard pip installs all Python dependencies too:
 
 ```sh
-python -m pip install "opendpd==2.4.1"
+python -m pip install "opendpd==2.4.3"
 opendpd gui
 ```
 
-pip cannot detect your GPU driver to choose a custom PyTorch index. For acceleration, prefer the uv command above, or follow the official PyTorch selector before installing OpenDPD. Running from a source checkout also needs Git and Node.js 22.22+:
+pip cannot detect your GPU driver to choose a custom PyTorch index. For acceleration, prefer the uv command above, or follow the official PyTorch selector before installing OpenDPD. Running from a source checkout also needs Git and Node.js 22.22.2+ (or 24.15+, or 26+):
 
 --8<-- "README.md:source-install"
 

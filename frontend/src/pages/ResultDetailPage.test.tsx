@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import generalProfile from '@mocks/metric_profile_general.json'
@@ -102,6 +102,46 @@ test('a DPD result shows the x/u/y chain, baselines under one reference, coverag
   expect(within(charts).getByTestId('am-pm-plot')).toBeInTheDocument()
 })
 
+test.each([[-5.7, '-5.70 dB', true], [-0.2, '-0.20 dB', false], [1.25, '+1.25 dB', false], [undefined, '', false]])('an output power change of %s dB is shown under the baselines and a drop is explained', async (change, shown, drop) => {
+  mockApi({
+    'GET /api/v1/results/run-dpd-0001': () => ({ ...dpdMock.data, output_power_change_db: change }),
+    'GET /api/v1/results/run-dpd-0001/profiles': () => ['legacy-opendpd-v1'],
+    'GET /api/v1/metrics/profiles': () => [legacyProfile.data],
+  })
+  renderWithProviders(<ResultDetailPage />, { route: '/results/run-dpd-0001', path: '/results/:runId' })
+  const baselines = await screen.findByRole('region', { name: 'Baselines under the same reference' })
+  const line = within(baselines).queryByTestId('output-power-change')
+  if (change === undefined) return expect(line).toBeNull()      // stored before the change was recorded
+  expect(line).toHaveTextContent(`relative to the same surrogate without DPD: ${shown}.`)
+  expect(line!.textContent!.includes('may be power back-off rather than linearization')).toBe(drop)
+})
+
+test('the selected epoch counts from 1 and a synthetic dataset is never called measured', async () => {
+  // stored before the reference text named the origin; only the dataset record tells
+  mockApi({
+    'GET /api/v1/results/run-dpd-0001': () => ({ ...dpdMock.data, selected_epoch: 0 }),
+    'GET /api/v1/results/run-dpd-0001/profiles': () => ['legacy-opendpd-v1'],
+    'GET /api/v1/metrics/profiles': () => [legacyProfile.data],
+    'GET /api/v1/datasets': () => [{ dataset_id: dpdMock.data.dataset.dataset_id, display_name: 'Synthetic pair', origin: 'synthetic', source: { kind: 'upload' }, signal: {} }],
+  })
+  renderWithProviders(<ResultDetailPage />, { route: '/results/run-dpd-0001', path: '/results/:runId' })
+  expect(await screen.findByText(/selected epoch 1 ·/)).toBeInTheDocument()
+  const baselines = screen.getByRole('region', { name: 'Baselines under the same reference' })
+  expect(await within(baselines).findByText('Synthetic PA without DPD')).toBeInTheDocument()
+  expect(within(baselines).queryByText(/Measured/)).not.toBeInTheDocument()
+})
+
+test.each([['synthetic', /^Dataset output · synthetic — synthetic PA output of the test split$/], ['measured', /^Measured output — measured PA output of the test split$/]])('the reference of a PA result on %s data names its origin', async (origin, expected) => {
+  mockApi({
+    'GET /api/v1/results/run-pa-0001': () => legacy,
+    'GET /api/v1/results/run-pa-0001/profiles': () => ['legacy-opendpd-v1'],
+    'GET /api/v1/metrics/profiles': () => [legacyProfile.data],
+    'GET /api/v1/datasets': () => [{ dataset_id: legacy.dataset.dataset_id, display_name: 'Synthetic pair', origin, source: { kind: 'upload' }, signal: {} }],
+  })
+  renderWithProviders(<ResultDetailPage />, { route: '/results/run-pa-0001', path: '/results/:runId' })
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Reference' }).parentElement!.lastElementChild).toHaveTextContent(expected))
+})
+
 test('a result without plot artifacts says so instead of drawing anything', async () => {
   mockApi({
     'GET /api/v1/results/run-pa-0001': () => legacy,
@@ -194,6 +234,8 @@ test('a measured result shows the attestation, the declared conditions, every ca
   const chain = screen.getByRole('region', { name: 'Signal chain' })
   expect(within(chain).queryByText('simulated')).not.toBeInTheDocument()
   expect(within(chain).getByText(/mock instrument adapter/)).toBeInTheDocument()
+  const files = within(chain).getAllByRole('link').map(link => link.textContent)
+  expect(files).toEqual(['Download played-signal', 'Download capture-with-dpd'])
   expect(screen.getByRole('region', { name: 'Baselines under the same reference' })).toHaveTextContent('Measured PA without DPD')
 })
 

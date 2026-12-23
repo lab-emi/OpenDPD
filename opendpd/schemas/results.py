@@ -155,6 +155,10 @@ class EvaluationResult(StrictModel):
     signal_chain: List[SignalStage] = Field(default_factory=list)
     ilc: Optional[Dict[str, object]] = None
     baselines: List[BaselineScore] = Field(default_factory=list)
+    # absent from older results (their bytes and hashes stay) and from measured ones (measurement.level_difference_db)
+    output_power_change_db: Optional[float] = Field(
+        default=None, exclude_if=lambda value: value is None,
+        description="RMS output power of the PA surrogate with DPD relative to its output for the same input without DPD.")
     surrogate_coverage: Optional[SurrogateCoverage] = None
     scaling: Optional[ScalingInfo] = None
     measurement: Optional[MeasurementEvidence] = None   # dpd_measured only: conditions, captures, alignment
