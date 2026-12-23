@@ -1,7 +1,7 @@
 import type { NrTmCarrier, NrTmCatalog, NrTmModelId, NrTmModelInfo, NrTmRecipe } from '@/api/nrTestModels'
 import type { GeneratorConfig } from '@/api/signalGenerator'
-import { message as localize, t, type MessageKey } from '@/i18n'
-import { describeApiError, plainMessage } from '@/utils/apiErrorText'
+import { message as localize, plainMessage, t, type MessageKey } from '@/i18n'
+import { describeApiError } from '@/utils/apiErrorText'
 
 type WireRecipe = NonNullable<GeneratorConfig['nr_test_model']>
 

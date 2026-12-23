@@ -34,6 +34,8 @@ def _templates():
 def localize(value: Optional[str], language: str = "en") -> str:
     if not value:
         return ""
+    # pydantic names the class of an error that a validator raised; a {detail} is a message of its own
+    value = re.sub(r"^\s*(?:Value|Assertion) error, ", "", value)
     source = value.strip()
     table = catalogue(language)
     if source in table:
@@ -41,7 +43,7 @@ def localize(value: Optional[str], language: str = "en") -> str:
     for template, names, pattern in _templates():
         match = pattern.fullmatch(source)
         if match:
-            values = dict(zip(names, match.groups()))
+            values = {name: localize(text, language) if name == "detail" else text for name, text in zip(names, match.groups())}
             return re.sub(r"\{(\w+)\}", lambda m: values.get(m[1], m[0]), table.get(template, template))
     return value
 

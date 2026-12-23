@@ -80,6 +80,44 @@ def test_configuration_problems_are_translated():
     assert found > 50 and untranslated == []
 
 
+def test_errors_of_forms_uploads_and_captures_are_translated():
+    """Studio shows these for a refused configuration, a refused file and a failed scoring of a measurement."""
+    root, found = Path(opendpd.__file__).parent, []
+    for name in ("schemas/experiment.py", "services/csv_upload.py", "services/measurements.py", "core/measurement.py", "services/numpy_input.py"):
+        for node in ast.walk(ast.parse((root / name).read_text(encoding="utf-8"))):
+            values = []
+            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call):
+                values = node.exc.args
+            elif isinstance(node, ast.Call) and getattr(node.func, "id", None) == "ConfigIssue":
+                values = node.args[1:]
+            found += [f"{name}: {text}" for value in values for text in _texts(value)]
+    found = [text.replace("7 capture: 7", f"{role} capture: 7") for text in found for role in ("with_dpd", "without_dpd")]
+    untranslated = [text for text in found if localize(text.split(": ", 1)[1], "zh") == text.split(": ", 1)[1]]
+    assert len(found) > 120 and untranslated == []
+
+
+def test_the_reasons_of_an_ended_run_are_translated():
+    """The supervisor and the executor end a run with these; a reason can hold another one and the note on the checkpoint."""
+    root, found = Path(opendpd.__file__).parent, []
+    for name in ("runtime/supervisor.py", "services/experiments.py"):
+        for node in ast.walk(ast.parse((root / name).read_text(encoding="utf-8"))):
+            values = []
+            if isinstance(node, ast.Assign):
+                names = {getattr(target, "id", None) for target in ast.walk(node.targets[0])}
+                values = (node.value.elts if isinstance(node.value, ast.Tuple) else [node.value]) if names & {"reason", "hint", "after_grace"} else []
+            elif isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None)) in ("transition", "RunError", "RunCancelled"):
+                values = node.args[:1] + [k.value for k in node.keywords if k.arg in ("reason", "message", "hint")]
+            found += [text for value in values for text in _texts(value)]
+    notes = ["", "; the best checkpoint so far is kept as artifact checkpoint-best", "; no usable checkpoint had been saved yet"]
+    found = [re.sub(r"(?<=[a-z])7$", note, text).replace(": 7", ": stopped before training batch 7 of 9" + note) for text in found for note in notes]
+    # an exception from elsewhere keeps its class and its text
+    found = [text for text in found if not re.match(r"7: ", text)]
+    english = [text for text in found if re.search("[a-z]{3,} [a-z]{3,}", localize(text, "zh").replace("artifact checkpoint-best", ""))]
+    assert len(found) > 60 and english == []
+    assert localize("service shut down while the run was in progress: stopped before training batch 7 of 9" + notes[1], "zh") == \
+        "服务在实验运行期间关闭：在第 7 / 9 个训练批次之前停止；目前最佳的检查点保存为 artifact checkpoint-best"
+
+
 def test_notes_of_signals_and_metrics_are_translated():
     """Studio shows these under a generated or uploaded signal and next to a metric."""
     root = Path(opendpd.__file__).parent
@@ -143,10 +181,12 @@ def test_the_progress_of_an_arena_evaluation_is_translated():
 @pytest.mark.parametrize("change", [
     {"training": {"epochs": 0}}, {"training": {"epochs": 1.5}}, {"training": {"epochs": "many"}}, {"training": {"learning_rate": -1}},
     {"training": {"loss": "huber"}}, {"training": {"dropout": 1}}, {"task": "train"}, {"execution": {"device": "tpu"}}, {"dataset": {}},
+    {"training": {"lr_end": 1}}, {"task": "train_dpd"},
 ])
 def test_schema_errors_are_translated(change):
     config = {"task": "train_pa", "dataset": {"id": "DPA_200MHz"}, "model": {"key": "gru"}} | change
     issues = validate(config).errors
     assert issues
     for issue in issues:
-        assert localize(issue.message, "zh") != issue.message
+        assert localize(issue.message, "zh") != localize(issue.message, "en")
+        assert not localize(issue.message, "en").startswith("Value error")
