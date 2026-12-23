@@ -13,7 +13,8 @@ Parameters, state dicts and results are those of the original module, up to floa
 * MPS: least-squares models need float64, ``gmp`` concatenates float with complex, and the GRU family has no native
   kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``). An LSTM has one, but without gradients
   ``backbones/metal_lstm.py`` is several times faster. PyTorch 2.13 also needs another product for the gradient of a
-  linear layer, see ``prepare_mps``.
+  linear layer. Some PyTorch 2.16 MPS runners omit the bias of a fused linear operator, so biased layers
+  add it explicitly. See ``prepare_mps``.
 """
 
 from __future__ import annotations
@@ -140,7 +141,7 @@ def adapt(net: nn.Module, device) -> nn.Module:
             _replace(module, _on_cpu)
         elif name == ("backbones.gmp", "GMP"):
             _replace(module, _gmp_forward)
-        elif type(module) is nn.Linear and LINEAR_IGNORES_METAL:
+        elif type(module) is nn.Linear and (LINEAR_IGNORES_METAL or module.bias is not None):
             _replace(module, _linear_forward)
         elif type(module) is nn.GRU:
             _replace(module, _gru_forward)

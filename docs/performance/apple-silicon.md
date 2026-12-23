@@ -66,6 +66,7 @@ python scripts/benchmark_devices.py --json result.json
 
 - The kernels were developed and measured on one machine with an M6. Other Apple GPUs are untested; the automated tests cover correctness wherever they run.
 - `PYTORCH_MPS_PREFER_METAL=1` is set before the first matrix product unless you set it yourself. Without it, a model with 3 or 4 hidden units and the default batch never returns from Apple's matrix product. PyTorch 2.13 ignores the variable in the backward pass of a linear layer; OpenDPD avoids that operation there, except in quantised layers.
+- On a hosted Mac running PyTorch 2.16, some linear layers returned the product without their trained bias. OpenDPD computes the product and adds each bias explicitly on MPS.
 - PyTorch 2.16.0 on a Mac's CPU cannot evaluate an LSTM on a single sequence, nor a depthwise convolution over more than 32,769 samples. OpenDPD avoids both until PyTorch releases the upstream fixes.
 - Do not add `non_blocking=True` to transfers between the CPU and MPS: the copy may read memory that has already been overwritten.
 - The DPD Arena trains on the CPU on a Mac.

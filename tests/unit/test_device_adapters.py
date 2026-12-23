@@ -186,7 +186,7 @@ def test_linear_layers_get_their_gradient_from_a_plain_product_where_pytorch_nee
     """PyTorch 2.13, the lowest supported version, never returned from the gradient of a width-4 output layer on MPS."""
     reference = torch.nn.Linear(4, 2, bias=bias)
     monkeypatch.setattr(device_adapters, "LINEAR_IGNORES_METAL", False)
-    assert "forward" not in vars(adapt(copy.deepcopy(reference), "mps"))
+    assert ("forward" in vars(adapt(copy.deepcopy(reference), "mps"))) == bias
     monkeypatch.setattr(device_adapters, "LINEAR_IGNORES_METAL", True)
     moved = adapt(copy.deepcopy(reference), "mps")
     assert "forward" in vars(moved) and moved.state_dict().keys() == reference.state_dict().keys()
@@ -196,6 +196,21 @@ def test_linear_layers_get_their_gradient_from_a_plain_product_where_pytorch_nee
     assert torch.allclose(moved(x), reference(x))
     for p, q in zip(moved.parameters(), reference.parameters()):
         assert torch.allclose(p.grad, q.grad, rtol=1e-5)
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param("mps", marks=needs_mps)])
+def test_mps_adapter_preserves_a_nonzero_linear_bias_and_its_gradient(device, monkeypatch):
+    # A recurrent projection can acquire a bias during training even if it starts at zero.
+    monkeypatch.setattr(device_adapters, "LINEAR_IGNORES_METAL", False)
+    layer = torch.nn.Linear(8, 2).to(device)
+    with torch.no_grad():
+        layer.bias.copy_(torch.tensor([0.125, -0.25], device=device))
+    moved = adapt(layer, "mps")
+    assert "forward" in vars(moved)
+    out = moved(torch.zeros(4, 60, 8, device=device))
+    torch.testing.assert_close(out.cpu(), torch.tensor([0.125, -0.25]).expand_as(out), rtol=0, atol=0)
+    out.sum().backward()
+    torch.testing.assert_close(moved.bias.grad.cpu(), torch.tensor([240., 240.]), rtol=0, atol=0)
 
 
 def test_a_matrix_backend_chosen_by_the_user_is_kept(monkeypatch):
