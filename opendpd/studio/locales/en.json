@@ -492,7 +492,7 @@
   "failed": "Failed",
   "false": "false",
   "features / nonlinearities": "features / nonlinearities",
-  "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg": "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg",
+  "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N": "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N",
   "fill the signal metadata in the dataset manifest": "fill the signal metadata in the dataset manifest",
   "fit": "Least-squares fit",
   "fix the listed fields; nothing was started": "fix the listed fields; nothing was started",

@@ -492,7 +492,7 @@
   "failed": "失败",
   "false": "否",
   "features / nonlinearities": "特征／非线性函数",
-  "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg": "在 Studio 的“编辑元数据”中填写 nperseg，或使用 --nperseg 重新导入数据",
+  "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N": "在 Studio 的“编辑元数据”中填写 nperseg，或运行 opendpd datasets edit ID --nperseg N",
   "fill the signal metadata in the dataset manifest": "在数据集清单中补全信号元数据",
   "fit": "最小二乘拟合",
   "fix the listed fields; nothing was started": "请修正列出的字段；尚未启动任何任务",

@@ -124,6 +124,10 @@ def test_the_check_recomputes_every_package_in_a_fresh_workspace_and_catches_an_
     bad = lb.recompute(edited, path.parent, by="Reviewer", kind="external", workspace=tmp_path / "fresh2")
     assert not bad.within_tolerance and bad.max_abs_delta == pytest.approx(0.5)
     assert not lb.check(edited, path.parent, recomputation=bad).passed
+    assert "rounds differently" not in bad.note
+    data["result"]["resources"]["device"] = "mps"             # the limit stays; the note names a likely reason
+    other = lb.recompute(SubmissionCard.model_validate(data), path.parent, by="Reviewer", kind="external", workspace=tmp_path / "fresh3")
+    assert not other.within_tolerance and "trained on mps, re-scored on cpu: an accelerator rounds differently" in other.note
     # a package that is not the card's is caught before any recomputation
     data = card.model_dump(mode="json")
     data["packages"][0]["sha256"] = "0" * 64

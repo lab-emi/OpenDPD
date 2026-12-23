@@ -492,7 +492,7 @@
   "failed": "Fehlgeschlagen",
   "false": "nein",
   "features / nonlinearities": "Merkmale / Nichtlinearitäten",
-  "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg": "nperseg in Studio unter „Metadaten bearbeiten“ eintragen oder die Daten mit --nperseg erneut importieren",
+  "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N": "nperseg in Studio unter „Metadaten bearbeiten“ eintragen oder mit opendpd datasets edit ID --nperseg N setzen",
   "fill the signal metadata in the dataset manifest": "Signalmetadaten im Dataset-Manifest ergänzen",
   "fit": "Kleinste-Quadrate-Anpassung",
   "fix the listed fields; nothing was started": "Korrigieren Sie die genannten Felder; es wurde nichts gestartet",

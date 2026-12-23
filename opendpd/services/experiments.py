@@ -198,7 +198,7 @@ def _data_problem(ws: Workspace, config: ExperimentConfig, manifest: DatasetMani
             in_folder = manifest.source.kind == DatasetSourceKind.legacy_dir_import
             return ConfigIssue("dataset.id", f"dataset '{name}' has no PSD segment length (nperseg); training and evaluation need it",
                                hint="add nperseg to the spec.json of the split folder and import it again" if in_folder else
-                               "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg")
+                               "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N")
     try:
         bad, input_zero, output_zero = scan_samples(ws, name, version)
     except (OSError, ValueError) as err:

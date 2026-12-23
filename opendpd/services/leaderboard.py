@@ -178,6 +178,7 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
         workspace = Path(tmp)
     ws = Workspace.open_or_create(Path(workspace))
     deltas: List[float] = []
+    devices = {card.result.resources.device}
     notes: List[str] = _aggregate_problems(card)
     try:
         for ref in card.packages:
@@ -190,6 +191,7 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
                                      note=f"package {ref.path}: dataset '{report.dataset_id}' is not in the package and not "
                                           f"available here ({'; '.join(report.missing)})")
             result = evaluate_run(ws, ref.run_id, card.result.metric_profile_id)
+            devices.add(result.device)
             got = {m.name: m.value for m in result.metrics}
             for name in sorted({*seed.metrics, *got}):
                 expected, value = seed.metrics.get(name), got.get(name)
@@ -209,6 +211,9 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
     note = (f"{len(card.packages)} package(s) imported into a fresh workspace and re-scored under "
             f"{card.result.metric_profile_id}; max |delta| {worst:.3g} dB against the card"
             if worst is not None else "nothing could be compared") + ("; " + "; ".join(notes) if notes else "")
+    if worst is not None and worst > RECOMPUTE_TOLERANCE and devices != {"cpu"}:
+        note += (f"; trained on {card.result.resources.device}, re-scored on {result.device}: an accelerator rounds differently "
+                 "from the CPU and from other versions of its kernels, usually by less than 1e-5 dB")
     return Recomputation(by=by, kind=kind, within_tolerance=within, max_abs_delta=worst, note=note)
 
 

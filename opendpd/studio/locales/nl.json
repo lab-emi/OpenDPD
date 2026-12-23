@@ -492,7 +492,7 @@
   "failed": "Mislukt",
   "false": "nee",
   "features / nonlinearities": "kenmerken / niet-lineariteiten",
-  "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg": "vul nperseg in bij Metagegevens bewerken in Studio, of importeer de gegevens opnieuw met --nperseg",
+  "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N": "vul nperseg in bij Metagegevens bewerken in Studio, of met opendpd datasets edit ID --nperseg N",
   "fill the signal metadata in the dataset manifest": "vul de signaalmetadata in het datasetmanifest in",
   "fit": "Kleinste-kwadratenaanpassing",
   "fix the listed fields; nothing was started": "corrigeer de genoemde velden; er is niets gestart",

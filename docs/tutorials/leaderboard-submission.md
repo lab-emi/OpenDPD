@@ -46,6 +46,11 @@ marked as not established); `data` warns when the data is not public;
 the board, failures block. Send the directory to the maintainers as the
 leaderboard README says.
 
+A run trained on a GPU reproduces to `1e-6` dB only on the same kind of GPU
+and with the same version of the kernels. Elsewhere it can differ by a few
+`1e-6` dB and fail this check. A submission trained on the CPU does not have
+this problem.
+
 ## 3. Seed a board version (maintainer)
 
 A version starts from a hash-bound benchmark-v1 report; its entries are the

@@ -492,7 +492,7 @@
   "failed": "失敗",
   "false": "いいえ",
   "features / nonlinearities": "特徴量／非線形関数",
-  "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg": "Studio の「メタデータを編集」で nperseg を入力するか、--nperseg を付けてデータを再インポートしてください",
+  "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N": "Studio の「メタデータを編集」で nperseg を入力するか、opendpd datasets edit ID --nperseg N を実行してください",
   "fill the signal metadata in the dataset manifest": "データセットのマニフェストに信号メタデータを入力してください",
   "fit": "最小二乗フィット",
   "fix the listed fields; nothing was started": "表示された項目を修正してください。何も開始されていません",

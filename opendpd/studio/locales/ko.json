@@ -492,7 +492,7 @@
   "failed": "실패",
   "false": "아니요",
   "features / nonlinearities": "특징 / 비선형 함수",
-  "fill in nperseg under Edit metadata in Studio, or import the data again with --nperseg": "Studio의 메타데이터 편집에서 nperseg를 입력하거나 --nperseg로 데이터를 다시 가져오세요",
+  "fill in nperseg under Edit metadata in Studio, or with opendpd datasets edit ID --nperseg N": "Studio의 메타데이터 편집에서 nperseg를 입력하거나 opendpd datasets edit ID --nperseg N을 실행하세요",
   "fill the signal metadata in the dataset manifest": "데이터셋 매니페스트에 신호 메타데이터를 입력하세요",
   "fit": "최소제곱 피팅",
   "fix the listed fields; nothing was started": "표시된 항목을 수정하세요. 시작된 작업은 없습니다",
