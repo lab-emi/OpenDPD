@@ -1,5 +1,8 @@
 """Executable uploads, shape errors, resource bombs and fake approvals fail closed."""
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 import torch
@@ -41,6 +44,34 @@ def test_no_upload_side_effects_and_bounded_file_names(tmp_path):
     for source in (b'', b'#' * 32769, b'\xff', b'\x00', b'BACKBONE = ' + b'[' * 3000):
         with pytest.raises(TemplateError):
             scan_source(source)
+
+
+def test_nested_source_up_to_the_size_limit_never_crashes_the_interpreter():
+    """How deep ast.parse and json.loads go, and how they stop, changes with every Python version; a child process shows a crash."""
+    probe = """
+import threading
+from opendpd.core.backbone_template import MAX_SOURCE_BYTES, TemplateError, parse_definition, scan_source
+def refused(check, text):
+    try:
+        check(text)
+    except TemplateError:
+        return True
+def probe():
+    for unit in ("-", "not ", "1**", "1+", "lambda:", "1 if 1 else ", "[", "{1:", "(a:=", "a."):
+        assert refused(scan_source, ("BACKBONE = " + unit * (MAX_SOURCE_BYTES // len(unit)))[:MAX_SOURCE_BYTES - 1].encode() + b"1"), unit
+    for tail in ("()", "[0]", ".a"):
+        assert refused(scan_source, ("BACKBONE = a" + tail * (MAX_SOURCE_BYTES // len(tail) - 9)).encode()), tail
+    for opening, closing in ("[]", ('{"a":', "}")):
+        depth = MAX_SOURCE_BYTES // len(opening + closing) - 1
+        assert refused(parse_definition, opening * depth + "1" + closing * depth), opening
+probe()
+thread = threading.Thread(target=probe)
+thread.start()
+thread.join()
+print("done")
+"""
+    result = subprocess.run([sys.executable, "-c", probe], cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and result.stdout == "done\n" and not result.stderr, result.stderr
 
 
 def test_template_graph_is_canonical_and_registry_rejects_json_bypass():
