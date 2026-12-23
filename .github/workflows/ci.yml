@@ -185,7 +185,7 @@ jobs:
           if [ "$usable" != yes ]; then
             echo "::notice title=MPS not covered::This runner cannot allocate on MPS; the Metal kernel tests were skipped."
           fi
-          uv run --no-project --python .venv python -m pytest tests/unit/test_metal_rnn.py tests/unit/test_device_adapters.py tests/unit/test_devices.py -q -rs
+          uv run --no-project --python .venv python -m pytest tests/unit/test_metal_rnn.py tests/unit/test_device_adapters.py tests/unit/test_devices.py tests/test_device_pipeline.py tests/integration/test_ilc_runs.py -q -rs
       - name: Real browser fallback remains reachable
         run: uv run --no-project --python .venv python -m pytest tests/integration/test_launcher_browser_fallback.py -q
 

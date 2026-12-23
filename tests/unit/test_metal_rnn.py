@@ -28,7 +28,7 @@ def run(net, inputs, cotangents, dtype, device):
     return outs + [t.grad for t in leaves] + [p.grad for p in net.parameters()]
 
 
-def assert_close(actual, expected, tolerance=5e-6):
+def assert_close(actual, expected, tolerance=2e-6):
     assert len(actual) == len(expected)
     for a, e in zip(actual, expected):
         assert (a is None) == (e is None)
@@ -117,7 +117,8 @@ def test_split_dispatches_give_the_result_of_a_single_one(monkeypatch, kind, bat
         monkeypatch.setattr(metal_gru, "MAX_GRADIENT_FLOATS", 60 * 30 * (5 * hidden + 6))
     split = run(fused, *data, torch.float32, "mps")
     assert torch.equal(split[0], whole[0])
-    assert_close(split, [None if t is None else t.cpu() for t in whole])
+    # Both sides are single precision and add the parameter gradients in another order.
+    assert_close(split, [None if t is None else t.cpu() for t in whole], 5e-6)
     expected = []
     for backward in (False, True):
         size = metal_gru.span_steps(batch, 6, hidden, backward)
