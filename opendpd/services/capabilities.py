@@ -55,7 +55,8 @@ def runs_well_on(device: str, model: str, *, quantized: bool = False) -> bool:
     if device == "cpu":
         return True
     try:
-        if get_model(model).training_method != "gradient":            # solved and applied by NumPy
+        descriptor = get_model(model)
+        if descriptor.training_method != "gradient" or descriptor.weights_from:     # solved by NumPy; streamed on the CPU
             return False
     except RegistryError:
         return False

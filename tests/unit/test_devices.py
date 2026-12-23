@@ -100,6 +100,8 @@ def test_nonzero_gpu_reaches_legacy_parser_and_project(tmp_path, monkeypatch):
     ("cuda", ["pgjanet"], {}, "cuda"),
     ("cuda", ["gmp_ls"], {}, "cpu"),
     ("cpu", ["gru"], {}, "cpu"),
+    ("mps", ["gru_stream"], {}, "cpu"),                         # submission refuses any other device for a streaming variant
+    ("cuda", ["gmp_stream"], {}, "cpu"),
 ])
 def test_recommended_device_depends_on_every_model_of_the_run(detected, models, options, expected):
     found = {"cuda": {"detected": detected == "cuda", "count": 1}, "mps": {"detected": detected == "mps"}}
