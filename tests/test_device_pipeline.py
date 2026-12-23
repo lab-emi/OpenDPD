@@ -92,3 +92,16 @@ def test_the_command_line_does_not_ask_for_an_accelerator_that_is_missing(monkey
 
     monkeypatch.setattr(sys, "argv", ["main.py", "--dataset_name", SMOKE_DATASET])
     assert get_arguments().accelerator == "auto"
+
+
+def test_plots_do_not_change_the_training(tmp_path, monkeypatch):
+    """Reading the plot inputs used to draw from the generator that orders the training frames."""
+    losses = []
+    for plot in ({}, dict(plot=True, plot_every=100)):
+        folder = tmp_path / str(len(losses))
+        folder.mkdir()
+        monkeypatch.chdir(folder)
+        opendpd.train_pa(SMOKE_DATASET, **PA, **RUN, **plot, accelerator="cpu")
+        (path,) = glob.glob(f"log/{SMOKE_DATASET}/train_pa/**/history/*.csv", recursive=True)
+        losses.append(pd.read_csv(path)["TRAIN_LOSS"].iloc[-1])
+    assert losses[0] == losses[1]

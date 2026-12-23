@@ -60,10 +60,11 @@ def main(proj: Project):
         # Extract raw input data from val/test loaders for plotting
         import torch
         import numpy as np
-        if proj.eval_val:
-            input_data_val = np.concatenate([b[0].numpy() for b in val_loader], axis=0)
-        if proj.eval_test:
-            input_data_test = np.concatenate([b[0].numpy() for b in test_loader], axis=0)
+        with torch.random.fork_rng(devices=[]):          # a loader draws a number when it starts: --plot must not change the training
+            if proj.eval_val:
+                input_data_val = np.concatenate([b[0].numpy() for b in val_loader], axis=0)
+            if proj.eval_test:
+                input_data_test = np.concatenate([b[0].numpy() for b in test_loader], axis=0)
         # Load full dataset for APA constellation plotting
         if needs_full_seq_constellation(proj.dataset_name):
             full_input_iq, full_output_iq = load_full_dataset_iq(proj.dataset_name, getattr(proj, 'dataset_path', None))
