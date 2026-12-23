@@ -25,15 +25,16 @@ def _print_json(data) -> None:
 
 def cmd_models(args) -> int:
     from opendpd.core.registry import list_models
+    from opendpd.services.capabilities import model_info
 
     models = list_models()
     if args.json:
-        _print_json([m.to_dict() for m in models])
+        _print_json([model_info(m) for m in models])
         return 0
-    print(f"{'key':<16} {'status':<13} {'roles':<8} {'tested on':<10} look-ahead  display name")
+    print(f"{'key':<16} {'status':<13} {'roles':<8} {'tested on':<13} look-ahead  display name")
     for m in models:
         la = "n/a" if m.lookahead_samples is None else str(m.lookahead_samples)
-        print(f"{m.key:<16} {m.status:<13} {'/'.join(m.roles):<8} {','.join(m.devices_tested):<10} {la:<11} {m.display_name}")
+        print(f"{m.key:<16} {m.status:<13} {'/'.join(m.roles):<8} {','.join(model_info(m)['devices_tested']):<13} {la:<11} {m.display_name}")
     return 0
 
 

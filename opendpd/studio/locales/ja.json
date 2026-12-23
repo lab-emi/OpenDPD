@@ -566,6 +566,7 @@
   "model '{model}' cannot be used as {role}": "モデル '{model}' は {role} として使用できません",
   "model '{model}' has no parameter '{parameter}'": "モデル '{model}' にパラメータ '{parameter}' はありません",
   "model '{model}' has no recorded test evidence on {device} (tested: {tested})": "モデル '{model}' の {device} でのテスト記録はありません（テスト済み：{tested}）",
+  "model '{model}' is fitted and applied on the CPU in double precision; {device} only runs the other models of the chain": "モデル '{model}' は CPU 上で倍精度で当てはめ・計算されます。{device} はチェーン内の他のモデルのみを実行します",
   "model '{model}' is a streaming variant that executes the weights of '{source}'; it is not trained": "モデル '{model}' は '{source}' の重みを実行するストリーミング版であり、学習の対象ではありません",
   "model '{model}' is fitted by least squares and has no initial weights": "モデル '{model}' は最小二乗法でフィットするため、初期重みがありません",
   "model '{model}' is fitted by least squares; quantisation-aware training does not apply": "モデル '{model}' は最小二乗法でフィットするため、量子化考慮学習は適用されません",

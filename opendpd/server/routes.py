@@ -170,15 +170,16 @@ def settings_put(body: WorkspaceSettings, request: Request):
 def capabilities(request: Request):
     detected = getattr(request.app.state, "device_detector", capabilities_service.detect_devices)()
     models = list_models()
+    tested = {m.key: capabilities_service.model_info(m)["devices_tested"] for m in models}
     devices = [DeviceInfo(device="cpu", detected=True, count=1,
-                          tested_models=[m.key for m in models if "cpu" in m.devices_tested],
+                          tested_models=[key for key, on in tested.items() if "cpu" in on],
                           recommended_models=[m.key for m in models])]
     for dev in ("cuda", "mps"):
         d = detected.get(dev, {})
         devices.append(DeviceInfo(device=dev, detected=bool(d.get("detected")), name=d.get("name"),
                                   count=int(d.get("count", 1 if d.get("detected") else 0)),
                                   instances=d.get("instances", []),
-                                  tested_models=[m.key for m in models if dev in m.devices_tested],
+                                  tested_models=[key for key, on in tested.items() if dev in on],
                                   recommended_models=[m.key for m in models
                                                       if capabilities_service.runs_well_on(dev, m.key)]))
     return Capabilities(version=__version__, devices=devices,
@@ -196,7 +197,7 @@ def capabilities(request: Request):
 
 @router.get("/models", response_model=List[ModelInfo], tags=["system"], dependencies=[Depends(require_session)])
 def models():
-    return [m.to_dict() for m in list_models()]
+    return [capabilities_service.model_info(m) for m in list_models()]
 
 
 @router.get("/recipes", response_model=List[RecipeInfo], tags=["system"], dependencies=[Depends(require_session)])

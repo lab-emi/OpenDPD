@@ -566,6 +566,7 @@
   "model '{model}' cannot be used as {role}": "le modèle '{model}' ne peut pas servir de {role}",
   "model '{model}' has no parameter '{parameter}'": "le modèle '{model}' n’a pas de paramètre '{parameter}'",
   "model '{model}' has no recorded test evidence on {device} (tested: {tested})": "aucun test enregistré du modèle '{model}' sur {device} (testé : {tested})",
+  "model '{model}' is fitted and applied on the CPU in double precision; {device} only runs the other models of the chain": "le modèle '{model}' est ajusté et appliqué sur le CPU en double précision ; {device} n'exécute que les autres modèles de la chaîne",
   "model '{model}' is a streaming variant that executes the weights of '{source}'; it is not trained": "le modèle '{model}' est une variante streaming qui exécute les poids de '{source}' ; il ne s’entraîne pas",
   "model '{model}' is fitted by least squares and has no initial weights": "le modèle '{model}' est ajusté par moindres carrés et n’a pas de poids initiaux",
   "model '{model}' is fitted by least squares; quantisation-aware training does not apply": "le modèle '{model}' est ajusté par moindres carrés ; l’entraînement avec quantification ne s’applique pas",

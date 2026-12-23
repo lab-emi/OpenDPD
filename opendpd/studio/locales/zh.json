@@ -566,6 +566,7 @@
   "model '{model}' cannot be used as {role}": "模型 '{model}' 不能用作 {role}",
   "model '{model}' has no parameter '{parameter}'": "模型 '{model}' 没有参数 '{parameter}'",
   "model '{model}' has no recorded test evidence on {device} (tested: {tested})": "模型 '{model}' 在 {device} 上没有已记录的测试证据（已测试：{tested}）",
+  "model '{model}' is fitted and applied on the CPU in double precision; {device} only runs the other models of the chain": "模型 '{model}' 在 CPU 上以双精度拟合和计算；{device} 只运行信号链中的其他模型",
   "model '{model}' is a streaming variant that executes the weights of '{source}'; it is not trained": "模型 '{model}' 是执行 '{source}' 权重的流式变体，不能直接训练",
   "model '{model}' is fitted by least squares and has no initial weights": "模型 '{model}' 采用最小二乘拟合，没有初始权重",
   "model '{model}' is fitted by least squares; quantisation-aware training does not apply": "模型 '{model}' 采用最小二乘拟合，不适用量化感知训练",

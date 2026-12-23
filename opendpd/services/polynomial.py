@@ -200,12 +200,15 @@ def apply_run(ws: Workspace, run_dir: Path, resolved: ResolvedExperimentConfig, 
 
 def fit_limitations(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig) -> List[str]:
     """What a result must say about a least-squares baseline (read from the fit record of the fitting run)."""
+    from opendpd.services.config import least_squares_device_note
     from opendpd.services.workspace import read_json
 
+    device = resolved.execution.device
+    where = [least_squares_device_note(resolved.model.key, device)] if device != "cpu" else []
     source = resolved.dpd_reference.run_id if resolved.task == TaskType.run_dpd else run_id
     path = ws.run_dir(source) / FIT_FILE
     if not path.exists():
-        return ["least-squares baseline without a fit record"]
+        return [*where, "least-squares baseline without a fit record"]
     fit = read_json(path)
     d = fit["diagnostics"]
     out = [f"least-squares fit: rank {d['rank']} of {d['n_coefficients']} coefficients retained "
@@ -213,4 +216,4 @@ def fit_limitations(ws: Workspace, run_id: str, resolved: ResolvedExperimentConf
            f"train residual {d['train_nmse_db']:.2f} dB; deterministic, no seed or epochs"]
     if fit["role"] == "dpd":
         out.append(fit["method"])
-    return out
+    return out + where

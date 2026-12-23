@@ -566,6 +566,7 @@
   "model '{model}' cannot be used as {role}": "model '{model}' kan niet als {role} worden gebruikt",
   "model '{model}' has no parameter '{parameter}'": "model '{model}' heeft geen parameter '{parameter}'",
   "model '{model}' has no recorded test evidence on {device} (tested: {tested})": "voor model '{model}' is geen testbewijs vastgelegd op {device} (getest: {tested})",
+  "model '{model}' is fitted and applied on the CPU in double precision; {device} only runs the other models of the chain": "model '{model}' wordt op de CPU in dubbele precisie gefit en toegepast; {device} voert alleen de andere modellen van de keten uit",
   "model '{model}' is a streaming variant that executes the weights of '{source}'; it is not trained": "model '{model}' is een streamingvariant die de gewichten van '{source}' uitvoert; dit model wordt niet getraind",
   "model '{model}' is fitted by least squares and has no initial weights": "model '{model}' wordt met kleinste kwadraten gefit en heeft geen beginwaarden voor de gewichten",
   "model '{model}' is fitted by least squares; quantisation-aware training does not apply": "model '{model}' wordt met kleinste kwadraten gefit; quantisatiebewuste training is niet van toepassing",

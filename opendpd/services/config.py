@@ -13,6 +13,7 @@ from opendpd import __version__
 from opendpd.core.metric_profiles import PROFILES
 from opendpd.core.registry import RegistryError, get_model, validate_parameters
 from opendpd.schemas import SCHEMA_VERSION, ExperimentConfig, ResolvedExperimentConfig, ResolutionInfo, TaskType
+from opendpd.services.capabilities import model_info
 
 RESOLVER_VERSION = "config-resolver-v1"
 
@@ -99,6 +100,11 @@ def validate(config_data: Any, warnings: Optional[List[ConfigIssue]] = None) -> 
     except ConfigError as err:
         report.errors.extend(err.issues)
     return report
+
+
+def least_squares_device_note(model: str, device: str) -> str:
+    return (f"model '{model}' is fitted and applied on the CPU in double precision; "
+            f"{device} only runs the other models of the chain")
 
 
 def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = None) -> ResolvedExperimentConfig:
@@ -188,10 +194,13 @@ def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = No
         warn.append(ConfigIssue("quantization", "software fake quantization: FP32 feature extraction and simulation arithmetic remain; this is not a fully integer hardware implementation"))
     if quant and quant.pretrained_run_id and not quant.enabled:
         issues.append(ConfigIssue("quantization.pretrained_run_id", "pretrained_run_id requires enabled QAT", "remove the unused reference or enable QAT"))
-    if model is not None and config.execution.device not in model.devices_tested:
+    tested = model_info(model)["devices_tested"] if model is not None else [config.execution.device]
+    if least_squares and config.execution.device != "cpu":
+        warn.append(ConfigIssue("execution.device", least_squares_device_note(config.model.key, config.execution.device)))
+    elif config.execution.device not in tested:
         warn.append(ConfigIssue("execution.device",
                                 f"model '{config.model.key}' has no recorded test evidence on "
-                                f"{config.execution.device} (tested: {', '.join(model.devices_tested)})"))
+                                f"{config.execution.device} (tested: {', '.join(tested)})"))
 
     if issues:
         raise ConfigError(issues)

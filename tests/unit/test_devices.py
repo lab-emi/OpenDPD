@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from opendpd.runtime.supervisor import Supervisor
-from opendpd.schemas import ExecutionConfig
+from opendpd.schemas import ExecutionConfig, ModelSpec
 from opendpd.schemas.examples import experiment_train_pa_smoke
 from opendpd.services import capabilities
 from opendpd.services.config import resolve
@@ -123,3 +123,22 @@ def test_mps_check_reports_a_hang_and_a_failure(monkeypatch):
 @pytest.mark.skipif(not mps_usable(), reason="needs an Apple GPU")
 def test_mps_check_passes_here():
     assert capabilities.check_mps() is None
+
+
+def test_the_mps_tests_count_as_evidence_and_a_fit_says_where_it_is_computed():
+    """The registry text is frozen with the Arena, so the models covered by the MPS tests are added when it is shown."""
+    from opendpd.core.registry import list_models
+
+    shown = {m.key: capabilities.model_info(m) for m in list_models()}
+    assert "mps" in shown["tres_gru"]["devices_tested"] and "test_device_adapters" in shown["tres_gru"]["evidence"]
+    for key in ("mp_ls", "gru_stream"):                          # solved by NumPy; streamed on the CPU
+        assert "mps" not in shown[key]["devices_tested"]
+
+    def warnings(model, **parameters):
+        config = experiment_train_pa_smoke()
+        config.model = ModelSpec(key=model, parameters=parameters)
+        config.execution = ExecutionConfig(device="mps")
+        return " ".join(resolve(config).resolution.warnings)
+
+    assert "execution.device" not in warnings("tres_gru")
+    assert "'mp_ls' is fitted and applied on the CPU in double precision; mps only runs" in warnings("mp_ls")

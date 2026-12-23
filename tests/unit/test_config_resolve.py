@@ -75,12 +75,13 @@ def test_unknown_profile_is_rejected():
 
 def test_warnings_for_smoke_length_and_untested_device():
     data = experiment_train_pa_smoke().model_dump()
-    data["execution"]["device"] = "mps"
+    data["model"] = {"key": "tres_gru"}                  # its recorded evidence is from CUDA and MPS
+    data["execution"]["device"] = "cpu"
     report = validate(data)
     assert report.ok
     fields = {w.field for w in report.warnings}
     assert {"training.epochs", "execution.device"} <= fields
-    assert any("mps" in w for w in report.resolved.resolution.warnings)
+    assert any("no recorded test evidence on cpu" in w for w in report.resolved.resolution.warnings)
 
 
 def test_training_without_validation_is_refused_before_it_starts():

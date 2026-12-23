@@ -566,6 +566,7 @@
   "model '{model}' cannot be used as {role}": "모델 '{model}'은(는) {role}(으)로 사용할 수 없습니다",
   "model '{model}' has no parameter '{parameter}'": "모델 '{model}'에 파라미터 '{parameter}'이(가) 없습니다",
   "model '{model}' has no recorded test evidence on {device} (tested: {tested})": "모델 '{model}'의 {device} 테스트 기록이 없습니다(테스트 완료: {tested})",
+  "model '{model}' is fitted and applied on the CPU in double precision; {device} only runs the other models of the chain": "모델 '{model}'은(는) CPU에서 배정밀도로 피팅 및 적용됩니다. {device}는 체인의 다른 모델만 실행합니다",
   "model '{model}' is a streaming variant that executes the weights of '{source}'; it is not trained": "모델 '{model}'은(는) '{source}'의 가중치를 실행하는 스트리밍 변형이며 학습 대상이 아닙니다",
   "model '{model}' is fitted by least squares and has no initial weights": "모델 '{model}'은(는) 최소제곱으로 피팅하므로 초기 가중치가 없습니다",
   "model '{model}' is fitted by least squares; quantisation-aware training does not apply": "모델 '{model}'은(는) 최소제곱으로 피팅하므로 양자화 인식 학습이 적용되지 않습니다",

@@ -1,4 +1,4 @@
-"""What this machine can run: detected accelerators (never "tested", that is the registry's word)."""
+"""What this machine can run: detected accelerators, and the devices each model has been tested on."""
 
 from __future__ import annotations
 
@@ -11,6 +11,24 @@ _device_cache: Dict[str, Any] = {}
 # LSTM has a native Metal kernel and the GRU family a fused one (backbones/metal_gru.py, metal_deltagru.py).
 STEPWISE_MODELS = frozenset({"apnrru", "bojanet", "deltajanet", "dvrjanet", "pgjanet"})
 FUSED_MODELS = frozenset({"gru", "dgru", "qgru", "qgru_amp1", "tres_gru", "tres_deltagru", "deltagru"})
+
+
+MPS_EVIDENCE = "tests/unit/test_device_adapters.py (MPS)"
+
+
+def covered_on_mps(model) -> bool:
+    """The models whose outputs and gradients ``MPS_EVIDENCE`` compares with the CPU. The registry cannot say so: its
+    text is part of the DPD Arena fingerprint, and a change there would invalidate every official score."""
+    return model.training_method == "gradient" and not model.weights_from
+
+
+def model_info(model) -> Dict[str, Any]:
+    """A registry entry for the command line, the API and Studio, completed with the MPS tests."""
+    info = model.to_dict()
+    if covered_on_mps(model) and "mps" not in info["devices_tested"]:
+        info["devices_tested"] = [*info["devices_tested"], "mps"]
+        info["evidence"] = "; ".join(filter(None, (info["evidence"], MPS_EVIDENCE)))
+    return info
 
 
 def detect_devices() -> Dict[str, Any]:

@@ -250,10 +250,11 @@ class PublicBoundary:
                 return
             if path in {"/models", "/recipes"}:
                 from opendpd.core.registry import list_models
+                from opendpd.services.capabilities import model_info
                 from opendpd.services.recipes import list_recipes
                 models = [m for m in list_models() if (m.status == "supported" and m.training_method == "gradient") or m.key in {"ilc_dpd", "user_template", "mp_ls", "gmp_ls"}]
                 keys = {m.key for m in models}
-                payload = [m.to_dict() for m in models] if path == "/models" else [
+                payload = [model_info(m) for m in models] if path == "/models" else [
                     r.to_dict() for r in list_recipes() if r.model.key in keys
                     and (r.model.key not in {"mp_ls", "gmp_ls"}
                          or r.recipe_id in {"pa-mp-studio-v1", "pa-gmp-studio-v1"})]

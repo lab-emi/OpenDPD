@@ -16,6 +16,7 @@ from backbones.gmp import GMP
 from models import CascadedModel, CoreModel
 from opendpd.core.polynomial import PolynomialModel, coefficient_count
 from opendpd.core.registry import list_models
+from opendpd.services.capabilities import covered_on_mps
 from opendpd.runtime import device_adapters
 from opendpd.runtime.device_adapters import adapt
 from tests.fixtures.devices import mps_usable
@@ -222,7 +223,7 @@ def test_gmp_trains_on_mps_like_on_the_cpu():
 
 
 @needs_mps
-@pytest.mark.parametrize("key", [m.key for m in list_models() if m.training_method == "gradient" and not m.weights_from])
+@pytest.mark.parametrize("key", [m.key for m in list_models() if covered_on_mps(m)])
 def test_every_trainable_model_computes_the_same_on_mps(key):
     """Outputs and gradients. Least-squares models are above; streaming variants are computed on the CPU only."""
     reference = CoreModel(2, 8, 1, key, num_dvr_units=4).train()
