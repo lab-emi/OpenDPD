@@ -130,8 +130,6 @@ def _build_net(proj, resolved: ResolvedExperimentConfig, input_size: int):
     from utils.util import count_net_params
     from opendpd.services.polynomial import is_least_squares, polynomial_module
 
-    proj.studio_strict_quantization = bool(resolved.quantization and resolved.quantization.enabled)
-
     def core(hidden: int, layers: int, backbone: str, role="PA"):
         return model.CoreModel(input_size=input_size, hidden_size=hidden, num_layers=layers, backbone_type=backbone,
                                user_definition=getattr(proj, f'{role}_user_definition', None),

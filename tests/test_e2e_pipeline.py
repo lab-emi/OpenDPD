@@ -76,8 +76,7 @@ class TestQuantizedTrainDPD:
         )
         quant_ckpts = list(save_dir.rglob("ci_quant/DPD_*.pt"))
         assert quant_ckpts, "quantized train_dpd did not save a checkpoint"
-        # The checkpoint must come from the quantized cell-based GRU, not from the float fallback
-        # that the quantization environment uses when the pretrained checkpoint cannot be loaded.
+        # The checkpoint must come from the quantized cell-based GRU, not from a float model.
         keys = torch.load(quant_ckpts[0], map_location="cpu").keys()
         assert any("rnn_cell_list" in key for key in keys), "quantization did not engage"
 

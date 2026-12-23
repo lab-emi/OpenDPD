@@ -72,7 +72,7 @@ python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --DP
 python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu --DPD_backbone qgru --quant --n_bits_w 16 --n_bits_a 16 --quant_dir_label w16a16
 ```
 
-Keep the backbone, bit widths and label consistent when applying the quantized checkpoint. For paper-specific settings use the [reproduction scripts](reproducing.md); for a checked fixed-point C99 package see [deployment export](tutorials/deployment-export.md).
+If the quantized model cannot be built, for example because the float checkpoint is missing or the backbone has no layer that can be quantized (`gmp`, `tcn`), the command stops; it does not continue with a float model. `--quant` applies to the DPD only. Keep the backbone, bit widths and label consistent when applying the quantized checkpoint. For paper-specific settings use the [reproduction scripts](reproducing.md); for a checked fixed-point C99 package see [deployment export](tutorials/deployment-export.md).
 
 ## Inspect training
 

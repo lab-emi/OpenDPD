@@ -458,7 +458,6 @@ def _prepare_inputs(ws: Workspace, run_dir: Path, resolved: ResolvedExperimentCo
     # S17 budget and warm start are executor-only attributes (read by project.py / the steps with getattr);
     # they are not legacy CLI flags, so the adapter's namespace stays exactly what `main.py` parses
     ns.train_samples = resolved.training.train_samples
-    ns.studio_strict_quantization = bool(resolved.quantization and resolved.quantization.enabled)
     ns.init_weights = None
     q = resolved.quantization
     if q and q.enabled and q.pretrained_run_id and resolved.task == TaskType.train_dpd:

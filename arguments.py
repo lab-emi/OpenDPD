@@ -152,6 +152,8 @@ def check_arguments(args):
     if 'gmp' in backbones and any(getattr(args, name) != value for name, value in GMP_FIXED.items()):
         raise UsageError("the gmp backbone is fixed at degree 5 and memory length 11; "
                          "remove --K and --gmp_memory_length")
+    if args.step == 'train_pa' and args.quant:
+        raise UsageError("--quant applies to the DPD only; train the PA without it")
     if training and not args.eval_val:
         raise UsageError("--eval_val 0 cannot be used for training: the best checkpoint and the "
                          "learning-rate schedule come from the validation metric")
