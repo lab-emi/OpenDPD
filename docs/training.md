@@ -26,7 +26,7 @@ python main.py --dataset_name DPA_200MHz --step plot --accelerator cpu
 
 For an installed core package, substitute `opendpd-cli` for `python main.py`. Use `--accelerator cuda` or `--accelerator mps` only with a working backend on your machine; a device that is not available is refused before any folder is created. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
 
-The original pipeline writes checkpoints under `save/`, logs under `log/` and predistorted I/Q CSVs under `dpd_out/`. The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
+The original pipeline writes checkpoints under `save/`, logs under `log/` and the predistorted I/Q signal to `dpd_out/<dataset>/<PA model>/[quantization label/]<DPD model>.csv`. Versions up to 2.4.3 wrote `dpd_out/[quantization label/]<DPD model>.csv`, so another dataset or PA replaced the file. The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
 
 When changing a model, keep the PA checkpoint, dataset, seed and framing settings consistent between stages. Studio and `opendpd run` validate these references for you. Query `opendpd models` for the current registry and `opendpd recipes` for preset experiments; the [model guide](tutorials/adding-a-model.md) explains how backbones are registered.
 

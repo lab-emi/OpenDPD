@@ -84,7 +84,7 @@ class TestQuantizedTrainDPD:
 class TestRunDPD:
     def test_generates_predistorted_output(self, dpd_trained):
         run_main(dpd_trained, "run_dpd")
-        out_files = list((dpd_trained / "dpd_out").glob("*.csv"))
+        out_files = list((dpd_trained / "dpd_out" / SMOKE_DATASET).glob("PA_*/DPD_*.csv"))
         assert out_files, "run_dpd did not write any CSV to dpd_out/"
 
         output = pd.read_csv(out_files[0])

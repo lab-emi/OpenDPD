@@ -206,7 +206,7 @@ def run_dpd(
         **kwargs: Additional arguments; `frame_length`, `seed`, `thx` and `thh` must also match the trained model
 
     Returns:
-        Dictionary containing output paths and results
+        Dictionary whose `output_path` is the CSV with the input (I, Q) and predistorted (I_dpd, Q_dpd) signal
 
     Examples:
         >>> import opendpd
@@ -231,7 +231,7 @@ def run_dpd(
 
     return {
         'status': 'completed',
-        'output_path': f'dpd_out/{dataset_name}' if dataset_name else 'dpd_out/',
+        'output_path': proj.path_dpd_out,
     }
 
 
