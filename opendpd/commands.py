@@ -349,7 +349,7 @@ def cmd_measurements(args) -> int:
     from opendpd.schemas import CaptureRef, MeasurementConditions, RunStatus
     from opendpd.services.config import ConfigError
     from opendpd.services.experiments import create_run, execute_run, load_result
-    from opendpd.services.measurements import measurement_config, stage_capture
+    from opendpd.services.measurements import is_mock_capture, measurement_config, stage_capture
     from opendpd.services.workspace import Workspace, WorkspaceError
 
     try:
@@ -360,8 +360,12 @@ def cmd_measurements(args) -> int:
                               declared_output_power_dbm=args.power_with)
         without_dpd = CaptureRef(path=stage_capture(ws, Path(args.without_dpd)), columns=columns,
                                  declared_output_power_dbm=args.power_without) if args.without_dpd else None
+        mock = args.mock
+        if not mock and any(is_mock_capture(Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
+            mock = True
+            print("note: the session record next to the capture names the mock adapter; the result is marked mock", file=sys.stderr)
         config = measurement_config(ws, args.apply_run, with_dpd=with_dpd, without_dpd=without_dpd, conditions=conditions,
-                                    source="mock_adapter" if args.mock else "manual", playback=args.playback,
+                                    source="mock_adapter" if mock else "manual", playback=args.playback,
                                     profile_id=args.profile, name=args.name)
         record = create_run(ws, config)
     except ConfigError as err:
@@ -1161,7 +1165,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--power-without", type=float, help="declared output power without DPD (dBm)")
     q.add_argument("--playback", choices=["loop", "single"], default="loop")
     q.add_argument("--profile", help="primary metric profile (default legacy-opendpd-v1; every profile is stored)")
-    q.add_argument("--mock", action="store_true", help="the captures come from the mock adapter: the result is marked mock")
+    q.add_argument("--mock", action="store_true", help="the captures come from the mock adapter: the result is marked mock "
+                                                                "(automatic when the capture's session record says so)")
     q.add_argument("--name")
     q.add_argument("--workspace", required=True)
     q.add_argument("--json", action="store_true")

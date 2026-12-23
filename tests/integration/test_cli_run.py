@@ -825,6 +825,7 @@ def test_measured_and_simulated_results_are_never_ranked_and_operating_points_mu
 
 
 def test_cli_dry_run_refuses_unarmed_then_captures_through_the_mock_and_imports_it(workspace, apply_run, tmp_path, capsys):
+    import numpy as np
     from opendpd.instruments.mock import MOCK_DELAY_SAMPLES
 
     out = tmp_path / "dry"
@@ -848,6 +849,29 @@ def test_cli_dry_run_refuses_unarmed_then_captures_through_the_mock_and_imports_
     caps = payload["result"]["measurement"]["captures"]
     assert [c["delay_samples"] for c in caps] == [MOCK_DELAY_SAMPLES] * 2 and all(c["correlation"] > 0.999 for c in caps)
     assert "mock instrument adapter" in payload["result"]["measurement"]["attestation"]
+
+    # the session record marks the capture even when --mock is forgotten, for either file of the pair
+    def imported(with_dpd, without_dpd):
+        rc = studio_main(["measurements", "import", "--apply-run", apply_run.run_id, "--with-dpd", str(with_dpd), "--without-dpd",
+                          str(without_dpd), "--conditions", str(out / "conditions.json"), "--workspace", str(workspace.root), "--json"])
+        captured = capsys.readouterr()
+        return rc, json.loads(captured.out)["result"] if rc == 0 else None, captured.err
+
+    rc, result, err = imported(out / "with_dpd.npy", out / "without_dpd.npy")
+    assert rc == 0 and result["is_mock"] is True and result["source"] == "mock" and "marked mock" in err
+    plain = tmp_path / "operator.npy"
+    plain.write_bytes((out / "with_dpd.npy").read_bytes())
+    rc, result, _ = imported(plain, out / "without_dpd.npy")
+    assert rc == 0 and result["is_mock"] is True
+    # a real capture saved over an old dry run keeps its own origin
+    samples = np.load(out / "with_dpd.npy")
+    for name in ("with_dpd.npy", "without_dpd.npy"):
+        np.save(out / name, samples * np.float32(1.01))
+    rc, result, err = imported(out / "with_dpd.npy", out / "without_dpd.npy")
+    assert rc == 0 and result["is_mock"] is False and "marked mock" not in err
+    (out / "with_dpd.npy.session.json").write_text("{}")
+    rc, _, err = imported(out / "with_dpd.npy", out / "without_dpd.npy")
+    assert rc == 2 and "not a readable session record" in err
     # the captures were staged under the workspace imports directory by hash, never referenced by an absolute path
     resolved = load_resolved(workspace, payload["run"]["run_id"])
     assert resolved.measurement.with_dpd.path.startswith("captures/") and not Path(resolved.measurement.with_dpd.path).is_absolute()
