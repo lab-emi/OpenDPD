@@ -139,7 +139,7 @@ def _pairs(flag: str, values, kind=str) -> dict:
 
 
 def cmd_datasets(args) -> int:
-    from opendpd.services.workspace import Workspace
+    from opendpd.services.workspace import Workspace, require_builtin
 
     if args.datasets_command == "edit":
         return _edit_dataset(args)
@@ -150,6 +150,8 @@ def cmd_datasets(args) -> int:
         raise ValueError(f"{args.path} does not exist or cannot be read; check the path")
     if args.datasets_command == "add-root" and not os.path.isdir(os.path.expanduser(args.path)):
         raise ValueError(f"{args.path} is not a directory; name the folder that holds the captures")
+    if args.datasets_command == "import-builtin":
+        require_builtin(args.name)
     creates = args.datasets_command in ("import-builtin", "import", "add-root")
     ws = (Workspace.open_or_create if creates else Workspace.open)(Path(args.workspace))
     if args.datasets_command == "import-builtin":
