@@ -47,7 +47,10 @@ def arena_job(tmp_path, monkeypatch):
 def test_arena_command_keeps_sandbox_and_fixed_entrypoint(tmp_path):
     normal = gpu_agent.container_command(IMAGE, "job", tmp_path, "arena-test", 60)
     arena = gpu_agent.container_command(IMAGE, "job", tmp_path, "arena-test", 60, "arena")
-    assert arena == normal + ["--kind", "arena"]
+    eager = "--env=OPENDPD_DISABLE_ARENA_COMPILE=1"
+    assert eager not in normal
+    index = normal.index("--volume")
+    assert arena == normal[:index] + [eager] + normal[index:] + ["--kind", "arena"]
     assert arena[:len(gpu_agent.container_options(IMAGE, "job", 60))] == gpu_agent.container_options(IMAGE, "job", 60)
     assert normal[-6:] == ["-m", "opendpd.web.gpu_container", "--workspace", "/workspace", "--run-id", "arena-test"]
 
