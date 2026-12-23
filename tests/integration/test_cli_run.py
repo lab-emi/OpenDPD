@@ -49,6 +49,9 @@ def pa_config():
     config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
     config.evaluation.profile_id = "legacy-opendpd-v1"  # The PA fixture checks historical trainer equivalence.
     config.training.epochs = 3  # Fixed regression budget, independent of UI presets.
+    # The in-process worker can inherit the Arena runner's thread pool.
+    # Pin both trainers to the same reduction order on every host.
+    config.execution.num_threads = 2
     return config
 
 
@@ -228,7 +231,9 @@ def test_matches_legacy_cli_numerically(workspace, pa_run, tmp_path):
     resolved = load_resolved(workspace, pa_run.run_id)
     ns = build_namespace(resolved, dataset_dir=workspace.dataset_raw_dir("dpa-200mhz"), dataset_name="dpa-200mhz")
     cmd = [sys.executable, str(REPO_ROOT / "main.py"), *legacy_cli_tokens(ns)]
-    env = dict(os.environ, MPLBACKEND="Agg", TQDM_DISABLE="1", KMP_DUPLICATE_LIB_OK="TRUE")
+    threads = str(resolved.execution.num_threads)
+    env = dict(os.environ, MPLBACKEND="Agg", TQDM_DISABLE="1", KMP_DUPLICATE_LIB_OK="TRUE",
+               OMP_NUM_THREADS=threads, MKL_NUM_THREADS=threads, OPENBLAS_NUM_THREADS=threads)
     proc = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=600)
     assert proc.returncode == 0, proc.stderr[-2000:]
     import pandas as pd
