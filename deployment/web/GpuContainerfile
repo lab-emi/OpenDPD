@@ -1,4 +1,4 @@
-FROM docker.io/pytorch/pytorch:2.14.0-cuda13.2-cudnn9-runtime@sha256:773f5f0122b8d6413ff1e47559d98a3a22896434822e2d7752ba8d5b85a363d7
+FROM docker.io/pytorch/pytorch:2.16.0-cuda13.2-cudnn9-runtime@sha256:e3daa7ec5ffce5a621b66c6276b8a8ba7fa408299ce11d0b48346e8b1fbbb8dd
 WORKDIR /opt/opendpd
 # Triton compiles its CUDA driver/launchers on first use. Retain the C compiler,
 # libc headers and matching Python headers in the runtime, including cold jobs.
