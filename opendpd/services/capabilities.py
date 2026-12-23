@@ -78,7 +78,7 @@ MPS_CHECK = """
 import torch
 from opendpd.runtime.device_adapters import adapt
 layer = adapt(torch.nn.Sequential(torch.nn.GRU(6, 4, batch_first=True)).to("mps"), "mps")[0]
-head = torch.nn.Linear(4, 2).to("mps")
+head = adapt(torch.nn.Linear(4, 2).to("mps"), "mps")
 head(layer(torch.ones(16, 200, 6, device="mps"))[0]).square().sum().backward()
 ok = all(bool(p.grad.isfinite().all()) for m in (layer, head) for p in m.parameters())
 raise SystemExit(0 if ok else "a training step produced a non-finite gradient")

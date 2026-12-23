@@ -11,7 +11,8 @@ Parameters, state dicts and results are those of the original module, up to floa
   long convolution still fails, but no training frame is that long. Remove this once the lowest supported PyTorch
   carries the fixes.
 * MPS: least-squares models need float64, ``gmp`` concatenates float with complex, and the GRU family has no native
-  kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``).
+  kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``). PyTorch 2.13 also needs another product for the
+  gradient of a linear layer, see ``prepare_mps``.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ import torch
 from torch import nn
 
 ONEDNN_CONV_STEPS = 32768
+# Before 2.14 the backward pass of a linear layer ignores the variable that prepare_mps sets.
+LINEAR_IGNORES_METAL = tuple(int(part) for part in torch.__version__.split(".")[:2]) < (2, 14)
 
 
 def prepare_mps() -> None:
@@ -60,6 +63,11 @@ def _convolution_forward(module, input, *args, **kwargs):
 
 def _on_cpu(module, x, h_0=None):
     return type(module).forward(module, x.cpu()).to(x.device)
+
+
+def _linear_forward(module, input):
+    output = input @ module.weight.t()
+    return output if module.bias is None else output + module.bias
 
 
 def _gru_forward(module, input, hx=None):
@@ -120,6 +128,8 @@ def adapt(net: nn.Module, device) -> nn.Module:
             _replace(module, _on_cpu)
         elif name == ("backbones.gmp", "GMP"):
             _replace(module, _gmp_forward)
+        elif type(module) is nn.Linear and LINEAR_IGNORES_METAL:
+            _replace(module, _linear_forward)
         elif type(module) is nn.GRU:
             _replace(module, _gru_forward)
         elif name in (("backbones.tres_deltagru", "DeltaGRULayer"), ("backbones.deltagru", "DeltaGRULayer")):
