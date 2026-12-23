@@ -82,7 +82,11 @@ def test_window_shutdown_drains_live_events_and_stops_worker_before_unlocking(tm
                       window_runner=close_window) == 0
         assert worker is not None
         assert not is_same_process(worker["pid"], worker["create_time"])
-        assert all(not is_same_process(pid, created) for pid, created in children)
+        # multiprocessing's resource tracker, a child of the worker, exits on its own once the worker is gone (10 ms on Python 3.15).
+        deadline = time.monotonic() + 5
+        while (left := [pid for pid, created in children if is_same_process(pid, created)]) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert not left
         record = json.loads((workspace / "runs" / run_id / "run.json").read_text())
         assert record["status"] in {status.value for status in TERMINAL_STATUSES}
         assert not (workspace / LOCK_FILE).exists()
