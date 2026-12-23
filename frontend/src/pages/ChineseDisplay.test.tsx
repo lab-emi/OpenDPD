@@ -7,8 +7,11 @@ import general from '@mocks/metric_profile_general.json'
 import measuredMock from '@mocks/result_dpd_measured_mock.json'
 import reportMock from '@mocks/adaptation_report_mock.json'
 import type { EvaluationResult } from '@/api/types'
+import { taskLabel } from '@/components/ExperimentTasks'
 import { MeasurementSessions } from '@/components/MeasurementSessions'
+import { RFFactsPanel } from '@/components/RFFactsPanel'
 import { SignalGeneratorPlots } from '@/components/SignalGeneratorPlots'
+import { SpectrumReview } from '@/components/SpectrumReview'
 import { loadCatalogue, resetLanguage, setLanguage } from '@/i18n'
 import { fixtureSignal } from '@/test/nrTestModelFixtures'
 import { mockApi, renderWithProviders } from '@/test/utils'
@@ -113,4 +116,27 @@ test('dataset metadata has Chinese labels and values', async () => {
   expect(within(panel).getByText('幅度单位')).toBeVisible()
   const terms = [...panel.querySelectorAll('dt')].map((term) => term.textContent ?? '')
   expect(terms.filter((term) => /_/.test(term) && !/\.(csv|json)$/.test(term))).toEqual([])
+})
+
+test('the traces, the recorded facts and the task of a measured result are Chinese', async () => {
+  const result = measuredMock.data as unknown as EvaluationResult
+  const trace = (name: string, role: string, source: string) => ({ name, role, source, psd_db: [-70, -60, -70] })
+  mockApi({
+    [`GET /api/v1/artifacts/${result.run_id}/plot-spectrum`]: () => ({ axis: 'hz', frequency: [-20e6, 0, 20e6], estimator: 'stored Welch display', traces: [
+      trace('target input x', 'input', 'played signal'), trace('linear target g*x', 'reference', 'linear target'),
+      trace('measured PA output with DPD', 'primary', 'measured capture'), trace('measured PA output', 'reference', 'synthetic dataset'),
+    ] }),
+    'GET /api/v1/figures': () => [],
+    [`GET /api/v1/results/${result.run_id}/review`]: () => ({ facts: [
+      { key: 'dataset_origin', label: 'Dataset origin', value: 'measured', unit: null, source: 'not recorded' },
+      { key: 'dut', label: 'PA / DUT', value: 'normalized', unit: null, source: 'not recorded' },
+    ], bands: [], revisions: [], profile: { description: '' }, provenance: {} }),
+  })
+  renderWithProviders(<><SpectrumReview results={[result]} referenceRunId={result.run_id!} /><RFFactsPanel result={result} /></>)
+  await userEvent.type(await screen.findByLabelText('频率游标 (MHz)'), '9')
+  await waitFor(() => expect(screen.getByTestId('rf-facts')).toHaveTextContent('实测'))
+  expect(document.body.textContent).not.toMatch(/target input|linear target|measured|synthetic|played signal|capture|reference/)
+  expect(document.body).toHaveTextContent('合成 PA 输出')
+  expect(screen.getByTestId('rf-facts')).toHaveTextContent('normalized')  // what a user typed stays
+  expect(taskLabel('evaluate_measured')).toBe('实测评分')
 })

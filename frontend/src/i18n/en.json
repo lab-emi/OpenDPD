@@ -609,6 +609,7 @@
   "tasks.evaluate_pa": "PA Model Testing",
   "tasks.train_dpd": "DPD Model Training",
   "tasks.run_dpd": "DPD Model Testing",
+  "tasks.evaluate_measured": "Measurement scoring",
   "tasks.train_pa.help": "Learn the PA response from paired input and output samples.",
   "tasks.evaluate_pa.help": "Compare a trained PA model with the dataset’s output on the test split.",
   "tasks.train_dpd.help": "Train a predistorter using a previously trained PA model.",

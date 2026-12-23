@@ -609,6 +609,7 @@
   "tasks.evaluate_pa": "PAモデルのテスト",
   "tasks.train_dpd": "DPDモデルの学習",
   "tasks.run_dpd": "DPDモデルのテスト",
+  "tasks.evaluate_measured": "実測の評価",
   "tasks.train_pa.help": "対応する入出力サンプルからPAの応答を学習します。",
   "tasks.evaluate_pa.help": "テスト区間で、学習済みPAモデルの予測をデータセットの出力と比較します。",
   "tasks.train_dpd.help": "学習済みPAモデルを用いてプリディストータを学習します。",

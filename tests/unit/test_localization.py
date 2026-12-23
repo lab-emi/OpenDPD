@@ -9,6 +9,7 @@ import pytest
 import opendpd
 from opendpd.core.metrics.registry import list_profiles
 from opendpd.schemas import UI_LANGUAGES, WorkspaceSettings
+from opendpd.schemas.measurement import ATTESTATION, MOCK_ATTESTATION
 from opendpd.services.config import validate
 from opendpd.studio.localization import catalogue, language_tag, localize
 from opendpd.studio.strings import shell_strings
@@ -86,6 +87,35 @@ def test_notes_of_signals_and_metrics_are_translated():
     # the NB-IoT power balance is a paragraph of TS 38.141-1 and stays in the language of the standard
     untranslated = [text for text in found if localize(text, "zh") == text and not text.startswith("NR-N-TM")]
     assert len(found) > 35 and untranslated == []
+
+
+def test_result_texts_and_trace_names_are_translated():
+    """The result page shows the signal chain, the baselines, the scaling and the plotted traces."""
+    services, found = Path(opendpd.__file__).parent / "services", []
+    for name in ("evaluation.py", "measurements.py", "experiments.py"):
+        for node in ast.walk(ast.parse((services / name).read_text(encoding="utf-8"))):
+            values = []
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) in ("SignalStage", "BaselineScore", "ScalingInfo", "SignalReference"):
+                values = [k.value for k in node.keywords if k.arg in ("role", "source", "description", "input_scaling", "gain_rule")]
+            elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "roles" and isinstance(node.value, ast.Dict):
+                values = node.value.keys
+            elif isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Subscript):
+                target = node.targets[0]
+                key = getattr(target.slice, "value", None)
+                values = [node.value] if key == "source" else [target.slice] if getattr(target.value, "id", None) == "roles" else []
+            found += [text for value in values for text in _texts(value)]
+    found = [text.replace("correlation 7; 7", f"correlation 7; {end}") for text in found for end in (ATTESTATION, MOCK_ATTESTATION)]
+    # formulas and the name of a legacy function are the same in every language
+    untranslated = [text for text in found if localize(text, "zh") == text and text != "u = DPD(x)" and not text.startswith("max|y_train|")]
+    assert len(found) > 80 and untranslated == []
+
+
+@pytest.mark.parametrize("reason", [
+    "stopped before training batch 517 of 1428", "stopped before validation batch 2 of 9", "stopped after the last epoch", "stopped while the test split was being scored",
+])
+def test_the_reason_of_a_cancelled_training_is_translated(reason):
+    text = reason + "; the best checkpoint so far is kept as artifact checkpoint-best"
+    assert "停止" in localize(text, "zh") and "stopped" not in localize(text, "zh")
 
 
 @pytest.mark.parametrize("change", [

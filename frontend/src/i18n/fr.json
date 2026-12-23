@@ -609,6 +609,7 @@
   "tasks.evaluate_pa": "Test du modèle PA",
   "tasks.train_dpd": "Entraînement du modèle DPD",
   "tasks.run_dpd": "Test du modèle DPD",
+  "tasks.evaluate_measured": "Évaluation de mesures",
   "tasks.train_pa.help": "Apprenez la réponse du PA à partir des échantillons d’entrée et de sortie appariés.",
   "tasks.evaluate_pa.help": "Comparez les prédictions d’un modèle PA entraîné à la sortie du jeu de test.",
   "tasks.train_dpd.help": "Entraînez un prédistordeur à l’aide d’un modèle PA déjà entraîné.",
