@@ -116,16 +116,17 @@ def get_plot_dir_train_pa(dataset_name, pa_model_id):
     return os.path.join('plots', dataset_name, 'train_pa', pa_model_id)
 
 
-def get_plot_dir_train_dpd(dataset_name, pa_model_id, dpd_model_id):
-    return os.path.join('plots', dataset_name, 'train_dpd', pa_model_id, dpd_model_id)
+# Figures of a DPD belong to one dataset, PA and quantization label; a DPD id alone does not name them.
+def get_plot_dir_train_dpd(dataset_name, pa_model_id, dpd_model_id, quant_label=''):
+    return os.path.join('plots', dataset_name, 'train_dpd', pa_model_id, quant_label, dpd_model_id)
 
 
-def get_plot_dir_run_dpd(dataset_name, dpd_model_id):
-    return os.path.join('plots', dataset_name, 'run_dpd', dpd_model_id)
+def get_plot_dir_run_dpd(dataset_name, pa_model_id, dpd_model_id, quant_label=''):
+    return os.path.join('plots', dataset_name, 'run_dpd', pa_model_id, quant_label, dpd_model_id)
 
 
-def get_plot_dir_compare(dataset_name, dpd_model_id):
-    return os.path.join('plots', dataset_name, 'compare', dpd_model_id)
+def get_plot_dir_compare(dataset_name, pa_model_id, dpd_model_id, quant_label=''):
+    return os.path.join('plots', dataset_name, 'compare', pa_model_id, quant_label, dpd_model_id)
 
 
 # ===========================================================================

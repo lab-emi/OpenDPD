@@ -10,7 +10,7 @@ from opendpd.core.registry import legacy_choices
 
 # What backbones/gmp.py builds; models.py does not pass these two arguments on.
 GMP_FIXED = {'K': 5, 'gmp_memory_length': 11}
-UNUSED_ARGUMENTS = ('filename', 'use_segments', 'q_pretrain')
+UNUSED_ARGUMENTS = {'filename': '', 'use_segments': False, 'q_pretrain': False, 'window_size': 4}     # and their defaults
 SMALLEST = {'n_epochs': 1, 'batch_size': 1, 'batch_size_eval': 1, 'frame_length': 1, 'frame_stride': 1, 'plot_every': 1,
             'PA_hidden_size': 1, 'PA_num_layers': 1, 'DPD_hidden_size': 1, 'DPD_num_layers': 1,
             'n_bits_w': 2, 'n_bits_a': 2, 'seed': 0, 'lr': 0}
@@ -137,9 +137,7 @@ def build_parser():
                         help='Number of DVR units in DVRJANET')
 
 
-    # argument for PNJANET
-    parser.add_argument('--window_size', default=4, type=int,
-                        help='Window size for magnitude history in PNJANET')
+    parser.add_argument('--window_size', default=4, type=int, help=_UNUSED_HELP)
 
     # Plotting
     parser.add_argument('--plot', action='store_true', default=False,
@@ -175,8 +173,8 @@ def parse_arguments(parser, tokens=None):
     """Parse and check ``tokens`` (``sys.argv`` when omitted)."""
     args = parser.parse_args(tokens)
     check_arguments(args)
-    for name in UNUSED_ARGUMENTS:
-        if getattr(args, name):
+    for name, default in UNUSED_ARGUMENTS.items():
+        if getattr(args, name) != default:
             warnings.warn(f"--{name} has no effect and will be removed in the next release",
                           FutureWarning, stacklevel=3)
     return args

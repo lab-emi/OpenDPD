@@ -164,7 +164,7 @@ def test_gmp_accepts_only_what_the_backbone_builds(monkeypatch):
         get_arguments()
 
 
-@pytest.mark.parametrize("option", [["--filename", "x"], ["--use_segments"], ["--q_pretrain"]])
+@pytest.mark.parametrize("option", [["--filename", "x"], ["--use_segments"], ["--q_pretrain"], ["--window_size", "8"]])
 def test_unused_options_are_accepted_with_a_deprecation_note(monkeypatch, option):
     monkeypatch.setattr(sys, "argv", ["main.py", *TRAIN_SMOKE, *option])
     with pytest.warns(FutureWarning, match=f"{option[0]} has no effect"):

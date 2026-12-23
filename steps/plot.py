@@ -173,7 +173,9 @@ def main(proj: Project):
             'w_dpd_c': full_cas_out[:, 0] + 1j * full_cas_out[:, 1],
         }
 
-    plot_dir = get_plot_dir_compare(proj.dataset_name, dpd_model_id)
+    plot_dir = get_plot_dir_compare(proj.dataset_name, pa_model_id, dpd_model_id,
+                                    proj.args.quant_dir_label if proj.args.quant else '')
+    proj.path_plots = plot_dir
     try:
         generate_plots_compare(plot_dir, X_test, pa_output_wo_dpd, pa_out_w_dpd,
                                spec, demod=demod,

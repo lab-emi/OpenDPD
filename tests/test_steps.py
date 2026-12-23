@@ -163,6 +163,16 @@ def test_exports_of_other_datasets_pas_and_labels_are_kept(workdir, capsys):
     assert first.parent == folder and exports[3].parent == folder / "w16a16"
 
     capsys.readouterr()
+    figures = []                       # they used to replace each other as the signals did
+    for dataset, options in ((built_in, {**dpd, **PA}), (built_in, {**dpd, **other_pa}), (custom, {**dpd, **PA}),
+                             (built_in, {**dpd, **PA, **quantized})):
+        opendpd.run_dpd(**dataset, **options, plot=True)
+        figures.append(Path(opendpd.plot_dpd(**dataset, **options)["plot_dir"]))
+    assert all((folder / "psd_comparison.png").is_file() for folder in figures) and len(set(figures)) == 4
+    assert sorted(p.parent for p in Path("plots").glob("*/run_dpd/**/psd.png")) == sorted(
+        Path(str(folder).replace("compare", "run_dpd")) for folder in figures)
+
+    capsys.readouterr()
     old_layout = Path("dpd_out", first.name)
     old_layout.write_text("a signal from an earlier version")
     opendpd.run_dpd(**built_in, **dpd, **PA)

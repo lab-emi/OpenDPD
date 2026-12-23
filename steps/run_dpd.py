@@ -100,7 +100,7 @@ def main(proj: Project):
             demod = Demodulator.from_dataset(proj.dataset_name)
         except Exception:
             demod = None
-        plot_dir = get_plot_dir_run_dpd(proj.dataset_name, dpd_model_id)
+        plot_dir = get_plot_dir_run_dpd(proj.dataset_name, pa_model_id, dpd_model_id, quant_label)
         dpd_out_np = dpd_out.numpy() if hasattr(dpd_out, 'numpy') else np.array(dpd_out)
         try:
             generate_plots_run_dpd(plot_dir, X_test, dpd_out_np, spec, demod=demod)

@@ -284,7 +284,7 @@ def plot_dpd(
 
     return {
         'status': 'completed',
-        'plot_dir': f'plots/{proj.dataset_name}/compare/',
+        'plot_dir': proj.path_plots,
     }
 
 

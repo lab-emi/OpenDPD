@@ -81,7 +81,8 @@ def main(proj: Project):
     if proj.plot:
         from utils.plotting import get_plot_dir_train_dpd, needs_full_seq_constellation, load_full_dataset_iq
         import numpy as np
-        plot_dir = get_plot_dir_train_dpd(proj.dataset_name, pa_model_id, dpd_model_id)
+        plot_dir = get_plot_dir_train_dpd(proj.dataset_name, pa_model_id, dpd_model_id,
+                                          proj.args.quant_dir_label if proj.args.quant else '')
 
         # Load actual measured PA output from CSV for plotting
         # (not the PA model prediction, which smooths out spectral regrowth)
