@@ -1,5 +1,9 @@
 function config = trainingConfig(project, task, dataset, options)
-device = deviceFor(project, options.Model, options.Device);
+paRunID = "";
+if isfield(options, 'PA')
+    paRunID = options.PA.ID;
+end
+device = deviceFor(project, options.Model, options.Device, paRunID);
 execution = struct('device', device);
 if device == "cuda"
     execution.device_index = options.DeviceIndex;

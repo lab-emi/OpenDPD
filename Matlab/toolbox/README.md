@@ -212,7 +212,8 @@ requires a separate capture and measured-evaluation workflow.
 such as `struct('hidden_size', 8)` and `struct('epochs', 5, 'frame_stride', 16)`.
 `opendpd.submit(p, config)` accepts a complete `ExperimentConfig` struct.
 `Device="auto"` (the default) takes Studio's own default: the first detected of
-`cuda`, `mps`, `cpu`, and `cpu` for least-squares models. Pass `Device="cpu"` for a
+`cuda`, `mps`, `cpu` that suits every model of the run. Least-squares models and,
+on an Apple GPU, a few recurrent models are assigned to `cpu`. Pass `Device="cpu"` for a
 reproducible small run, or `Device="cuda"` with `DeviceIndex=1` to pick a GPU.
 `NumThreads=0` (the default) lets the service decide.
 
