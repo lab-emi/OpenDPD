@@ -1938,5 +1938,6 @@
   "form.loaded": "実行 {source} の設定を下に入力しました。試したい項目を変更してください。ここに欄のない設定（量子化やウォームスタートなど）は、別の初期設定を選ぶまで保持され、詳細 JSON で確認できます。",
   "form.loaded.discard": "最初から設定",
   "form.loaded.settings": "{source} の設定",
-  "form.import.edit": "フォームで編集"
+  "form.import.edit": "フォームで編集",
+  "results.detail.baselines.synthetic_without_dpd": "DPD なしの合成 PA"
 }

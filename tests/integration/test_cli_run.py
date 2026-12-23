@@ -562,6 +562,7 @@ def test_cli_import_doctor_preprocess_and_train_on_a_version(tmp_path, capsys):
     payload = json.loads(out[out.index("{"):])
     assert payload["run"]["status"] == "succeeded"
     assert payload["result"]["dataset"]["preprocessing_version"] == "aligned-v1"
+    assert payload["result"]["reference"]["description"].startswith("synthetic PA output")
     assert payload["result"]["metrics"][0]["value"] is not None
 
 

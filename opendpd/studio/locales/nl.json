@@ -370,6 +370,8 @@
   "surrogate without DPD": "surrogaatmodel zonder DPD",
   "surrogate_without_dpd": "Surrogaatmodel zonder DPD",
   "synthetic": "synthetisch",
+  "synthetic PA output of the test split (dataset *_output)": "synthetische PA-uitgang van het testdeel (dataset *_output)",
+  "synthetic PA output of the test split (no DPD), scored against the same linear target": "synthetische PA-uitgang van het testdeel (zonder DPD), beoordeeld tegen hetzelfde lineaire doel",
   "target = gain * PA input (test split)": "doel = gain * PA-ingang (testdeel)",
   "target input x": "doelingang x",
   "target input: the PA output should equal reference_gain * x": "doelingang: de PA-uitgang moet gelijk zijn aan reference_gain * x",

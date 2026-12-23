@@ -1938,5 +1938,6 @@
   "form.loaded": "The settings of run {source} are filled in below. Change what you want to try. Settings without a field here, such as quantization or a warm start, are kept until you choose other starting settings; Advanced JSON shows them.",
   "form.loaded.discard": "Start from scratch",
   "form.loaded.settings": "Settings of {source}",
-  "form.import.edit": "Edit in the form"
+  "form.import.edit": "Edit in the form",
+  "results.detail.baselines.synthetic_without_dpd": "Synthetic PA without DPD"
 }

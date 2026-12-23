@@ -1938,5 +1938,6 @@
   "form.loaded": "Los ajustes de la ejecución {source} están rellenados abajo. Cambie lo que quiera probar. Los ajustes sin campo aquí, como la cuantización o un inicio desde pesos guardados, se conservan hasta que elija otros ajustes iniciales; el JSON avanzado los muestra.",
   "form.loaded.discard": "Empezar de cero",
   "form.loaded.settings": "Ajustes de {source}",
-  "form.import.edit": "Editar en el formulario"
+  "form.import.edit": "Editar en el formulario",
+  "results.detail.baselines.synthetic_without_dpd": "PA sintético sin DPD"
 }

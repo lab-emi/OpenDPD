@@ -1938,5 +1938,6 @@
   "form.loaded": "실행 {source}의 설정을 아래에 채웠습니다. 시험할 항목을 변경하세요. 양자화나 웜 스타트처럼 여기에 항목이 없는 설정은 다른 시작 설정을 선택할 때까지 유지되며 고급 JSON에서 볼 수 있습니다.",
   "form.loaded.discard": "처음부터 시작",
   "form.loaded.settings": "{source} 설정",
-  "form.import.edit": "양식에서 편집"
+  "form.import.edit": "양식에서 편집",
+  "results.detail.baselines.synthetic_without_dpd": "DPD 미적용 합성 PA"
 }

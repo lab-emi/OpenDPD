@@ -1938,5 +1938,6 @@
   "form.loaded": "Le impostazioni dell’esecuzione {source} sono inserite qui sotto. Modifica ciò che vuoi provare. Le impostazioni senza un campo, come la quantizzazione o un avvio da pesi salvati, restano finché non scegli altre impostazioni iniziali; il JSON avanzato le mostra.",
   "form.loaded.discard": "Ricomincia da zero",
   "form.loaded.settings": "Impostazioni di {source}",
-  "form.import.edit": "Modifica nel modulo"
+  "form.import.edit": "Modifica nel modulo",
+  "results.detail.baselines.synthetic_without_dpd": "PA sintetico senza DPD"
 }

@@ -370,6 +370,8 @@
   "surrogate without DPD": "DPD なしの代理モデル",
   "surrogate_without_dpd": "DPD なしのサロゲート",
   "synthetic": "合成",
+  "synthetic PA output of the test split (dataset *_output)": "テスト分割の合成 PA 出力（データセット *_output）",
+  "synthetic PA output of the test split (no DPD), scored against the same linear target": "テスト分割の合成 PA 出力（DPD なし）。同じ線形目標に対して評価",
   "target = gain * PA input (test split)": "目標 = gain * PA 入力（テスト分割）",
   "target input x": "目標入力 x",
   "target input: the PA output should equal reference_gain * x": "目標入力：PA 出力は reference_gain * x と一致する必要があります",

@@ -1938,5 +1938,6 @@
   "form.loaded": "运行 {source} 的设置已填入下方表单，可按需修改。此处没有对应字段的设置（例如量化或热启动）会保留，直到您选择其他起始配置；可在“高级 JSON”中查看。",
   "form.loaded.discard": "从头开始",
   "form.loaded.settings": "{source} 的设置",
-  "form.import.edit": "在表单中编辑"
+  "form.import.edit": "在表单中编辑",
+  "results.detail.baselines.synthetic_without_dpd": "无 DPD 的合成 PA"
 }

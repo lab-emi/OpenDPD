@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from opendpd.sdk import SDKError, fit, open_project
+from opendpd.services.experiments import load_result
 from opendpd.services.workspace import Workspace
 from tests.fixtures.synthetic import synthesize
 
@@ -53,6 +54,11 @@ def test_fit_trains_exports_and_reports_progress(tmp_path, capture):
     assert any(e["stage"] == "train_pa" and e["status"] == "succeeded" for e in events)
     assert result["dataset"]["n_samples"] == len(x) and result["seconds"] > 0
     json.dumps(result, allow_nan=False)
+    # a synthetic capture is never called measured, neither as the reference of the PA nor as the baseline of the DPD
+    ws = Workspace(tmp_path / "ws")
+    assert load_result(ws, result["pa"]["run_id"]).reference.description.startswith("synthetic PA output")
+    baseline = next(b for b in load_result(ws, result["dpd"]["run_id"]).baselines if b.kind == "measured_without_dpd")
+    assert baseline.description.startswith("synthetic PA output")
     # the runs are ordinary workspace runs: another project can open them, and the DPD cascades with the fitted PA
     project = open_project(tmp_path / "ws")
     try:

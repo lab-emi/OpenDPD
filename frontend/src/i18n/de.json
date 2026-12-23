@@ -1938,5 +1938,6 @@
   "form.loaded": "Die Einstellungen des Laufs {source} sind unten eingetragen. Ändern Sie, was Sie ausprobieren möchten. Einstellungen ohne eigenes Feld, etwa Quantisierung oder ein Warmstart, bleiben erhalten, bis Sie andere Starteinstellungen wählen; das erweiterte JSON zeigt sie.",
   "form.loaded.discard": "Neu beginnen",
   "form.loaded.settings": "Einstellungen von {source}",
-  "form.import.edit": "Im Formular bearbeiten"
+  "form.import.edit": "Im Formular bearbeiten",
+  "results.detail.baselines.synthetic_without_dpd": "Synthetischer PA ohne DPD"
 }

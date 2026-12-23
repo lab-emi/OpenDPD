@@ -1938,5 +1938,6 @@
   "form.loaded": "Les réglages de l’exécution {source} sont repris ci-dessous. Modifiez ce que vous voulez essayer. Les réglages sans champ ici, comme la quantification ou un démarrage à partir de poids enregistrés, sont conservés jusqu’au choix d’autres réglages de départ ; le JSON avancé les affiche.",
   "form.loaded.discard": "Repartir de zéro",
   "form.loaded.settings": "Réglages de {source}",
-  "form.import.edit": "Modifier dans le formulaire"
+  "form.import.edit": "Modifier dans le formulaire",
+  "results.detail.baselines.synthetic_without_dpd": "PA synthétique sans DPD"
 }

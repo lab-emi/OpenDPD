@@ -129,7 +129,7 @@ class _Report:
                       ("Metric profile", f"{r.metric_profile_id} v{r.metric_profile_version} (stored: {', '.join(self.profiles)})"),
                       ("Reference", f"{self.text(r.reference.kind)}: {self.text(r.reference.description)}"
                                     + (f" (gain {r.reference.gain_value})" if r.reference.gain_value is not None else "")),
-                      ("Selected epoch", str(r.selected_epoch) if r.selected_epoch is not None else "n/a")]
+                      ("Selected epoch", str(r.selected_epoch + 1) if r.selected_epoch is not None else "n/a")]
             for m in r.models:
                 facts.append((self.format("Model ({role})", role=self.text(m.role)),
                               self.format("{model} · run {run} · weights {weights}",

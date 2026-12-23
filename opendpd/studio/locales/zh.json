@@ -370,6 +370,8 @@
   "surrogate without DPD": "无 DPD 的替代模型",
   "surrogate_without_dpd": "无 DPD 的替代模型",
   "synthetic": "合成",
+  "synthetic PA output of the test split (dataset *_output)": "测试分区中的合成 PA 输出（数据集 *_output）",
+  "synthetic PA output of the test split (no DPD), scored against the same linear target": "测试分区的合成 PA 输出（无 DPD），相对于相同线性目标评分",
   "target = gain * PA input (test split)": "目标 = gain * PA 输入（测试分区）",
   "target input x": "目标输入 x",
   "target input: the PA output should equal reference_gain * x": "目标输入：PA 输出应等于 reference_gain * x",

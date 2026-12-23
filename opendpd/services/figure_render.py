@@ -19,6 +19,11 @@ def plot_kind(kind):
     return 'amam' if kind in {'amam', 'ampm'} else kind
 
 
+def trace_label(trace, spectrum):
+    # Stored plots name every dataset output "measured", also that of a synthetic dataset.
+    return spectrum_legend(trace) if spectrum or 'synthetic' in trace.get('source', '') else trace['name']
+
+
 def coordinates(panel, plot, trace):
     """Stored numerical coordinates and units, shared by CSV and rendering."""
     kind = panel['kind']
@@ -86,7 +91,7 @@ def _draw(figure, plots, output):
             evidence = "MOCK" if result["is_mock"] else tr.get("source", result["evidence_type"] if tr["role"] == "primary" else tr["role"])
             if any(f['key'] == 'dataset_origin' and f['value'] == 'synthetic' for f in contexts[trace['run_id']]['facts']):
                 evidence = 'SYNTHETIC / ' + evidence
-            label = '\n'.join(textwrap.wrap(f'{aliases[trace["run_id"]]} · {spectrum_legend(tr) if spectrum else tr["name"]}' + (f' [{evidence}]' if not spectrum else ' · MOCK' if result['is_mock'] else ''), width=36))
+            label = '\n'.join(textwrap.wrap(f'{aliases[trace["run_id"]]} · {trace_label(tr, spectrum)}' + (f' [{evidence}]' if not spectrum else ' · MOCK' if result['is_mock'] else ''), width=36))
             connected = spectrum or panel['kind'] == 'error_distribution'
             cloud = panel['kind'] in {'amam', 'ampm'}
             ax.plot(x, y, color=trace["color"], linestyle=dash[trace["dash"]] if connected else "None",
