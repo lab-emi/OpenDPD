@@ -42,6 +42,7 @@ from opendpd.services import experiments
 from opendpd.services.workspace import Workspace
 
 log = logging.getLogger("opendpd.supervisor")
+START_UP_GRACE_S = 2.0       # a worker that is loading PyTorch or the data polls nothing and has nothing to save
 
 
 def _now() -> datetime:
@@ -58,6 +59,7 @@ class _Active:
     events_offset: int = 0
     cancel_requested_at: Optional[datetime] = None
     killed: bool = False
+    computing: bool = False      # a stage after "prepare" was reported
     partial: str = ""
     started_at: datetime = field(default_factory=_now)
     owns_dispatch_slot: bool = False
@@ -196,7 +198,19 @@ class Supervisor:
                                   f"(pid {w.pid}) was terminated")
                     reason += experiments.checkpoint_note(record.task, self._manifest(record.run_id))
                 self._ingest_file_events(record.run_id)
-                self._mark_interrupted(record.run_id, reason)
+                if status == RunStatus.queued or not self._adopt_outcome(record.run_id):
+                    self._mark_interrupted(record.run_id, reason)
+
+    def _adopt_outcome(self, run_id: str) -> bool:
+        """Workers have their own session: one can outlive the service and finish. What it recorded is the outcome."""
+        file_record = self._file_record(run_id)
+        if file_record is None or file_record.status not in TERMINAL_STATUSES:
+            return False
+        try:
+            self._settle(run_id, file_record.exit_code)
+        except Exception:  # noqa: BLE001 - a run that cannot be recorded must not keep the service from starting
+            log.exception("run %s: its recorded outcome could not be taken over", run_id)
+        return self.store.get_run(run_id).status in TERMINAL_STATUSES
 
     # -- public operations ------------------------------------------------------
     def submit(self, config: ExperimentConfig, *, name: Optional[str] = None,
@@ -282,8 +296,9 @@ class Supervisor:
             self.cancel(a.run_id)
         if a.cancel_requested_at and not a.killed:
             waited = (_now() - a.cancel_requested_at).total_seconds()
-            if waited > self.cancel_grace:
-                log.warning("run %s did not stop within %.0fs; terminating", a.run_id, self.cancel_grace)
+            grace = self.cancel_grace if a.computing else min(self.cancel_grace, START_UP_GRACE_S)
+            if waited > grace:
+                log.warning("run %s did not stop within %.0fs; terminating", a.run_id, grace)
                 self._kill(a, grace_seconds=3)
 
     def _dispatch(self) -> None:
@@ -401,6 +416,9 @@ class Supervisor:
             # The worker's own status bookkeeping is informational; the store
             # decides status transitions when the process is observed.
             return
+        active = self._active.get(run_id)
+        if active is not None and type_ == RunEventType.progress and payload.get("phase") != "prepare":
+            active.computing = True
         updates = {"last_heartbeat_at": _now()}
         if type_ == RunEventType.progress and payload.get("scope") != "live":
             updates["progress_epoch"] = int(payload.get("epoch", 0)) + 1
@@ -409,7 +427,6 @@ class Supervisor:
 
     # -- finalisation ------------------------------------------------------------------
     def _finalize(self, active: _Active, shutdown: bool = False) -> None:
-        run_id = active.run_id
         if active.owns_dispatch_slot:
             self.dispatch_slots.release()
             active.owns_dispatch_slot = False
@@ -417,7 +434,10 @@ class Supervisor:
             active.log_file.close()
         except OSError:
             pass
-        code = active.process.poll()
+        self._settle(active.run_id, active.process.poll(), killed=active.killed, shutdown=shutdown)
+
+    def _settle(self, run_id: str, code: Optional[int], *, killed: bool = False, shutdown: bool = False) -> None:
+        """Record the final state of a run whose worker is gone, in the store and in run.json."""
         record = self.store.get_run(run_id)
         if record is None or record.status in TERMINAL_STATUSES:
             return
@@ -427,7 +447,7 @@ class Supervisor:
         result_id = file_record.result_id if file_record else None
         after_grace = "worker terminated after the cancel grace period" + experiments.checkpoint_note(record.task, manifest)
 
-        if shutdown and (active.killed or code is None):
+        if shutdown and (killed or code is None):
             target = RunStatus.interrupted
             reason = "service shut down while the run was in progress" + experiments.checkpoint_note(record.task, manifest)
         elif file_record is not None and file_record.status in TERMINAL_STATUSES:
@@ -439,7 +459,7 @@ class Supervisor:
             target = RunStatus.failed
             reason = f"worker exited with code {code} without recording a result"
             hint = "out-of-memory kills and forced terminations end this way; see logs/worker.log"
-            if active.killed:
+            if killed:
                 target, reason = RunStatus.cancelled, after_grace
             else:
                 error = RunError(code="worker_died", stage="run", message=reason, hint=hint)
@@ -447,7 +467,7 @@ class Supervisor:
         if record.status == RunStatus.cancel_requested and target == RunStatus.succeeded:
             target = RunStatus.cancelled
             reason = "worker finished after cancellation was requested; artifacts and result were kept"
-        if record.status == RunStatus.cancel_requested and target == RunStatus.failed and active.killed:
+        if record.status == RunStatus.cancel_requested and target == RunStatus.failed and killed:
             target, reason, error = RunStatus.cancelled, after_grace, None
         if record.status == RunStatus.cancel_requested and code == 3 and target != RunStatus.cancelled:
             target, error = RunStatus.cancelled, None

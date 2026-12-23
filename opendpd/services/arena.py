@@ -281,7 +281,8 @@ class ArenaController:
             if identifier in self.cancelling:
                 self._update(identifier, status="interrupted", error=CANCELLED)
                 return
-            log.exception("Arena evaluation %s failed", identifier)
+            if not self.stopping.is_set():
+                log.exception("Arena evaluation %s failed", identifier)
             self._update(identifier, status="interrupted" if self.stopping.is_set() else "failed", error=str(exc)[:1000])
 
     def _wait_for_dispatch(self, identifier):
@@ -446,6 +447,9 @@ class ArenaController:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Arena evaluation exceeded the 7 day runtime limit.")
                 if process.returncode:
+                    # Ctrl+C in a terminal reaches this process as well, seconds before the server stops its controllers.
+                    if self.stopping.wait(3):
+                        raise RuntimeError("Studio stopped during evaluation.")
                     raise RuntimeError("Arena evaluation failed. See the submission worker.log for details.")
                 if output.is_symlink() or not output.is_file():
                     raise RuntimeError("Arena evaluator produced no valid result.")

@@ -190,6 +190,38 @@ def test_worker_stops_inside_a_long_epoch(supervisor):
     assert experiments.load_run(supervisor.ws, record.run_id).status == RunStatus.cancelled
 
 
+STAGED_WORKER = """
+import json, sys, time
+from datetime import datetime, timezone
+from pathlib import Path
+stage, answer_after = sys.argv[1], float(sys.argv[2])
+event = {"ts": datetime.now(timezone.utc).isoformat(), "type": "progress", "payload": {"scope": "live", "phase": stage}}
+Path("events.jsonl").write_text(json.dumps(event) + "\\n")
+while not Path("CANCEL").exists():
+    time.sleep(0.02)
+time.sleep(answer_after)
+raise SystemExit(3)
+"""
+
+
+@pytest.mark.parametrize("stage,answer_after", [("prepare", 60), ("train", 3.5)])
+def test_a_worker_that_is_still_starting_is_ended_at_once_and_a_computing_one_may_finish_its_batch(
+        supervisor, monkeypatch, stage, answer_after):
+    # Loading PyTorch and the data takes seconds, sees no cancel request and has nothing to save.
+    monkeypatch.setattr(supervisor, "worker_command",
+                        lambda record: [sys.executable, "-c", STAGED_WORKER, stage, str(answer_after)])
+    record = supervisor.submit(pa_config(epochs=2))
+    wait_for(lambda: any(e.type == RunEventType.progress for e in supervisor.store.events_after(record.run_id)))
+    requested = time.monotonic()
+    supervisor.cancel(record.run_id)
+    final = wait_for(lambda: finished(supervisor, record.run_id))
+    assert final.status == RunStatus.cancelled and final.status_reason.endswith("no usable checkpoint had been saved yet")
+    if stage == "prepare":
+        assert time.monotonic() - requested < 5
+    else:
+        assert final.exit_code == 3
+
+
 STUCK_WORKER = """
 import sys, time, zipfile
 from pathlib import Path

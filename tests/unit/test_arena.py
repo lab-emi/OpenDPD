@@ -226,6 +226,22 @@ def test_cancel_stops_the_worker_and_the_next_evaluation_can_be_submitted(tmp_pa
         arena.cancel("arena-" + "f" * 32)
 
 
+def test_ctrl_c_that_ends_the_worker_before_studio_is_an_interruption_without_a_traceback(tmp_path, protocol, caplog):
+    # A terminal sends Ctrl+C to the worker too, and the server only stops its controllers after the open responses.
+    arena = controller(tmp_path, protocol)
+    arena.worker_command = lambda directory: [sys.executable, "-c", "raise KeyboardInterrupt"]
+    submitted = arena.submit(request(protocol))
+    deadline = time.monotonic() + 20
+    while arena.process is None and arena.thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    arena.process.wait(timeout=20)
+    time.sleep(0.6)
+    arena.stop()
+    record = arena.get(submitted.submission_id)
+    assert record.status == "interrupted" and record.error.startswith("Studio stopped")
+    assert not caplog.records
+
+
 def test_a_result_that_arrives_after_the_cancel_request_is_not_recorded(tmp_path, protocol):
     entered, release = threading.Event(), threading.Event()
 

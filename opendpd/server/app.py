@@ -56,7 +56,7 @@ def static_status(static_dir: Path = STATIC_DIR) -> dict:
 
 
 def create_app(workspace_root: Path, *, bootstrap_token: Optional[str] = None, static_dir: Path = STATIC_DIR,
-               supervisor_kwargs: Optional[dict] = None, shutdown_timeout: float = 10.0,
+               supervisor_kwargs: Optional[dict] = None, shutdown_timeout: float = 6.0,
                allow_custom_datasets: bool = True, allow_dataset_publications: bool = True, allow_backbone_publications: bool = True,
                supervisor_factory=Supervisor,
                monitor_resources: bool = True, start_sweeps: bool = True,
