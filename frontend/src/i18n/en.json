@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Peak |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "simulated",
-  "results.detail.chain.export": "Download u",
+  "results.detail.chain.export": "Download {file}",
   "results.detail.baselines": "Baselines under the same reference",
   "results.detail.baselines.help": "Every column is scored against the same linear target reference_gain · x, with the same profile and valid range. Nothing is normalised separately, so power differences stay visible.",
   "results.detail.baselines.dpd": "With DPD (this result)",

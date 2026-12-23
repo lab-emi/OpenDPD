@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Piek |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "gesimuleerd",
-  "results.detail.chain.export": "u downloaden",
+  "results.detail.chain.export": "{file} downloaden",
   "results.detail.baselines": "Basislijnen met dezelfde referentie",
   "results.detail.baselines.help": "Elke kolom wordt beoordeeld ten opzichte van hetzelfde lineaire doel reference_gain · x, met hetzelfde profiel en geldige bereik. Niets wordt afzonderlijk genormaliseerd, zodat vermogensverschillen zichtbaar blijven.",
   "results.detail.baselines.dpd": "Met DPD (dit resultaat)",

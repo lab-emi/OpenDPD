@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Pico |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "simulada",
-  "results.detail.chain.export": "Descargar u",
+  "results.detail.chain.export": "Descargar {file}",
   "results.detail.baselines": "Líneas base bajo la misma referencia",
   "results.detail.baselines.help": "Cada columna se puntúa frente al mismo objetivo lineal reference_gain · x, con el mismo perfil y el mismo rango válido. Nada se normaliza por separado, de modo que las diferencias de potencia siguen siendo visibles.",
   "results.detail.baselines.dpd": "Con DPD (este resultado)",

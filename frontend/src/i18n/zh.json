@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "峰值 |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "仿真",
-  "results.detail.chain.export": "下载 u",
+  "results.detail.chain.export": "下载 {file}",
   "results.detail.baselines": "同一参考下的基线",
   "results.detail.baselines.help": "每一列都针对同一线性目标 reference_gain · x 评分，使用相同的指标配置和有效范围。没有任何内容被单独归一化，因此功率差异保持可见。",
   "results.detail.baselines.dpd": "有 DPD（此结果）",

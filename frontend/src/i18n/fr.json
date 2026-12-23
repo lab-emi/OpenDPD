@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Pic |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "simulé",
-  "results.detail.chain.export": "Télécharger u",
+  "results.detail.chain.export": "Télécharger {file}",
   "results.detail.baselines": "Bases de comparaison sous la même référence",
   "results.detail.baselines.help": "Chaque colonne est évaluée par rapport à la même cible linéaire reference_gain · x, avec le même profil et la même plage valide. Rien n'est normalisé séparément, donc les différences de puissance restent visibles.",
   "results.detail.baselines.dpd": "Avec DPD (ce résultat)",

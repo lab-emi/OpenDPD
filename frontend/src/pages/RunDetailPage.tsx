@@ -37,6 +37,7 @@ import { MetricHistoryChart } from '@/components/MetricHistoryChart'
 import { LiveRunDashboard } from '@/components/LiveRunDashboard'
 import { ExperimentTasks, taskLabel } from '@/components/ExperimentTasks'
 import { RunTimeline } from '@/components/RunTimeline'
+import { RunEvidence } from '@/components/EvidenceBadge'
 import { StatusChip } from '@/components/StatusChip'
 import { useRunWorkflow } from '@/workflow/StudioWorkflow'
 import { DisconnectedState, EmptyState, ErrorState, LoadingState } from '@/components/StateBlock'
@@ -99,6 +100,7 @@ export function RunDetailPage() {
           {r.name || r.run_id}
         </Typography>
         <StatusChip status={r.status} stale={r.heartbeat_stale} unreachable={unreachable} size="medium" />
+        {(r.result_id || r.is_mock) && <RunEvidence run={r} />}
         {active && <Chip size="small" variant="outlined" label={stream.connection === 'live' ? t('run.live') : stream.connection === 'ended' ? t('run.ended') : t('run.connecting')} data-testid="stream-state" />}
         <Stack direction="row" spacing={1} useFlexGap sx={{ ml: { sm: 'auto' }, width: { xs: '100%', sm: 'auto' }, flexWrap: 'wrap' }}>
           <Button size="small" onClick={stream.reconnect}>{t('run.reconnect')}</Button>

@@ -14,7 +14,7 @@ import { Link as RouterLink, useNavigate } from 'react-router'
 import { useRuns } from '@/api/hooks'
 import { formatDateTime, t } from '@/i18n'
 import { DatasetName } from '@/components/DatasetName'
-import { EvidenceBadge } from '@/components/EvidenceBadge'
+import { RunEvidence } from '@/components/EvidenceBadge'
 import { taskLabel } from '@/components/ExperimentTasks'
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateBlock'
 
@@ -65,7 +65,7 @@ export function ResultsPage() {
                 <TableCell>{r.model_key}</TableCell>
                 <TableCell><DatasetName id={r.dataset_id} /></TableCell>
                 <TableCell>
-                  <EvidenceBadge evidence={r.task === 'train_pa' || r.task === 'evaluate_pa' ? 'pa_modeling' : r.task === 'evaluate_measured' ? 'dpd_measured' : 'dpd_surrogate'} mock={r.is_mock} />
+                  <RunEvidence run={r} />
                 </TableCell>
                 <TableCell>{formatDateTime(r.created_at)}</TableCell>
               </TableRow>

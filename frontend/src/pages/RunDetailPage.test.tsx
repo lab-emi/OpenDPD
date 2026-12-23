@@ -104,6 +104,21 @@ test('failed run shows stage, hint and the retry action; cancel is not offered',
   expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument()
 })
 
+test('the scoring of a dry-run capture is marked as MOCK, belongs to the DPD step and shows no training progress', async () => {
+  installFakeEventSource()
+  const scored: RunView = { ...running, status: 'succeeded', task: 'evaluate_measured', is_mock: true, result_id: running.run_id, finished_at: running.started_at }
+  mockApi(routes(scored, { [`GET /api/v1/runs/${scored.run_id}/live`]: () => ({ policy: {}, geometry: null,
+    preview: { revision: 1, source: 'final_test', samples: 4096, metrics: { ACLR_AVG: -44.5, NMSE: -31.25 }, units: { ACLR_AVG: 'dBc', NMSE: 'dB' }, plots: {}, updated_at: '2026-12-20T11:00:00Z' } }) }))
+  renderWithProviders(<RunDetailPage />, { route: `/runs/${scored.run_id}`, path: '/runs/:runId' })
+  expect(await screen.findByText('-44.50')).toBeVisible()
+  expect(screen.getAllByText('MOCK · DPD · measured')).toHaveLength(2)
+  expect(screen.getByRole('link', { name: /DPD Model/ })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: /PA Model/ })).not.toHaveAttribute('aria-current')
+  expect(screen.queryByText('Live experiment')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Waiting for the worker/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/evaluated through the trained PA model/)).not.toBeInTheDocument()
+})
+
 test('cancel asks for confirmation and then posts once', async () => {
   installFakeEventSource()
   const { calls } = mockApi(routes(running, { [`POST /api/v1/runs/${running.run_id}/cancel`]: () => ({ ...running, status: 'cancel_requested' }) }))

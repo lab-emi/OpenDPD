@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "ピーク |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "シミュレーション",
-  "results.detail.chain.export": "u をダウンロード",
+  "results.detail.chain.export": "{file} をダウンロード",
   "results.detail.baselines": "同じリファレンスに基づくベースライン",
   "results.detail.baselines.help": "すべての列は、同じ線形ターゲット reference_gain · x に対して、同じプロファイルと有効範囲で採点されます。個別に正規化されるものはないため、電力差はそのまま見えます。",
   "results.detail.baselines.dpd": "DPD あり（この結果）",

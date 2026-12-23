@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Spitze |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "simuliert",
-  "results.detail.chain.export": "u herunterladen",
+  "results.detail.chain.export": "{file} herunterladen",
   "results.detail.baselines": "Basislinien unter derselben Referenz",
   "results.detail.baselines.help": "Jede Spalte wird gegen dasselbe lineare Ziel reference_gain · x bewertet, mit demselben Profil und demselben gültigen Bereich. Nichts wird separat normalisiert, sodass Leistungsunterschiede sichtbar bleiben.",
   "results.detail.baselines.dpd": "Mit DPD (dieses Ergebnis)",

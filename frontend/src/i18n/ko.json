@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "피크 |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "시뮬레이션",
-  "results.detail.chain.export": "u 다운로드",
+  "results.detail.chain.export": "{file} 다운로드",
   "results.detail.baselines": "같은 기준에서의 베이스라인",
   "results.detail.baselines.help": "모든 열은 같은 프로필과 유효 범위로 같은 선형 목표 reference_gain · x에 대해 채점됩니다. 어느 것도 별도로 정규화하지 않으므로 전력 차이가 그대로 보입니다.",
   "results.detail.baselines.dpd": "DPD 적용 (이 결과)",
