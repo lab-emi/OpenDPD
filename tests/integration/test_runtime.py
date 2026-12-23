@@ -207,27 +207,89 @@ def test_restart_recovery_marks_interrupted(tmp_path):
     store.close()
 
 
-def test_stop_terminates_workers_and_marks_interrupted(tmp_path):
+@pytest.mark.parametrize("timeout", [0.2, 20])
+def test_stop_terminates_workers_and_marks_interrupted(tmp_path, timeout):
     ws = Workspace.create(tmp_path / "ws")
     ws.register_builtin_dataset("DPA_200MHz")
     store = RunStore(ws.root / "metadata.sqlite")
     sup = Supervisor(ws, store, poll_interval=0.1, cancel_grace=60)
     sup.start()
-    record = sup.submit(smoke(epochs=40))
-    running = wait_for(lambda: (r := store.get_run(record.run_id)) and r.status == RunStatus.running and r.worker and r)
+    record = sup.submit(smoke(epochs=3000))
+    running = wait_for(lambda: (r := store.get_run(record.run_id)) and r.status == RunStatus.running and r.worker
+                       and (timeout < 1 or r.progress_epoch) and r)
     t0 = time.perf_counter()
-    sup.stop(timeout=0.2)
+    sup.stop(timeout=timeout)
     assert time.perf_counter() - t0 < 15
     with pytest.raises(RuntimeError):
         sup.submit(smoke())
+    # The worker was terminated, or it followed the CANCEL file and called its run cancelled. Nobody
+    # cancelled it: the service stopped, and the database and run.json say so in the same words.
     final = store.get_run(record.run_id)
-    # Either the worker honoured the cancel file at an epoch boundary within
-    # the bounded wait (cancelled) or it was terminated (interrupted).
-    assert final.status in (RunStatus.interrupted, RunStatus.cancelled), final
-    if final.status == RunStatus.interrupted:
-        assert "shut down" in final.status_reason
+    assert final.status == RunStatus.interrupted and "shut down" in final.status_reason
+    assert experiments.load_run(ws, record.run_id).status == RunStatus.interrupted
+    assert experiments.load_run(ws, record.run_id).status_reason == final.status_reason
+    assert final.exit_code                                            # a signal, or 3 when it stopped by itself
+    if timeout > 1:
+        assert final.exit_code == 3 and "checkpoint-best" in final.status_reason
+        assert experiments.load_artifacts(ws, record.run_id).by_kind("checkpoint")
     assert not is_same_process(running.worker.pid, running.worker.create_time)
     store.close()
+
+
+@pytest.mark.parametrize("broken", ["_request_cancel_file", "_drain_events", "_finalize", "kill_tree"])
+def test_a_failing_run_does_not_keep_another_worker_alive_on_stop(tmp_path, monkeypatch, broken):
+    from opendpd.runtime import supervisor as module
+
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    sup = Supervisor(ws, store, poll_interval=0.1)
+    monkeypatch.setattr(sup, "_device_key", lambda record: record.run_id)              # two devices, two workers at once
+    monkeypatch.setattr(sup, "worker_command", lambda record: [sys.executable, "-c", "import time; time.sleep(60)"])
+    sup.start()
+    first, second = sup.submit(smoke()), sup.submit(smoke())
+    workers = wait_for(lambda: len(sup.active_run_ids()) == 2 and [a.process for a in sup._active.values()])
+
+    def failing(original, is_first):
+        def step(target, *args, **kwargs):
+            if is_first(target):
+                raise RuntimeError("injected")
+            return original(target, *args, **kwargs)
+        step.__name__ = broken
+        return step
+
+    if broken == "kill_tree":
+        monkeypatch.setattr(module, broken, failing(module.kill_tree, lambda pid: pid == workers[0].pid))
+    else:
+        monkeypatch.setattr(sup, broken, failing(getattr(sup, broken), lambda active: active.run_id == first.run_id))
+    sup.stop(timeout=0.2)
+    assert all(process.poll() is not None for process in workers)
+    assert store.get_run(second.run_id).status == RunStatus.interrupted
+    if broken != "_finalize":
+        assert store.get_run(first.run_id).status == RunStatus.interrupted
+    store.close()
+
+
+def test_a_failing_run_does_not_stop_the_supervisor_from_watching_the_others(runtime, monkeypatch):
+    ws, store, sup = runtime
+    monkeypatch.setattr(sup, "_device_key", lambda record: record.run_id)
+    monkeypatch.setattr(sup, "worker_command", lambda record: [sys.executable, "-c", "raise SystemExit(5)"])
+    finalize, broken = sup._finalize, []
+
+    def failing(active, **kwargs):
+        if active.run_id in broken:
+            raise RuntimeError("injected")
+        finalize(active, **kwargs)
+
+    monkeypatch.setattr(sup, "_finalize", failing)
+    with sup._lock:
+        first = sup.submit(smoke())
+        broken.append(first.run_id)
+        second = sup.submit(smoke())
+    final = wait_for(lambda: (r := store.get_run(second.run_id)).status in TERMINAL_STATUSES and r, timeout=20)
+    assert final.exit_code == 5 and final.status == RunStatus.failed
+    broken.clear()                                                    # the record is written as soon as it can be
+    assert wait_for(lambda: (r := store.get_run(first.run_id)).status in TERMINAL_STATUSES and r, timeout=20).exit_code == 5
 
 
 def test_store_state_machine_and_schema_version(tmp_path):

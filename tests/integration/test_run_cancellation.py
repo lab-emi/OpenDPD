@@ -1,5 +1,7 @@
 """Stopping a run: between batches, with the best checkpoint of its finished epochs registered and usable."""
 import json
+import os
+import signal
 import sys
 import time
 
@@ -201,7 +203,7 @@ time.sleep(60)
 """
 
 
-def test_worker_killed_after_the_grace_period_keeps_its_checkpoint(supervisor, monkeypatch):
+def test_worker_killed_after_the_grace_period_keeps_its_checkpoint_and_real_exit_code(supervisor, monkeypatch):
     monkeypatch.setattr(supervisor, "worker_command", lambda record: [sys.executable, "-c", STUCK_WORKER])
     supervisor.cancel_grace = 0.2
     record = supervisor.submit(pa_config(epochs=2))
@@ -209,6 +211,7 @@ def test_worker_killed_after_the_grace_period_keeps_its_checkpoint(supervisor, m
     supervisor.cancel(record.run_id)
     final = wait_for(lambda: finished(supervisor, record.run_id))
     assert final.status == RunStatus.cancelled and "after the cancel grace period" in final.status_reason
+    assert final.exit_code == (-signal.SIGTERM if os.name != "nt" else signal.SIGTERM)
     assert "checkpoint-best" in final.status_reason
     listed = json.loads((supervisor.ws.run_dir(record.run_id) / "artifacts.json").read_text())["artifacts"]
     assert {"checkpoint-best", "log-history", "log-best"} <= {a["artifact_id"] for a in listed}

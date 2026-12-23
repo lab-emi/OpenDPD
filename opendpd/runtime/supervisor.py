@@ -110,12 +110,12 @@ class Supervisor:
 
     def stop(self, timeout: float = 10.0) -> None:
         """Stop accepting work, ask workers to stop, wait a bounded time, then
-        terminate what is left and mark those runs interrupted."""
+        terminate what is left. Runs that did not finish end as interrupted."""
         self._accepting = False
         with self._lock:
             active = list(self._active.values())
             for a in active:
-                self._request_cancel_file(a)
+                self._guarded(self._request_cancel_file, a)
         deadline = time.monotonic() + timeout
         for a in active:
             remaining = max(0.0, deadline - time.monotonic())
@@ -128,13 +128,32 @@ class Supervisor:
         if self._thread is not None:
             self._thread.join(timeout=5)
         with self._lock:
+            # Every worker first: a run that cannot be recorded must not leave the next one computing.
             for a in list(self._active.values()):
-                self._drain_events(a)
                 if a.process.poll() is None:
-                    kill_tree(a.process.pid, grace_seconds=2)
-                    a.killed = True
-                self._finalize(a, shutdown=True)
+                    self._guarded(self._kill, a, grace_seconds=2)
+            for a in list(self._active.values()):
+                self._guarded(self._drain_events, a)
+                self._guarded(self._finalize, a, shutdown=True)
             self._active.clear()
+
+    @staticmethod
+    def _guarded(step, active: _Active, **kwargs) -> None:
+        """One run's failure is logged; it never keeps the other runs from being observed or stopped."""
+        try:
+            step(active, **kwargs)
+        except Exception:  # noqa: BLE001 - see above
+            log.exception("run %s: %s failed", active.run_id, step.__name__)
+
+    @staticmethod
+    def _kill(active: _Active, grace_seconds: float) -> None:
+        active.killed = True
+        try:
+            kill_tree(active.process.pid, grace_seconds=grace_seconds, process=active.process)
+        finally:
+            if active.process.poll() is None:         # the walk over its descendants failed
+                active.process.kill()
+                active.process.wait(timeout=grace_seconds)
 
     def index_workspace(self, run_id: Optional[str] = None) -> int:
         """Register finished runs another entry point (CLI, Python API) wrote into this workspace.
@@ -245,24 +264,26 @@ class Supervisor:
     def _tick(self) -> None:
         with self._lock:
             for a in list(self._active.values()):
-                self._drain_events(a)
-                code = a.process.poll()
-                if code is not None:
-                    self._drain_events(a)
-                    self._finalize(a)
-                    del self._active[a.run_id]
-                    continue
-                if (self.max_runtime_seconds is not None and a.cancel_requested_at is None
-                        and (_now() - a.started_at).total_seconds() >= self.max_runtime_seconds):
-                    self.cancel(a.run_id)
-                if a.cancel_requested_at and not a.killed:
-                    waited = (_now() - a.cancel_requested_at).total_seconds()
-                    if waited > self.cancel_grace:
-                        log.warning("run %s did not stop within %.0fs; terminating", a.run_id, self.cancel_grace)
-                        kill_tree(a.process.pid, grace_seconds=3)
-                        a.killed = True
+                self._guarded(self._observe, a)
             if self._accepting:
                 self._dispatch()
+
+    def _observe(self, a: _Active) -> None:
+        self._drain_events(a)
+        code = a.process.poll()
+        if code is not None:
+            self._drain_events(a)
+            self._finalize(a)
+            del self._active[a.run_id]
+            return
+        if (self.max_runtime_seconds is not None and a.cancel_requested_at is None
+                and (_now() - a.started_at).total_seconds() >= self.max_runtime_seconds):
+            self.cancel(a.run_id)
+        if a.cancel_requested_at and not a.killed:
+            waited = (_now() - a.cancel_requested_at).total_seconds()
+            if waited > self.cancel_grace:
+                log.warning("run %s did not stop within %.0fs; terminating", a.run_id, self.cancel_grace)
+                self._kill(a, grace_seconds=3)
 
     def _dispatch(self) -> None:
         busy: Dict[str, int] = {}
@@ -328,11 +349,11 @@ class Supervisor:
                 "--run-id", record.run_id]
 
     def _request_cancel_file(self, active: _Active) -> None:
+        if active.cancel_requested_at is None:
+            active.cancel_requested_at = _now()       # first: the grace period also covers a file that cannot be written
         cancel = self.ws.run_dir(active.run_id) / CANCEL_FILE
         if not cancel.exists():
             cancel.write_text(_now().isoformat())
-        if active.cancel_requested_at is None:
-            active.cancel_requested_at = _now()
 
     # -- events --------------------------------------------------------------------
     def _drain_events(self, active: _Active) -> None:
@@ -433,6 +454,11 @@ class Supervisor:
         if record.status == RunStatus.cancel_requested and code == 3 and target != RunStatus.cancelled:
             target, error = RunStatus.cancelled, None
             reason = "worker stopped after cancellation was requested" + experiments.checkpoint_note(record.task, manifest)
+        if record.status == RunStatus.running and target == RunStatus.cancelled:
+            # Nobody cancelled this run: its worker followed the CANCEL file of a shutdown, or a signal.
+            target, detail = RunStatus.interrupted, reason
+            reason = ("service shut down while the run was in progress" if shutdown or not self._accepting
+                      else "the worker stopped without a cancel request") + f": {detail}"
 
         # Timestamps come from the executor's own clock when the worker recorded them: the same two
         # points `opendpd run` stamps in-process, so durations compare across paths. The supervisor's
