@@ -16,6 +16,27 @@ const all: Record<string, Record<string, string>> = { nl, zh, fr, de, it, ja, ko
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
 const code = (s: string) => [...s.matchAll(/`[^`]+`/g)].map((m) => m[0]).sort()
 
+const prose = import.meta.glob<Record<string, string>>('../../../opendpd/studio/locales/{en,zh}.json', { eager: true, import: 'default' })
+const proseOf = (code: string) => prose[`../../../opendpd/studio/locales/${code}.json`]!
+
+/** Product names, standards, symbols and units that Chinese text keeps. */
+const SAME_IN_CHINESE = new Set([
+  'app.title', 'evidence.mock', 'datasets.detail.doctor', 'diff.left', 'diff.right', 'results.detail.chain.rms', 'chart.am.title', 'chart.pm.title', 'robustness.matrix.noCell',
+  'inspection.metric.papr', 'inspection.metric.evm', 'publication.amam', 'publication.ampm', 'generator.family.nr', 'generator.family.wifi6', 'generator.family.wifi7', 'generator.familyHint.wifi6',
+  'generator.familyHint.wifi7', 'arena.title', 'arena.evm', 'arena.aclr', 'arena.budgetColumn', 'matlink.title', 'matlink.importTitle', 'matlink.source.generator', 'nrtm.convention.matlab', 'nrtm.nbiotRb',
+  'ACLR', 'EVM',
+])
+
+test('no Chinese text is still the English one, and one term stands for the surrogate', () => {
+  const pairs: Array<[Record<string, string>, Record<string, string>]> = [[en, zh], [proseOf('en'), proseOf('zh')]]
+  const same = pairs.flatMap(([source, chinese]) => Object.keys(source).filter((key) => chinese[key] === source[key]))
+  expect(same.filter((key) => !SAME_IN_CHINESE.has(key))).toEqual([])
+  expect([...SAME_IN_CHINESE].filter((key) => !same.includes(key))).toEqual([])
+  const text = pairs.flatMap(([, chinese]) => Object.values(chinese))
+  expect(text.filter((value) => /替代模型|(?<!PA_)surrogate/i.test(value))).toEqual([])
+  expect(proseOf('zh')['PA output (surrogate)']).toContain('代理模型')
+})
+
 describe.each(Object.entries(all))('catalogue %s', (_code, catalogue) => {
   test('has exactly the English keys', () => {
     expect(typed.length).toBe(8)
