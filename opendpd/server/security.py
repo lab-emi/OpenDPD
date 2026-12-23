@@ -246,6 +246,12 @@ class LocalBoundaryMiddleware:
             if not started:
                 started = True
                 await _reject(send, 413, "payload_too_large", f"request body exceeds {limit} bytes")
+        except Exception:
+            # Answered here because Starlette's own 500 page is sent outside this middleware, without its headers.
+            if not started:
+                await _reject(send, 500, "internal_error",
+                              "Studio could not complete this request; the terminal that runs it shows the error")
+            raise
 
 
 async def _reject(send, status: int, code: str, message: str) -> None:

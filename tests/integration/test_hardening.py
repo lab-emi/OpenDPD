@@ -86,6 +86,36 @@ def test_every_response_carries_the_security_headers(client):
     assert "script-src 'self'" in CONTENT_SECURITY_POLICY and "'unsafe-eval'" not in CONTENT_SECURITY_POLICY
 
 
+def test_an_unexpected_failure_is_a_json_500_with_the_security_headers(client, monkeypatch):
+    monkeypatch.setattr(client.app.state.store, "list_runs", lambda **_: 1 / 0)
+    # not a context manager: the application of the fixture keeps running
+    quiet = TestClient(client.app, base_url="http://127.0.0.1:8765", raise_server_exceptions=False, cookies=client.cookies)
+    response = quiet.get("/api/v1/runs")
+    assert response.status_code == 500 and response.json()["error"]["code"] == "internal_error"
+    assert "ZeroDivisionError" not in response.text
+    healthy = client.get("/api/v1/session")
+    for name in ("content-security-policy", "x-content-type-options", "referrer-policy"):
+        assert response.headers[name] == healthy.headers[name]
+    assert response.headers["cache-control"] == "no-store"
+    with pytest.raises(ZeroDivisionError):                             # the server still logs the traceback
+        client.get("/api/v1/runs")
+
+
+def test_paging_values_beyond_the_store_are_refused_not_a_server_error(client, pa_run):
+    events = f"/api/v1/runs/{pa_run['run_id']}/events"
+    assert client.get("/api/v1/runs", params={"offset": 2 ** 53 - 1}).json() == []
+    for offset in (2 ** 53, 2 ** 63, 10 ** 30):
+        assert client.get("/api/v1/runs", params={"offset": offset}).status_code == 422
+    last = client.get(events + "/list").json()["last_seq"]
+    for value in (str(last + 1), str(2 ** 63), "9" * 5000):
+        refused = client.get(events, headers={"Last-Event-ID": value})
+        assert refused.status_code == 409 and refused.json()["error"]["code"] == "cursor_out_of_range"
+    resumed = client.get(events, headers={"Last-Event-ID": str(last)})
+    assert resumed.status_code == 200 and resumed.text.startswith("event: end")
+    for value in ("not a number", "-1", b"\xb2"):                      # superscript two is a digit to str.isdigit()
+        assert client.get(events, headers={"Last-Event-ID": value}).text.startswith("id: 1\n")
+
+
 def test_diagnostic_pages_escape_their_text():
     page = _diagnostic_page("<script>alert(1)</script>", "x & <b>y</b>")
     assert "<script>" not in page and "&lt;script&gt;" in page and "&amp; &lt;b&gt;" in page
