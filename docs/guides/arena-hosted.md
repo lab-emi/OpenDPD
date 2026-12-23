@@ -24,6 +24,12 @@ Arena guard. A running worker's original start remains the deadline origin when
 an operator hands it to a replacement supervisor; supervision does not restart
 training or add epochs.
 
+The hosted worker sets `OPENDPD_DISABLE_ARENA_COMPILE=1` for Arena jobs. It
+runs PGJANET, DVRJANET and APNRRU in eager mode because compiler autotuning
+can exceed the isolated 256 MiB cache on PyTorch 2.16. This can take longer.
+Training budgets, the frozen PA, CPU scoring and ordinary Studio jobs are
+unchanged. Local benchmark launchers keep their own compiler settings.
+
 At startup the host agent probes Arena support inside that pinned image and
 verifies the packaged data and PA weight hashes. It advertises the protocol hash
 over the existing private broker connection. The submission API and Studio's

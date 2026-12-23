@@ -66,7 +66,12 @@ def container_command(image, name, root, run_id, seconds, kind="run"):
         raise ValueError("GPU container runtime must be positive")
     if kind not in {"run", "arena"}:
         raise ValueError("invalid GPU job kind")
-    command = [*container_options(image, name, seconds),
+    options = container_options(image, name, seconds)
+    if kind == "arena":
+        # Inductor autotuning a single recurrent model can exhaust the 256 MiB
+        # per-job cache. Use the runner's eager path for the three affected keys.
+        options.append("--env=OPENDPD_DISABLE_ARENA_COMPILE=1")
+    command = [*options,
             "--volume", f"{root}:/workspace:rw,nosuid,nodev,noexec",
             "--entrypoint=python", image, "-P", "-m", "opendpd.web.gpu_container", "--workspace", "/workspace", "--run-id", run_id]
     if kind == "arena":
