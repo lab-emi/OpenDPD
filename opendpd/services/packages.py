@@ -342,7 +342,7 @@ def inspect_package(path: Path) -> PackageManifest:
             _safe_member(info.filename, info)
         names = set(zf.namelist())
         if MANIFEST_NAME not in names:
-            raise PackageError("manifest_missing", f"{path.name} has no {MANIFEST_NAME}")
+            raise PackageError("manifest_missing", f"not an OpenDPD experiment package: the zip file has no {MANIFEST_NAME}")
         if zf.getinfo(MANIFEST_NAME).file_size > MAX_MANIFEST_BYTES:
             raise PackageError("manifest_invalid", f"{MANIFEST_NAME} is larger than {MAX_MANIFEST_BYTES} bytes")
         try:
@@ -502,7 +502,7 @@ def _import_snapshot(ws: Workspace, path: Path, staging: Path, *, required_kind=
                                                  f"volume has {free} bytes free")
     if ws.run_dir(run_id).exists():
         raise PackageError("run_exists", f"run '{run_id}' already exists in {ws.root}",
-                           hint="import into another workspace, or remove the existing run directory first")
+                           hint="import into another workspace, or delete the run here first (`opendpd runs delete`)")
     with zipfile.ZipFile(path) as zf:
         packaged_dataset = json.loads(zf.read("dataset/manifest.json"))
         ds = manifest.dataset

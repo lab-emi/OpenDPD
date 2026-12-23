@@ -15,6 +15,7 @@ after registration; their hashes live in the manifest.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from functools import lru_cache
 import threading
 import hashlib
@@ -183,7 +184,8 @@ def write_atomic(path: Path, writer) -> None:
             err.filename = str(path)
         raise
     finally:
-        temporary.unlink(missing_ok=True)
+        with suppress(OSError):                  # the first error is the one to report
+            temporary.unlink(missing_ok=True)
 
 
 def read_json(path: Path) -> Any:

@@ -41,6 +41,7 @@ from opendpd.schemas.legacy_spec import validate_spec
 LOGICAL = ("I_in", "Q_in", "I_out", "Q_out")
 SUPPORTED_SUFFIXES = (".csv", ".npy", ".npz")
 CSV_CHUNK_ROWS = 200_000
+MAX_GAIN_DB = 200                 # float32 still holds the result
 LEGACY_SPLIT_FILES = tuple(f"{s}_{k}.csv" for s in ("train", "val", "test") for k in ("input", "output"))
 
 # Column-name heuristics -> logical names (lower-cased, punctuation removed).
@@ -474,6 +475,8 @@ def import_dataset(ws: Workspace, source: Path, *, dataset_id: Optional[str] = N
                 x, y = read(copied, mapping)
             except (ValueError, zipfile.BadZipFile) as err:        # the parser's own words: a line, a cell, a header
                 raise ImportError_(f"{source.name} cannot be read: {err}; correct the file and import it again") from None
+        if not len(x) and not len(y):
+            raise ImportError_(f"{source.name} holds no samples")
         if len(x) != len(y):
             raise ImportError_(f"input has {len(x)} samples but output has {len(y)}; they must be paired")
         if waveform is not None:
@@ -600,12 +603,22 @@ def latest_report(ws: Workspace, dataset_id: str) -> Optional[DiagnosticReport]:
     return DiagnosticReport.model_validate(data)
 
 
+def _preprocessed(x: np.ndarray, y: np.ndarray, split: SplitSpec, params: PreprocessingParams):
+    """``preprocess-v1`` on the whole capture (in RAM), fitted on the training split."""
+    if abs(params.delay_samples) > len(x) - 3:                   # a fractional delay costs two samples at the ends
+        raise ImportError_(f"a delay of {params.delay_samples:g} samples leaves nothing of the {len(x)} samples; "
+                           "Dataset Doctor reports the delay it measures")
+    if abs(params.gain_db) > MAX_GAIN_DB:
+        raise ImportError_(f"a gain of {params.gain_db:g} dB is out of range; give a value from -{MAX_GAIN_DB} to {MAX_GAIN_DB} dB")
+    fit_range = split.boundaries["train"] if split.boundaries else contiguous_boundaries(len(x), split.ratios, split.guard_samples)["train"]
+    return pp.apply(np.array(x), np.array(y), params, fit_range=fit_range)
+
+
 def preview_preprocess(ws: Workspace, dataset_id: str, params: PreprocessingParams, base_version: str = "raw-v1") -> Dict[str, object]:
     """What the version would contain and what the doctor says afterwards; nothing is written."""
     manifest = ws.get_dataset(dataset_id)
     x, y, split = load_version_arrays(ws, dataset_id, base_version)
-    fit_range = split.boundaries["train"] if split.boundaries else contiguous_boundaries(len(x), split.ratios, split.guard_samples)["train"]
-    x2, y2, record = pp.apply(np.array(x), np.array(y), params, fit_range=fit_range)
+    x2, y2, record = _preprocessed(x, y, split, params)
     xw, yw, window = _windowed(x2, y2)
     after = _with_window_note(diagnose(xw, yw, manifest.signal, dataset_id=dataset_id, raw_sha256=manifest.raw_sha256),
                               window, len(x2))
@@ -620,8 +633,7 @@ def create_version(ws: Workspace, dataset_id: str, version: str, params: Preproc
     if manifest.version(version) is not None or version == "raw-v1":
         raise ImportError_(f"version '{version}' already exists")
     x, y, split = load_version_arrays(ws, dataset_id, base_version)
-    fit_range = split.boundaries["train"] if split.boundaries else contiguous_boundaries(len(x), split.ratios, split.guard_samples)["train"]
-    x2, y2, record = pp.apply(np.array(x), np.array(y), params, fit_range=fit_range)      # whole capture in RAM, as before
+    x2, y2, record = _preprocessed(x, y, split, params)
     guard = split.guard_samples if manifest.source.kind != DatasetSourceKind.builtin else DEFAULT_GUARD_SAMPLES
     dv = _materialise(ws, manifest, version, x2, y2, base_version=base_version, params=params, record=record,
                       guard=guard, ratios=dict(split.ratios))
