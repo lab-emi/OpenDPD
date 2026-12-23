@@ -536,6 +536,43 @@ def test_measured_captures_are_uploaded_bound_and_scored_as_dpd_measured(client,
     assert report.status_code == 200 and "not independently verified" in report.text
 
 
+def test_an_uploaded_copy_of_a_mock_capture_is_never_a_real_measurement(client, session, tmp_path):
+    """Studio takes CSV only, so the session record of the dry run does not arrive with the capture."""
+    import numpy as np
+
+    from opendpd.commands import main
+
+    pa = client.post("/api/v1/runs", json={"config": smoke_config(), "idempotency_key": "s16-pa"}).json()
+    assert wait_terminal(client, pa["run_id"])["status"] == "succeeded"
+    dpd_cfg = json.loads(instantiate("dpd-gru-smoke-v1", "dpa-200mhz", pa_run_id=pa["run_id"]).model_dump_json())
+    dpd = client.post("/api/v1/runs", json={"config": dpd_cfg, "idempotency_key": "s16-dpd"}).json()
+    assert wait_terminal(client, dpd["run_id"])["status"] == "succeeded"
+    apply_cfg = {"task": "run_dpd", "dataset": {"id": "dpa-200mhz"}, "model": {"key": "gru"},
+                 "evaluation": {"evidence_type": "dpd_surrogate"}, "dpd_reference": {"run_id": dpd["run_id"]}}
+    applied = client.post("/api/v1/runs", json={"config": apply_cfg, "idempotency_key": "s16-apply"}).json()
+    assert wait_terminal(client, applied["run_id"])["status"] == "succeeded"
+    assert main(["instruments", "dry-run", "--apply-run", applied["run_id"], "--out", str(tmp_path / "dry"), "--arm", "ci",
+                 "--workspace", str(client.app.state.ws.root)]) == 0
+    samples = np.load(tmp_path / "dry" / "with_dpd.npy")
+    conditions = json.loads((tmp_path / "dry" / "conditions.json").read_text())
+
+    def submitted(capture):
+        buf = io.StringIO()
+        np.savetxt(buf, capture, delimiter=",", fmt="%.9g", header="re,im", comments="")
+        up = client.post("/api/v1/datasets/upload", files={"file": ("capture.csv", buf.getvalue().encode(), "text/csv")})
+        cfg = {"task": "evaluate_measured", "dataset": {"id": "dpa-200mhz"}, "model": {"key": "gru"},
+               "evaluation": {"evidence_type": "dpd_measured"},
+               "measurement": {"apply_run_id": applied["run_id"], "with_dpd": {"path": up.json()["path"]}, "conditions": conditions,
+                               "source": "manual"}}
+        run = wait_terminal(client, client.post("/api/v1/runs", json={"config": cfg}).json()["run_id"])
+        assert run["status"] == "succeeded", run
+        return client.get(f"/api/v1/results/{run['run_id']}").json()
+
+    result = submitted(samples)
+    assert result["is_mock"] is True and result["source"] == "mock" and "mock instrument adapter" in result["measurement"]["attestation"]
+    assert submitted(samples * np.float32(1.01))["is_mock"] is False
+
+
 def test_reference_validation_matches_submission_and_cli(client, session, capsys, monkeypatch):
     from datetime import datetime, timezone
     from functools import partial

@@ -267,6 +267,12 @@ def cmd_run(args) -> int:
     return {RunStatus.succeeded: 0, RunStatus.cancelled: 130}.get(record.status, 1)
 
 
+def _print_output_power(result, file=None) -> None:
+    if result.output_power_change_db is not None:
+        print("  output RMS power with DPD relative to the same PA surrogate without DPD: "
+              f"{result.output_power_change_db:+.2f} dB", file=file or sys.stdout)
+
+
 def _print_result(result, file=None) -> None:
     file = file or sys.stdout
     print(f"  evidence: {result.evidence_type.value}  profile: {result.metric_profile_id} v{result.metric_profile_version}",
@@ -274,6 +280,7 @@ def _print_result(result, file=None) -> None:
     for m in result.metrics:
         shown = f"{m.value:.4f} {m.unit}" if m.value is not None else f"{m.status.value}: {m.reason}"
         print(f"  {m.name:<9} {shown}", file=file)
+    _print_output_power(result, file)
     for lim in result.limitations:
         print(f"  note: {lim}", file=file)
 
@@ -377,9 +384,9 @@ def cmd_measurements(args) -> int:
         without_dpd = CaptureRef(path=stage_capture(ws, Path(args.without_dpd)), columns=columns,
                                  declared_output_power_dbm=args.power_without) if args.without_dpd else None
         mock = args.mock
-        if not mock and any(is_mock_capture(Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
+        if not mock and any(is_mock_capture(ws, Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
             mock = True
-            print("note: the session record next to the capture names the mock adapter; the result is marked mock", file=sys.stderr)
+            print("note: the session record of the capture names the mock adapter; the result is marked mock", file=sys.stderr)
         config = measurement_config(ws, args.apply_run, with_dpd=with_dpd, without_dpd=without_dpd, conditions=conditions,
                                     source="mock_adapter" if mock else "manual", playback=args.playback,
                                     profile_id=args.profile, name=args.name)
@@ -435,7 +442,7 @@ def cmd_instruments(args) -> int:
     from opendpd.core.measurement import to_iq
     from opendpd.schemas import ArtifactKind
     from opendpd.services.experiments import load_artifacts, load_resolved
-    from opendpd.services.measurements import read_played
+    from opendpd.services.measurements import keep_session_record, read_played
     from opendpd.services.workspace import Workspace, WorkspaceError
 
     try:
@@ -464,6 +471,8 @@ def cmd_instruments(args) -> int:
     except InstrumentError as err:
         print(f"aborted (RF output off): {err}", file=sys.stderr)
         return 1
+    for path in (with_path, without_path):
+        keep_session_record(ws, path)
     conditions = {"pa": adapter.info.description if adapter.info.kind == "mock" else "fill in: device under test",
                   "capture_chain": f"{adapter.info.adapter_id} adapter: generator -> PA -> analyser"
                                    + (" (dry run, no RF)" if adapter.info.kind == "mock" else ""),
@@ -559,6 +568,7 @@ def cmd_stream(args) -> int:
     """Score a finished PA or DPD run's weights under streaming semantics (its registered streaming variant)."""
     import contextlib
 
+    from opendpd.schemas import RunStatus
     from opendpd.services.config import ConfigError
     from opendpd.services.experiments import create_run, execute_run, load_result
     from opendpd.services.streaming import describe, stream_config
@@ -586,9 +596,10 @@ def cmd_stream(args) -> int:
             print(f"  {config.model.key}: " + describe(result.execution.model_dump(mode="json")))
             for m in result.metrics:
                 print(f"  {m.name:<10} {m.value if m.value is None else f'{m.value:.4f}'} {m.unit}")
+            _print_output_power(result)
             for lim in result.limitations:
                 print(f"  - {lim}")
-    return 0 if record.status.value == "succeeded" else 1
+    return {RunStatus.succeeded: 0, RunStatus.cancelled: 130}.get(record.status, 1)
 
 
 def cmd_export(args) -> int:

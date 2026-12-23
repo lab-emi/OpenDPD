@@ -54,7 +54,7 @@ Studio with `opendpd gui`.
 
 Choose a DPD training recipe and select a **successful PA run on the same dataset** as its surrogate. The service checks checkpoint compatibility, including seed and frame length, before starting.
 
-The chain is **x → u = DPD(x) → y = PA(u)**. The last stage uses the learned PA model and is labeled *simulated*. Inspect ACLR/NMSE or the metrics available under the selected profile, plus without/with-DPD signal comparisons. The result also records how much of the predistorted input lies outside the surrogate's fitted amplitude range.
+The chain is **x → u = DPD(x) → y = PA(u)**. The last stage uses the learned PA model and is labeled *simulated*. Inspect ACLR/NMSE or the metrics available under the selected profile, plus without/with-DPD signal comparisons. The result also records how much of the predistorted input lies outside the surrogate's fitted amplitude range. Below the baselines it states how much the output RMS power changed against the same surrogate without DPD: when the power dropped, part of the improvement may be power back-off.
 
 The DPD test/apply step exports **u**, the predistorted PA input, with metadata identifying the signals and checkpoints used. It can score the cascade through the selected surrogate. This is not a measured linearized PA output; follow the [measured DPD guide](measured-dpd.md) for physical captures.
 

@@ -102,6 +102,20 @@ test('a DPD result shows the x/u/y chain, baselines under one reference, coverag
   expect(within(charts).getByTestId('am-pm-plot')).toBeInTheDocument()
 })
 
+test.each([[-5.7, '-5.70 dB', true], [-0.2, '-0.20 dB', false], [1.25, '+1.25 dB', false], [undefined, '', false]])('an output power change of %s dB is shown under the baselines and a drop is explained', async (change, shown, drop) => {
+  mockApi({
+    'GET /api/v1/results/run-dpd-0001': () => ({ ...dpdMock.data, output_power_change_db: change }),
+    'GET /api/v1/results/run-dpd-0001/profiles': () => ['legacy-opendpd-v1'],
+    'GET /api/v1/metrics/profiles': () => [legacyProfile.data],
+  })
+  renderWithProviders(<ResultDetailPage />, { route: '/results/run-dpd-0001', path: '/results/:runId' })
+  const baselines = await screen.findByRole('region', { name: 'Baselines under the same reference' })
+  const line = within(baselines).queryByTestId('output-power-change')
+  if (change === undefined) return expect(line).toBeNull()      // stored before the change was recorded
+  expect(line).toHaveTextContent(`relative to the same surrogate without DPD: ${shown}.`)
+  expect(line!.textContent!.includes('may be power back-off rather than linearization')).toBe(drop)
+})
+
 test('the selected epoch counts from 1 and a synthetic dataset is never called measured', async () => {
   // stored before the reference text named the origin; only the dataset record tells
   mockApi({

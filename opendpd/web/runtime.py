@@ -168,7 +168,7 @@ class WebSupervisor(Supervisor):
                 reject(401, "session_expired", "the temporary workspace has expired")
             existing = self.store.find_idempotent(kwargs.get("idempotency_key")) if kwargs.get("idempotency_key") else None
             if existing is not None:
-                return existing
+                return super().submit(config, **kwargs)         # outside the quota; refuses another configuration
             records = self.store.list_runs(limit=10000)
             arena = getattr(self, "arena_controller", None)
             if len(records) + (arena.admitted_units if arena else 0) >= self.manager.config.runs_per_session:

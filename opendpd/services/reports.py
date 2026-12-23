@@ -165,6 +165,14 @@ class _Report:
         return self.format("Scaling: units {units}; input scaling {scaling}; reference gain {gain}; no physical calibration, no absolute power derived.",
                            units=self.text(sc.amplitude_units), scaling=self.text(sc.input_scaling), gain=sc.reference_gain)
 
+    def output_power(self) -> List[str]:
+        change = self.result.output_power_change_db
+        if change is None:
+            return []
+        note = experiments.back_off_note(change)
+        return [self.format("Output RMS power with DPD relative to the same PA surrogate without DPD: {change} dB", change=f"{change:+.2f}"),
+                *([self.text(note)] if note else [])]
+
     def commands(self) -> List[tuple]:
         return [("Re-evaluate the stored checkpoint", f"opendpd evaluate {self.run_id} --workspace <workspace> --profile "
                                                       f"{self.resolved.evaluation.profile_id}"),
@@ -185,6 +193,8 @@ def report_markdown(ws: Workspace, run_id: str, *, language: str = "en") -> str:
         out += ["| " + " | ".join(r) + " |" for r in rows[1:]] + [""]
         if rep.result.baselines:
             out += ["Baseline columns are scored against the same reference as the result (no separate normalisation).", ""]
+        for line in rep.output_power():
+            out += [line, ""]
     if rep.result is not None and rep.result.signal_chain:
         out += ["## Signal chain", ""] + [f"- `{s.symbol}` {rep.text(s.role)} — {rep.text(s.source)}{(' (' + rep.text('simulated') + ')') if s.simulated else ''}"
                                           for s in rep.result.signal_chain] + [""]
@@ -236,6 +246,7 @@ def report_html(ws: Workspace, run_id: str, *, language: str = "en") -> str:
                      + "".join("<tr>" + "".join(f"<td>{e(c)}</td>" for c in r) + "</tr>" for r in rows[1:]) + "</table>")
         if rep.result.baselines:
             parts.append("<p class='note'>" + tr("Baseline columns are scored against the same reference as the result.") + "</p>")
+        parts += [f"<p>{e(line)}</p>" for line in rep.output_power()]
     png = _plot_png(rep.spectrum, language)
     if png:
         parts.append(f"<h2>{tr('Spectrum')}</h2><img alt='{tr('Power spectral density')}' src='data:image/png;base64,{png}' style='max-width:100%'>")

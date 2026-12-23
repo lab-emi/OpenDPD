@@ -414,6 +414,38 @@ def test_apply_through_the_training_surrogate_reproduces_the_dpd_result(workspac
         assert [m.value for m in a] == pytest.approx([m.value for m in b], abs=1e-3)
 
 
+def test_dpd_results_state_the_output_power_change(workspace, pa_run, dpd_run, apply_run, monkeypatch, capsys):
+    """A lower output power improves ACLR by itself: the result says how far it moved with the DPD."""
+    import numpy as np
+    from opendpd.services import measurements
+    from opendpd.services.evaluation import evaluate_run, predict_test_split
+    from opendpd.services.reports import report_html, report_markdown
+
+    result = load_result(workspace, dpd_run.run_id)
+    p = predict_test_split(workspace, dpd_run.run_id, load_resolved(workspace, dpd_run.run_id), load_artifacts(workspace, dpd_run.run_id))
+    with_dpd, without = (np.asarray(a, dtype=np.float64).reshape(-1, 2)[:p.n_valid] for a in (p.prediction, p.surrogate_without_dpd))
+    change = result.output_power_change_db
+    assert change == pytest.approx(10 * np.log10(np.sum(with_dpd ** 2) / np.sum(without ** 2)), abs=1e-4)
+    assert load_result(workspace, apply_run.run_id).output_power_change_db == pytest.approx(change, abs=1e-3)
+    assert load_result(workspace, pa_run.run_id).output_power_change_db is None
+
+    figure = f"utput RMS power with DPD relative to the same PA surrogate without DPD: {change:+.2f} dB"
+    sentence = f"output RMS power with DPD is {change:+.2f} dB relative to the same PA surrogate without DPD; part of any improvement"
+    # a tolerance just below or just above the change decides whether the drop is worth the sentence
+    for tolerance, said in ((-change - 0.01, True), (-change + 0.01, False)):
+        monkeypatch.setattr(measurements, "LEVEL_TOLERANCE_DB", tolerance)
+        again = evaluate_run(workspace, dpd_run.run_id, "legacy-opendpd-v1")
+        assert any(lim.startswith(sentence) for lim in again.limitations) is said
+        capsys.readouterr()
+        assert studio_main(["evaluate", dpd_run.run_id, "--workspace", str(workspace.root), "--profile", "legacy-opendpd-v1"]) == 0
+        printed = capsys.readouterr().out
+        assert figure in printed and (sentence in printed) is said
+        metrics = report_markdown(workspace, dpd_run.run_id).split("## Metrics")[1].split("## ")[0]
+        assert figure in metrics and (sentence in metrics) is said
+        html = report_html(workspace, dpd_run.run_id, language="zh").split("<h2>")[2]      # facts, metrics, ...
+        assert f"不使用 DPD 时：{change:+.2f} dB" in html and ("功率回退" in html) is said
+
+
 def test_swapping_the_surrogate_yields_a_separate_result(workspace, pa_run, dpd_run, apply_run):
     from opendpd.schemas import ModelSpec
     from opendpd.services.experiments import lineage
@@ -559,6 +591,15 @@ def test_ctrl_c_ends_the_run_at_every_stage(workspace, pa_run, tmp_path, monkeyp
     assert set(workspace.list_run_ids()) - before == {run["run_id"]}
     record = load_run(workspace, run["run_id"])
     assert record.status == RunStatus.cancelled and record.finished_at and "interrupted by the user" in record.status_reason
+
+
+def test_an_interrupted_stream_command_exits_like_the_other_run_commands(workspace, pa_run, monkeypatch, capsys):
+    def interrupted(*_, **__):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("opendpd.services.evaluation.predict_test_split", interrupted)
+    assert studio_main(["stream", pa_run.run_id, "--workspace", str(workspace.root), "--json"]) == 130
+    assert json.loads(capsys.readouterr().out)["run"]["status"] == "cancelled"
 
 
 def test_ctrl_c_reports_both_transitions_and_never_changes_a_finished_run(workspace, pa_run, monkeypatch):
@@ -933,6 +974,12 @@ def test_cli_dry_run_refuses_unarmed_then_captures_through_the_mock_and_imports_
     plain.write_bytes((out / "with_dpd.npy").read_bytes())
     rc, result, _ = imported(plain, out / "without_dpd.npy")
     assert rc == 0 and result["is_mock"] is True
+    # a CSV copy without the record, the only form Studio takes, is recognised by the record kept in the workspace
+    copies = {name: tmp_path / f"{name}.csv" for name in ("with_dpd", "without_dpd")}
+    for name, path in copies.items():
+        np.savetxt(path, np.load(out / f"{name}.npy"), delimiter=",", fmt="%.9g", header="I_out,Q_out", comments="")
+    rc, result, err = imported(*copies.values())
+    assert rc == 0 and result["is_mock"] is True and "marked mock" in err
     # a real capture saved over an old dry run keeps its own origin
     samples = np.load(out / "with_dpd.npy")
     for name in ("with_dpd.npy", "without_dpd.npy"):

@@ -4370,6 +4370,11 @@ export interface components {
              * @default float32
              */
             numeric_mode: string;
+            /**
+             * Output Power Change Db
+             * @description RMS output power of the PA surrogate with DPD relative to its output for the same input without DPD.
+             */
+            output_power_change_db?: number | null;
             reference: components["schemas"]["SignalReference"];
             /** Result Id */
             result_id: string;

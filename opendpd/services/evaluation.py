@@ -14,6 +14,7 @@ split. Nothing is normalised separately.
 
 from __future__ import annotations
 
+import math
 import os
 from opendpd.services.csv_safety import SafeWriter
 from opendpd.safe_paths import contained_path
@@ -98,6 +99,12 @@ def _valid(segments: np.ndarray, n_valid: int) -> np.ndarray:
 def _stats(segments: np.ndarray, n_valid: int):
     amp = _amplitude(_valid(segments, n_valid))
     return float(np.max(amp)) if amp.size else 0.0, float(np.sqrt(np.mean(amp ** 2))) if amp.size else 0.0
+
+
+def _level_change_db(rms: float, reference_rms: float) -> Optional[float]:
+    """None when a side is silent or not finite: the change is then unknown, not infinite."""
+    ratio = rms / reference_rms if reference_rms > 0 else 0.0
+    return 20 * math.log10(ratio) if 0 < ratio < math.inf else None
 
 
 def _n_test_samples(ws: Workspace, resolved: ResolvedExperimentConfig) -> Optional[int]:
@@ -353,7 +360,8 @@ def _surrogate_evidence(ws: Workspace, run_id: str, resolved: ResolvedExperiment
     coverage = SurrogateCoverage(fitted_peak_abs=fitted, u_peak_abs=u_peak, fraction_above_fitted_peak=above, note=note)
     scaling = ScalingInfo(amplitude_units=dataset.signal.amplitude_units, input_scaling=_input_scaling(dataset, version),
                           reference_gain=predictions.target_gain, physical_calibration=False)
-    return dict(signal_chain=chain, baselines=baselines, surrogate_coverage=coverage, scaling=scaling, ilc=predictions.ilc_evidence)
+    return dict(signal_chain=chain, baselines=baselines, surrogate_coverage=coverage, scaling=scaling, ilc=predictions.ilc_evidence,
+                output_power_change_db=_level_change_db(y_rms, _stats(predictions.surrogate_without_dpd, n)[1]))
 
 
 def result_for(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest,

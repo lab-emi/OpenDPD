@@ -58,6 +58,12 @@ by the preceding commands. `apply` exports the PA **input** `u = DPD(x)` and
 scores the cascade through the PA surrogate. The exported I/Q file itself is
 not a measured linearized PA output.
 
+A DPD result also states the change of the output RMS power against the same PA
+surrogate without DPD. A lower output power improves ACLR by itself, so read the
+improvement over the no-DPD baseline together with this number. When the output
+drops by more than 0.5 dB, the result says that part of the improvement may be
+power back-off. The metrics are not corrected for it.
+
 To use a trained model outside OpenDPD, write it as a data-only package that the
 [OpenDPD toolbox for MATLAB](matlab-toolbox.md) runs in plain MATLAB, without Python:
 

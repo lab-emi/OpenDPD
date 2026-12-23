@@ -1,4 +1,5 @@
 import { loadSession } from './client'
+import { useRef } from 'react'
 import { getLanguage } from '@/i18n'
 /**
  * Server state lives in TanStack Query; URL state in the router; only
@@ -195,10 +196,18 @@ export interface SubmitRunInput {
   idempotency_key: string
 }
 
+/** A form keeps one key so that a repeated submission finds its run. The service refuses a key that returns with another
+ * configuration, so a form that was edited after a failed attempt gets a new key; the unchanged form keeps its own. */
 export function useSubmitRun() {
   const qc = useQueryClient()
+  const issued = useRef(new Map<string, string>())
   return useMutation({
-    mutationFn: (input: SubmitRunInput) => api.post<RunView>('/runs', input),
+    mutationFn: (input: SubmitRunInput) => {
+      const config = JSON.stringify(input.config)
+      const key = issued.current.get(config) ?? (issued.current.size ? crypto.randomUUID() : input.idempotency_key)
+      issued.current.set(config, key)
+      return api.post<RunView>('/runs', { ...input, idempotency_key: key })
+    },
     onSuccess: (run) => {
       qc.setQueryData(keys.run(run.run_id), run)
       void qc.invalidateQueries({ queryKey: ['runs'] })

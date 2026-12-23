@@ -59,8 +59,11 @@ failure, abort, limits, the environment gate, the block exit).
 operator, timestamps, the played and captured hashes, the interlock log and
 `mock: true|false`. `opendpd instruments dry-run` runs it twice (with `u`,
 then with `x`) and writes a `conditions.json` template for the import.
-`opendpd measurements import` reads the record: a capture whose samples match a
-record with `mock: true` is marked mock, with or without `--mock`.
+It keeps a copy of each mock record in the workspace as
+`imports/captures/<capture_sha256>.session.json`. Every submission (CLI, HTTP,
+Studio) compares the samples of a capture with the record next to it and with
+these copies: a match with `mock: true` marks the result mock, with or without
+`--mock`.
 
 ## 4. Adding a real adapter (human-gated)
 

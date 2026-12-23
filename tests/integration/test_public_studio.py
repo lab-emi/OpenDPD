@@ -6,7 +6,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from opendpd.schemas import ExperimentConfig
 from opendpd.services.recipes import instantiate
+from opendpd.services.workspace import Conflict
 from opendpd.web.app import create_web_app
 from opendpd.web.policy import WebConfig
 from opendpd.web.runtime import DAY, prepare_root
@@ -472,6 +474,12 @@ def test_real_training_is_private_and_global_dispatch_is_serial(public, recipe):
     assert response.status_code == 201, response.text
     rid = response.json()["run_id"]
     assert client.post("/api/v1/runs", json={"config": cfg, "idempotency_key": "once"}, headers=a).status_code == 200
+    # two requests can pass the look-up of the route together: the supervisor decides, and compares as well
+    supervisor = next(t.app.state.supervisor for t in manager.tenants.values() if t.app.state.supervisor.store.get_run(rid))
+    config = ExperimentConfig.model_validate(cfg)
+    assert supervisor.submit(config, idempotency_key="once").run_id == rid
+    with pytest.raises(Conflict, match="different configuration"):
+        supervisor.submit(config.model_copy(update={"training": config.training.model_copy(update={"seed": 9})}), idempotency_key="once")
     assert manager.total_runs == 1
     second = client.post("/api/v1/runs", json={"config": cfg}, headers=b)
     assert second.status_code == 201
