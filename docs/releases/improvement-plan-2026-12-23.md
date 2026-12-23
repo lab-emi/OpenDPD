@@ -6,7 +6,7 @@
 
 ## <a id="status"></a>0. 执行状态（2026-12-23 更新）
 
-本计划中能在这台 Mac 上完成的工作都已完成。改动放在三个本地分支里，没有推送，也没有开 PR：
+本计划中能在这台 Mac 上完成的工作都已完成。改动放在三个分支里，各开一个 PR：
 
 | 分支 | 内容 | 合并前还需要 |
 |---|---|---|
@@ -59,7 +59,7 @@
 
 ### 仍需要人来做的事
 
-1. 推送分支、开 PR，等 GitHub 上的 CI 结果。
+1. 等 GitHub 上的 CI 结果。先合并 `improvement/2026-12`，再合并另外两个分支。
 2. 管理员按[模板](https://github.com/lab-emi/OpenDPD/blob/main/deployment/dependency-status-ruleset.json)修改必需检查，否则合并会一直等待已删除的 “Tests (Python 3.10)”。
 3. 批准 PR 2b 的科学评审，并决定排行榜复算的容差是否要对 GPU 训练的提交放宽。
 4. 在 CUDA 机器上验证 PR 10。
