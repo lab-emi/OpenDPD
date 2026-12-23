@@ -26,7 +26,7 @@ from opendpd.services import experiments
 from opendpd.services.benchmark import aggregate
 from opendpd.services.evaluation import evaluate_run
 from opendpd.services.packages import PackageError, _json_member, export_run, import_package, inspect_package
-from opendpd.services.workspace import Workspace, WorkspaceError, read_json, sha256_file, write_json_atomic
+from opendpd.services.workspace import Workspace, WorkspaceError, read_json, read_model, sha256_file, write_json_atomic
 
 TODO = "TODO"    # the draft's placeholder for statements only a person can make
 TASK_TRACK: Dict[TaskType, str] = {TaskType.train_pa: "pa_modeling", TaskType.evaluate_pa: "pa_modeling",
@@ -110,7 +110,7 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
 
 
 def load_card(path: Path) -> SubmissionCard:
-    return SubmissionCard.model_validate(read_json(Path(path)))
+    return read_model(Path(path), SubmissionCard)
 
 
 # --- check ------------------------------------------------------------------------------------------------------
@@ -294,8 +294,7 @@ def check(card: SubmissionCard, base_dir: Path, *, board: Optional[Leaderboard] 
 def load_board(path: Path) -> Leaderboard:
     """Refuse a board that is not what was sealed; the next write would seal the edit. The hash has no key: it detects
     damage and careless edits, not a deliberate forgery."""
-    raw = read_json(Path(path))
-    board = Leaderboard.model_validate(raw)
+    board, raw = read_model(Path(path), Leaderboard), read_json(Path(path))
     # the hash of the file as stored also counts: a field that a later release adds with a default is not an edit
     stored = canonical_sha256({k: v for k, v in raw.items() if k != "board_sha256"})
     if not board.intact and board.board_sha256 != stored:

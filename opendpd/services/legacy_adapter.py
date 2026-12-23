@@ -33,7 +33,7 @@ def namespace_from_kwargs(step: str, options: dict) -> argparse.Namespace:
         if value is None:
             continue
         action = actions.get(name)
-        if action is None or name in {'help', 'step'}:
+        if action is None or name in {'help', 'step', 'version'}:
             raise ValueError(f'Unknown training option: {name}')
         if isinstance(action, argparse._StoreTrueAction):
             if not isinstance(value, bool):
@@ -260,6 +260,8 @@ def load_checkpoint(path):
     """
     import torch
 
+    if not Path(path).is_file():
+        raise CheckpointRefused(f"the checkpoint {path} is missing; restore the file or train the model again")
     try:
         return torch.load(path, map_location="cpu", weights_only=True)
     except Exception as err:  # noqa: BLE001 - UnpicklingError, RuntimeError or zip errors from the restricted loader

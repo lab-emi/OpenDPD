@@ -30,7 +30,7 @@ TUTORIALS = [ROOT / "docs" / "tutorials" / "gui-quickstart.md", ROOT / "docs" / 
              ROOT / "docs" / "tutorials" / "adaptation-benchmark.md", ROOT / "docs" / "tutorials" / "streaming.md",
              ROOT / "docs" / "tutorials" / "deployment-export.md", ROOT / "docs" / "tutorials" / "leaderboard-submission.md"]
 OTHER_CI_SOURCES = [ROOT / ".github" / "workflows" / "weekly.yml", ROOT / "tests" / "integration" / "test_benchmark_protocol.py"]
-NESTED = {"datasets", "benchmark", "waveforms", "measurements", "instruments", "adaptation", "leaderboard"}
+NESTED = {"datasets", "runs", "benchmark", "waveforms", "measurements", "instruments", "adaptation", "leaderboard"}
 
 Family = Tuple[str, ...]
 
@@ -59,7 +59,7 @@ def option_strings() -> Dict[Family, Set[str]]:
     out: Dict[Family, Set[str]] = {}
 
     def walk(p, prefix: Family):
-        subs = [a for a in p._actions if hasattr(a, "choices") and isinstance(a.choices, dict) and a.dest in ("command", "datasets_command", "benchmark_command", "waveforms_command", "measurements_command", "instruments_command", "adaptation_command", "leaderboard_command")]
+        subs = [a for a in p._actions if hasattr(a, "choices") and isinstance(a.choices, dict) and a.dest in ("command", "datasets_command", "runs_command", "benchmark_command", "waveforms_command", "measurements_command", "instruments_command", "adaptation_command", "leaderboard_command")]
         if not subs:
             out[prefix] = {s for a in p._actions for s in a.option_strings}
             return
@@ -84,10 +84,17 @@ def test_every_documented_flag_is_an_option_of_its_command():
     assert problems == [], "\n".join(problems)
 
 
+def test_the_command_overview_names_every_command():
+    page = (ROOT / "docs" / "tutorials" / "headless-cli.md").read_text(encoding="utf-8")
+    overview = set(re.findall(r"`([a-z-]+)`", page.split("## Command overview", 1)[1].split("| Exit code", 1)[0]))
+    families = {f for f in option_strings() if f[0] in ("datasets", "runs")} | {(f[0],) for f in option_strings()}
+    assert [f for f in families if not set(f) <= overview] == []
+
+
 def _cli(*args: str, cwd: Path, expect: int = 0) -> subprocess.CompletedProcess:
     env = dict(os.environ, MPLBACKEND="Agg", TQDM_DISABLE="1", PYTHONUNBUFFERED="1")
     proc = subprocess.run([sys.executable, "-m", "opendpd.commands", *args], cwd=cwd, env=env, capture_output=True, text=True,
-                          timeout=600)
+                          stdin=subprocess.DEVNULL, timeout=600)
     assert proc.returncode == expect, f"opendpd {' '.join(args)} exited {proc.returncode}\n{proc.stderr[-3000:]}"
     return proc
 
@@ -289,6 +296,20 @@ def test_documented_commands_run_end_to_end(tmp_path):
     assert scored["metrics"]
     run("report", pa_id, "--workspace", str(ws), "--format", "md", "--out", str(tmp_path / "report.md"))
     assert (tmp_path / "report.md").read_text().startswith("#")
+
+    # docs/tutorials/headless-cli.md: look after runs and datasets
+    ids = [r["run_id"] for r in json.loads(run("runs", "list", "--workspace", str(ws), "--json").stdout)]
+    assert {pa_id, dpd_id, apply_id} <= set(ids)
+    assert f"used by: {dpd_id} (pa_surrogate)" in run("runs", "show", pa_id, "--workspace", str(ws)).stdout
+    assert "is needed by" in run("runs", "delete", pa_id, "--workspace", str(ws), "--yes", expect=2).stderr
+    assert "add --yes" in run("runs", "delete", measured_id, "--workspace", str(ws), expect=2).stderr
+    run("runs", "delete", measured_id, "--workspace", str(ws), "--yes")
+    assert not (ws / "runs" / measured_id).exists()
+    run("datasets", "edit", "mine", "--name", "Bench PA, 30 dBm", "--origin", "measured", "--fs", "983.04e6", "--workspace", str(ws))
+    edited = json.loads(run("datasets", "edit", "mine", "--unset", "nperseg", "--notes", "", "--workspace", str(ws), "--json").stdout)
+    assert edited["display_name"] == "Bench PA, 30 dBm" and edited["signal"]["nperseg"] is None
+    run("datasets", "delete", "mine", "--workspace", str(ws), "--yes")
+    assert not (ws / "datasets" / "mine").exists() and capture.exists()
 
     # every family the tutorials show is executed here or in another CI source
     elsewhere = "\n".join(p.read_text(encoding="utf-8") for p in OTHER_CI_SOURCES)

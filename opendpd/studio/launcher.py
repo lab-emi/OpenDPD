@@ -558,7 +558,7 @@ def doctor(workspace: Optional[Path] = None, out=None) -> int:
             problems.extend(Workspace.open_or_create(ws).preflight())
         except Exception as err:  # noqa: BLE001
             problems.append(f"workspace cannot be opened: {err}")
-        running = existing_instance(ws)
+        running = existing_instance(ws) if ws.is_dir() else None
         if running:
             print(f"  running   pid {running.pid} on port {running.port}", file=out)
     try:

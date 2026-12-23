@@ -100,7 +100,8 @@ def _checkpoint(ws: Workspace, run_id: str):
     except ValueError:
         raise InferenceError("checkpoint_changed", "Checkpoint path is not inside its run") from None
     if not path.is_file() or sha256_file(path) != artifact.file.sha256:
-        raise InferenceError("checkpoint_changed", "Checkpoint is missing or its recorded hash does not match")
+        raise InferenceError("checkpoint_changed", f"the checkpoint of run '{run_id}' is missing or does not match its "
+                             "recorded hash; restore the file or train the model again")
     return artifact
 
 

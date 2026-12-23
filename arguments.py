@@ -5,6 +5,7 @@ __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 import argparse
 import warnings
 from importlib.util import find_spec
+from opendpd import __version__
 from opendpd.core.registry import legacy_choices
 
 # What backbones/gmp.py builds; models.py does not pass these two arguments on.
@@ -28,6 +29,7 @@ def build_parser():
     obtain the recipe defaults from their single source instead of sys.argv.
     """
     parser = argparse.ArgumentParser(description='Train a GRU network.')
+    parser.add_argument('--version', action='version', version=f'OpenDPD {__version__}')
     # Dataset & Log
     parser.add_argument('--dataset_name', default=None, help='Dataset names')
     parser.add_argument('--dataset_path', default=None,

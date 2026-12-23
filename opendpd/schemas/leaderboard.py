@@ -249,7 +249,7 @@ class Leaderboard(StrictModel):
         for e in self.entries:
             if e.entry_id == entry_id:
                 return e
-        raise KeyError(entry_id)
+        raise KeyError(f"board {self.board_id} {self.version} has no entry '{entry_id}'")
 
     @property
     def external_accepted(self) -> int:

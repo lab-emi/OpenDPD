@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import shutil
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -31,8 +32,8 @@ from opendpd.schemas import (
     SignalSpec,
     SplitSpec,
 )
-from opendpd.services.workspace import Workspace, WorkspaceError, checked_identifier, combined_sha256, read_json, \
-    sha256_file, slugify, write_json_atomic
+from opendpd.services.workspace import IDENTIFIER, InvalidInput, Workspace, WorkspaceError, checked_identifier, \
+    combined_sha256, read_json, sha256_file, slugify, write_json_atomic
 from opendpd.schemas.importing import CsvOptions, DatasetImportDefaults
 from opendpd.safe_paths import contained_path
 from opendpd.schemas.legacy_spec import validate_spec
@@ -187,7 +188,7 @@ def inspect_source(path: Path) -> SourceInfo:
         try:
             from opendpd.services.numpy_input import inspect_numpy
             info.arrays = inspect_numpy(path)
-        except (ValueError, OSError) as err:
+        except (ValueError, OSError, zipfile.BadZipFile) as err:
             info.problems.append(f"refused: {err} (object arrays are never loaded)")
             return info
         info.columns = list(info.arrays)
@@ -393,15 +394,18 @@ def import_dataset(ws: Workspace, source: Path, *, dataset_id: Optional[str] = N
         raise ImportError_(f"{source} does not exist") from None
     except OSError as err:
         raise ImportError_(f"{source} cannot be read: {err.strerror}") from None
-    info = (SourceInfo(kind=DatasetSourceKind.csv_import, path=str(source))
-            if csv_options is not None else inspect_source(source))
+    try:
+        info = (SourceInfo(kind=DatasetSourceKind.csv_import, path=str(source))
+                if csv_options is not None else inspect_source(source))
+    except UnicodeDecodeError:
+        raise ImportError_(f"{source} is not a text file; export the capture as CSV (UTF-8), .npy or .npz") from None
     mapping = dict(info.suggested_mapping, **(mapping or {}))
     signal = signal or SignalSpec()
     ratios = dict(DEFAULT_RATIOS if ratios is None else ratios)
-    dataset_id = dataset_id or slugify(source.stem if source.is_file() else source.name)
-    from pydantic import TypeAdapter
-    from opendpd.schemas.common import Slug
-    TypeAdapter(Slug).validate_python(dataset_id)
+    if dataset_id is None and not IDENTIFIER.fullmatch(slugify(source.stem if source.is_file() else source.name)):
+        raise InvalidInput(f"the file name '{source.name}' gives no dataset id, which takes the letters a-z, digits, '.', '_' "
+                           "and '-' only; choose an id (command line: --id my-capture)")
+    dataset_id = checked_identifier(dataset_id or slugify(source.stem if source.is_file() else source.name), "dataset id")
     display_name = display_name or (source.stem if source.is_file() else source.name)
     if origin == DatasetOrigin.synthetic and "synthetic" not in display_name.lower():
         display_name = f"{display_name} (synthetic)"
@@ -464,10 +468,12 @@ def import_dataset(ws: Workspace, source: Path, *, dataset_id: Optional[str] = N
                 where += f"column {detail.column}: " if detail.column else ""
                 raise ImportError_(f"{where}{detail.message} {detail.fix}")
             mapping = {key: report.columns[index] for key, index in report.options.mapping.items()}
-        elif info.kind == DatasetSourceKind.csv_import:
-            x, y = _read_csv_arrays(copied, mapping)
         else:
-            x, y = _read_numpy_arrays(copied, mapping)
+            read = _read_csv_arrays if info.kind == DatasetSourceKind.csv_import else _read_numpy_arrays
+            try:
+                x, y = read(copied, mapping)
+            except (ValueError, zipfile.BadZipFile) as err:        # the parser's own words: a line, a cell, a header
+                raise ImportError_(f"{source.name} cannot be read: {err}; correct the file and import it again") from None
         if len(x) != len(y):
             raise ImportError_(f"input has {len(x)} samples but output has {len(y)}; they must be paired")
         if waveform is not None:

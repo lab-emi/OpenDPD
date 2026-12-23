@@ -11,7 +11,7 @@ Install the current package in a fresh Python environment using the [uv quick st
 - **`opendpd-cli`** mirrors the original **`python main.py`** pipeline.
 - The high-level **Python API** wraps the original training and dataset functions.
 
-Use the [workspace CLI guide](tutorials/headless-cli.md), [training guide](training.md) or [API reference](api.md) for the corresponding path.
+Each prints its version with `--version`. Use the [workspace CLI guide](tutorials/headless-cli.md), [training guide](training.md) or [API reference](api.md) for the corresponding path.
 
 ## Can I upload my own dataset?
 

@@ -44,7 +44,7 @@ from opendpd.schemas import (
 )
 from opendpd.safe_paths import regular_file
 from opendpd.services.config import ConfigError, ConfigIssue
-from opendpd.services.workspace import Workspace, WorkspaceError, read_json, sha256_file, write_json_atomic
+from opendpd.services.workspace import Workspace, WorkspaceError, read_json, read_model, sha256_file, write_json_atomic
 
 CAPTURES_DIR = "captures"
 PLAYED_FILE = "played.csv"
@@ -390,7 +390,7 @@ def load_signals(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig)
     must agree with what the alignment produces again."""
     run_dir = ws.run_dir(run_id)
     signals = align_stored(run_dir, resolved, ws.get_dataset(resolved.dataset.id))
-    stored = MeasurementEvidence.model_validate(read_json(run_dir / MEASUREMENT_FILE))
+    stored = read_model(run_dir / MEASUREMENT_FILE, MeasurementEvidence)
     if [c.raw_sha256 for c in stored.captures] != [c.raw_sha256 for c in signals.evidence.captures]:
         raise WorkspaceError(f"run '{run_id}': the stored captures do not match its measurement record")
     return signals
