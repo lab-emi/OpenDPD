@@ -8,7 +8,7 @@ from typing import Any, Dict, Iterable, Optional
 _device_cache: Dict[str, Any] = {}
 
 # Apple GPUs pay for every operation, so a cell PyTorch steps through sample by sample is slower there than on the CPU.
-# LSTM has a native Metal kernel and the GRU family a fused one (backbones/metal_gru.py, metal_deltagru.py).
+# LSTM has a native Metal kernel, the GRU family a fused one (backbones/metal_gru.py, metal_deltagru.py).
 STEPWISE_MODELS = frozenset({"apnrru", "bojanet", "deltajanet", "dvrjanet", "pgjanet"})
 FUSED_MODELS = frozenset({"gru", "dgru", "qgru", "qgru_amp1", "tres_gru", "tres_deltagru", "deltagru"})
 

@@ -1,4 +1,4 @@
-"""Fused Metal GRU and DeltaGRU against the eager cells in float64 on the CPU (needs an Apple GPU)."""
+"""Fused Metal GRU, DeltaGRU and LSTM against PyTorch or the eager cells in float64 on the CPU (needs an Apple GPU)."""
 
 import copy
 
@@ -6,7 +6,7 @@ import pytest
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
 
-from backbones import deltagru, metal_deltagru, metal_gru, tres_deltagru
+from backbones import deltagru, metal_deltagru, metal_gru, metal_lstm, tres_deltagru
 from opendpd.runtime.device_adapters import adapt
 from tests.fixtures.devices import mps_usable
 
@@ -52,6 +52,7 @@ def fused_calls(monkeypatch):
     record = lambda *args: (calls.append(span(args)), original(*args))[1]                      # noqa: E731
     monkeypatch.setattr(metal_gru, "dispatch", record)
     monkeypatch.setattr(metal_deltagru, "dispatch", record)
+    monkeypatch.setattr(metal_lstm, "dispatch", record)
     return calls
 
 
@@ -263,3 +264,124 @@ def test_training_steps_repeat_bit_for_bit_under_strict_determinism(backbone):
     finally:
         torch.use_deterministic_algorithms(before)
     assert all(torch.equal(a, b) for a, b in zip(*results))
+
+
+def lstm_pair(*size, **options):
+    """A double-precision LSTM on the CPU and its fused copy."""
+    reference = torch.nn.LSTM(*size, **{"batch_first": True, **options}).double()
+    return reference, adapt(copy.deepcopy(reference).float().to("mps"), "mps")
+
+
+def lstm_outputs(net, x, states, dtype, device):
+    with torch.no_grad():
+        out, (h, c) = net(x.to(dtype).to(device), states and tuple(s.to(dtype).to(device) for s in states))
+    return [out, h, c]
+
+
+@pytest.mark.parametrize("with_states", [False, True])
+@pytest.mark.parametrize("batch, steps, inputs, hidden, layers, bias", [
+    (16, 200, 6, 16, 1, False), (5, 37, 6, 3, 1, True), (4, 50, 6, 4, 2, True), (3, 64, 2, 1, 1, True),
+    (1, 3000, 4, 23, 1, True), (15, 2560, 2, 15, 1, True), (2, 40, 6, 128, 3, True), (3, 1, 8, 5, 1, True)])
+def test_lstm_inference(monkeypatch, batch, steps, inputs, hidden, layers, bias, with_states):
+    reference, fused = lstm_pair(inputs, hidden, layers, bias=bias)
+    calls = fused_calls(monkeypatch)
+    x = torch.randn(batch, steps, inputs)
+    states = tuple(torch.randn(layers, batch, hidden) for _ in range(2)) if with_states else None
+    before = states and [s.clone() for s in states]
+    assert_close(lstm_outputs(fused, x, states, torch.float32, "mps"), lstm_outputs(reference, x, states, torch.float64, "cpu"))
+    assert calls == [(0, steps, steps)] * layers
+    if with_states:                                       # the cell state handed in is not the buffer that is written
+        on_gpu = tuple(s.to("mps") for s in states)
+        with torch.no_grad():
+            fused(x.to("mps"), on_gpu)
+        assert all(torch.equal(a.cpu(), b) for a, b in zip(on_gpu, before))
+
+
+@pytest.mark.parametrize("batch, layers", [(1, 1), (30, 2)])
+def test_split_lstm_dispatches_give_the_result_of_a_single_one(monkeypatch, batch, layers):
+    _, fused = lstm_pair(6, 8, layers)
+    x = torch.randn(batch, 250, 6)
+    calls = fused_calls(monkeypatch)
+    whole = lstm_outputs(fused, x, None, torch.float32, "mps")
+    calls.clear()
+    monkeypatch.setattr(metal_gru, "MAX_DISPATCH_US", 80 * metal_gru.step_us(batch, 8, 8, backward=False))
+    split = lstm_outputs(fused, x, None, torch.float32, "mps")
+    assert all(torch.equal(a, b) for a, b in zip(split, whole))
+    expected = []
+    for inputs in (6, 8)[:layers]:
+        size = metal_gru.span_steps(batch, inputs, 8, backward=False)
+        assert size < 100
+        expected += [(start, min(start + size, 250), 250) for start in range(0, 250, size)]
+    assert calls == expected
+
+
+def test_an_lstm_cell_may_grow_without_bound():
+    """Unlike a GRU state the cell is a running sum: with open gates it passes any argument exp can take."""
+    reference, _ = lstm_pair(1, 2)
+    with torch.no_grad():
+        for name, p in reference.named_parameters():
+            p.fill_(0 if "weight" in name else 20)
+    fused = adapt(copy.deepcopy(reference).float().to("mps"), "mps")
+    results = [lstm_outputs(net, torch.zeros(1, 1000, 1), None, dtype, device)
+               for net, dtype, device in ((fused, torch.float32, "mps"), (reference, torch.float64, "cpu"))]
+    assert_close(*results)
+    assert results[0][2].min() > 990
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_a_corrupt_sample_shows_in_an_lstm_where_it_shows_on_the_cpu(value):
+    reference, fused = lstm_pair(6, 8)
+    x = torch.randn(2, 12, 6)
+    x[0, 5, 2] = value
+    for a, e in zip(lstm_outputs(fused, x, None, torch.float32, "mps"), lstm_outputs(reference, x, None, torch.float64, "cpu")):
+        assert torch.equal(a.isfinite().cpu(), e.isfinite())
+
+
+@pytest.mark.parametrize("leaf", ["weights", "input", "state"])
+def test_an_lstm_that_needs_a_gradient_stays_with_pytorch(monkeypatch, leaf):
+    reference, fused = lstm_pair(6, 8)
+    calls, grads = fused_calls(monkeypatch), []
+    x, h, c = torch.randn(3, 20, 6), torch.randn(1, 3, 8), torch.randn(1, 3, 8)
+    for net, dtype, device in ((fused, torch.float32, "mps"), (reference, torch.float64, "cpu")):
+        net.requires_grad_(leaf == "weights")
+        data = [t.to(dtype).to(device).detach().clone() for t in (x, h, c)]
+        wanted = net.weight_hh_l0 if leaf == "weights" else data[0 if leaf == "input" else 2].requires_grad_()
+        net(data[0], (data[1], data[2]))[0].square().sum().backward()
+        grads.append([wanted.grad])
+    assert_close(*grads, 5e-6)
+    assert not calls
+    fused.requires_grad_(False)(x.to("mps"))               # nothing to differentiate, although gradients are enabled
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("change", ["switch", "bidirectional", "projection", "dropout", "width", "unbatched", "time first"])
+def test_unsupported_lstm_calls_stay_with_pytorch(monkeypatch, change):
+    if change == "switch":
+        monkeypatch.setenv("OPENDPD_DISABLE_METAL_RNN", "1")
+    options = {"bidirectional": {"bidirectional": True}, "projection": {"proj_size": 2}, "time first": {"batch_first": False},
+               "dropout": {"num_layers": 2, "dropout": 0.5}}.get(change, {})
+    net = adapt(torch.nn.LSTM(3, 257 if change == "width" else 4, **{"batch_first": True, **options}).to("mps"), "mps")
+    calls = fused_calls(monkeypatch)
+    try:
+        with torch.no_grad():
+            out = net(torch.randn((10, 3) if change == "unbatched" else (2, 10, 3), device="mps"))[0]
+        assert torch.isfinite(out).all()
+    except (RuntimeError, NotImplementedError) as error:   # PyTorch's own limit, not an answer of the kernel
+        assert change == "projection", error
+    assert not calls
+
+
+@pytest.mark.parametrize("backbone", ["lstm", "vdlstm"])
+def test_lstm_models_are_applied_with_the_fused_kernel(monkeypatch, backbone):
+    from models import CoreModel
+
+    net = CoreModel(2, 15, 1, backbone).eval()
+    fused, native = (adapt(copy.deepcopy(net).to("mps"), "mps") for _ in range(2))
+    calls, x = fused_calls(monkeypatch), 0.3 * torch.randn(15, 400, 2)
+    with torch.no_grad():
+        out = fused(x.to("mps"))
+        assert calls == [(0, 400, 400)]
+        monkeypatch.setenv("OPENDPD_DISABLE_METAL_RNN", "1")
+        assert_close([out], [native(x.to("mps")).cpu()], 5e-6)   # both sides are single precision
+        assert_close([out], [net(x)], 5e-6)
+    assert len(calls) == 1

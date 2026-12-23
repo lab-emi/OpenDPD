@@ -9,7 +9,8 @@ OpenDPD trains and applies its models on the Apple GPU through PyTorch's MPS bac
 | Models | Recommended on a Mac | Why |
 | --- | --- | --- |
 | `gru`, `dgru`, `tres_gru`, `qgru`, `qgru_amp1`, `tres_deltagru`, `deltagru` | Apple GPU | Their recurrence runs as one fused Metal kernel |
-| `lstm`, `vdlstm`, `tcn`, `gmp` and the other feed-forward models | Apple GPU | PyTorch computes a whole sequence in few operations |
+| `lstm`, `vdlstm` | Apple GPU | PyTorch's Metal LSTM trains them; a fused kernel applies them |
+| `tcn`, `gmp` and the other feed-forward models | Apple GPU | PyTorch computes a whole sequence in few operations |
 | `pgjanet`, `dvrjanet`, `deltajanet`, `bojanet`, `apnrru` | CPU | They loop over time steps in Python; each step is several GPU operations |
 | Quantisation-aware training of a GRU or DeltaGRU model | CPU | The fused kernels do not cover quantised layers |
 | Least-squares models (`mp_ls`, `gmp_ls`, `ilc_dpd`) | CPU | They are solved and applied in double precision, which MPS does not have |
@@ -18,7 +19,7 @@ Every model runs on every device; the table is about speed only.
 
 ## Fused kernels
 
-PyTorch has a native Metal LSTM but no GRU. On MPS an `nn.GRU` therefore runs as several operations per time step, and the time of a training step hardly depends on the batch size. `backbones/metal_gru.py` and `backbones/metal_deltagru.py` compute the forward pass over a whole batch of sequences in one dispatch and the backward pass in another, with [`torch.mps.compile_shader`](https://docs.pytorch.org/docs/main/mps.html).
+PyTorch has a native Metal LSTM but no GRU. On MPS an `nn.GRU` therefore runs as several operations per time step, and the time of a training step hardly depends on the batch size. `backbones/metal_gru.py` and `backbones/metal_deltagru.py` compute the forward pass over a whole batch of sequences in one dispatch and the backward pass in another, with [`torch.mps.compile_shader`](https://docs.pytorch.org/docs/main/mps.html). `backbones/metal_lstm.py` does the same for an LSTM that needs no gradient, in validation and inference; training an LSTM stays with PyTorch's kernel.
 
 They replace `forward` on a built network (`opendpd/runtime/device_adapters.py`). Parameters, checkpoints and model identities do not change, so a model trained on the GPU loads anywhere. Bidirectional networks, DeltaGRU networks with several layers, autocast, quantised layers, more than 256 hidden units or 64 input features go to PyTorch's own implementation. Long sequences are split into dispatches of at most about 30 ms on an M6, so the screen stays responsive on slower GPUs too. `OPENDPD_DISABLE_METAL_RNN=1` turns the kernels off.
 
@@ -49,11 +50,11 @@ Measured on 2026-12-23 on an M6 (12 CPU cores, 32 GB) with macOS 27.3, Python 3.
 | `tres_deltagru` | 64.3 ms | 1.6 ms | 40× | 89.9 ms | 2.3 ms | 40× |
 | `deltagru` | 65.4 ms | 1.6 ms | 42× | 90.6 ms | 2.1 ms | 43× |
 | `tcn` | 3.5 ms | 0.6 ms | 6× | 14.0 ms | 1.8 ms | 8× |
-| `lstm` | 20.3 ms | 10.5 ms | 2× | 43.8 ms | 13.2 ms | 3× |
+| `lstm` | 20.3 ms | 1.7 ms | 12× | 43.8 ms | 2.0 ms | 22× |
 
-`lstm` uses PyTorch's own Metal kernel, not one of OpenDPD's.
+PyTorch's own Metal LSTM needs 8.4 ms and 11.2 ms for the last row.
 
-**One sequence of 98,304 samples** leaves nothing to compute in parallel, yet the GPU is still faster: 37 ms against 240 ms for `gru`, 46 ms against 1.97 s for `tres_deltagru`, 203 ms against 221 ms for `lstm`.
+**One sequence of 98,304 samples** leaves nothing to compute in parallel, yet the GPU is still faster: 37 ms against 240 ms for `gru`, 46 ms against 1.97 s for `tres_deltagru`, 48 ms against 221 ms for `lstm`.
 
 Run the comparison on your own machine:
 

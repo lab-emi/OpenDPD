@@ -18,7 +18,7 @@ This page becomes the release notes when a version number is chosen. It follows 
 
 ## Apple silicon
 
-- One fused Metal kernel each for the GRU and the DeltaGRU recurrence, forward and backward; the training set stays on the GPU. See [Apple silicon](../performance/apple-silicon.md) for measurements and limits.
+- One fused Metal kernel each for the GRU and the DeltaGRU recurrence, forward and backward, and one for applying an LSTM; the training set stays on the GPU. See [Apple silicon](../performance/apple-silicon.md) for measurements and limits.
 - `gmp` runs on MPS. The least-squares models are accepted with `--device mps`, but computed on the CPU in double precision, and the result says so. Models with 3 or 4 hidden units no longer hang, also with PyTorch 2.13; LSTM models can be evaluated on one sequence and `tcn` on long captures on the CPU with PyTorch 2.16.
 - Studio and the original CLI preselect a device that suits the model, and `opendpd run --recipe … --device auto` does too. `Job.apply(device=…, execution='offline_segmented')` computes on the GPU; streaming stays on the CPU. `opendpd doctor` checks MPS with a time limit.
 - The SDK and MATLINK services start on macOS again.

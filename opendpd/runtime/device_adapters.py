@@ -11,8 +11,9 @@ Parameters, state dicts and results are those of the original module, up to floa
   long convolution still fails, but no training frame is that long. An MPS net gets these replacements too, because
   parts of it return to the CPU with a plain ``.cpu()``. Remove them once the lowest supported PyTorch carries the fixes.
 * MPS: least-squares models need float64, ``gmp`` concatenates float with complex, and the GRU family has no native
-  kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``). PyTorch 2.13 also needs another product for the
-  gradient of a linear layer, see ``prepare_mps``.
+  kernel (``backbones/metal_gru.py``, ``backbones/metal_deltagru.py``). An LSTM has one, but without gradients
+  ``backbones/metal_lstm.py`` is several times faster. PyTorch 2.13 also needs another product for the gradient of a
+  linear layer, see ``prepare_mps``.
 """
 
 from __future__ import annotations
@@ -57,8 +58,9 @@ def _convolution_fails(input) -> bool:
     return input.device.type == "cpu" and input.shape[-1] >= ONEDNN_CONV_STEPS
 
 
-def _lstm_forward(module, input, *args, **kwargs):
-    return _without_onednn(_lstm_fails, module, input, *args, **kwargs)
+def _lstm_forward(module, input, hx=None):
+    from backbones.metal_lstm import metal_lstm_forward
+    return metal_lstm_forward(module, input, hx, fallback=functools.partial(_without_onednn, _lstm_fails, module))
 
 
 def _convolution_forward(module, input, *args, **kwargs):
