@@ -503,12 +503,15 @@ class Supervisor:
             if file_record.started_at is not None and record.started_at is not None \
                     and file_record.started_at >= record.started_at:
                 stamps["started_at"] = file_record.started_at
+        # The worker is gone. Readers can observe the terminal status as soon
+        # as SQLite commits, before the file-side mirror below is written.
+        try:
+            (self.ws.run_dir(run_id) / CANCEL_FILE).unlink(missing_ok=True)
+        except OSError:
+            log.warning("run %s: could not clear cancellation marker", run_id)
         final = self.store.transition(run_id, target, reason=reason, exit_code=code, error=error, result_id=result_id,
                                       **stamps)
         experiments.save_run(self.ws, final)
-        cancel = self.ws.run_dir(run_id) / CANCEL_FILE
-        if cancel.exists():
-            cancel.unlink()
 
     def _manifest(self, run_id: str, recover: bool = True) -> Optional[ArtifactManifest]:
         """The worker's manifest. A killed worker wrote none: what its finished epochs left is registered then."""

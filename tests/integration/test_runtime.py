@@ -156,6 +156,33 @@ def test_api_stays_responsive_and_queue_is_serial(runtime):
         store.transition(first.run_id, RunStatus.succeeded)
 
 
+def test_cancel_marker_is_cleared_before_the_terminal_state_is_visible(tmp_path, monkeypatch):
+    ws = Workspace.create(tmp_path / "ws")
+    ws.register_builtin_dataset("DPA_200MHz")
+    store = RunStore(ws.root / "metadata.sqlite")
+    try:
+        sup = Supervisor(ws, store)
+        run_id = experiments.create_run(ws, smoke()).run_id
+        store.upsert_run(experiments.load_run(ws, run_id))
+        store.transition(run_id, RunStatus.running, started_at=datetime.now(timezone.utc))
+        store.transition(run_id, RunStatus.cancel_requested)
+        marker = ws.run_dir(run_id) / "CANCEL"
+        marker.touch()
+        transition = store.transition
+
+        def publish(*args, **kwargs):
+            final = transition(*args, **kwargs)
+            assert final.status == RunStatus.cancelled
+            assert not marker.exists()  # a concurrent poll can already see this status
+            return final
+
+        monkeypatch.setattr(store, "transition", publish)
+        sup._settle(run_id, 3)
+        assert store.get_run(run_id).status == RunStatus.cancelled
+    finally:
+        store.close()
+
+
 def test_killed_worker_is_reported_as_failed(runtime):
     ws, store, sup = runtime
     record = sup.submit(smoke(epochs=40))
