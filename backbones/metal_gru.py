@@ -1,10 +1,14 @@
 """Fused Metal kernels for the GRU recurrence on Apple GPUs.
 
 PyTorch has a native Metal LSTM but no GRU: on MPS an ``nn.GRU`` runs as several operations per time step, which is
-slower than the CPU for the small networks used here. These kernels run the whole recurrence, and its reverse pass, in
-one dispatch each: one threadgroup per sequence, one thread per hidden unit. Weight gradients are accumulated inside
-the reverse kernel, so no long matrix product follows (Apple's product of a 3200-sample batch with a layer of width 3
-or 4 never returns, see ``opendpd/runtime/device_adapters.py``).
+slower than the CPU for the small networks used here. These kernels run the recurrence, and its reverse pass, with one
+threadgroup per sequence and one thread per hidden unit. Up to ``REGISTER_HIDDEN`` units the reverse kernel accumulates
+the weight gradients itself, so no long matrix product follows (Apple's product of a 3200-sample batch with a layer of
+width 3 or 4 never returns, see ``opendpd/runtime/device_adapters.py``). A wider layer would spill those sums from the
+registers and spend 85 % of its time on them, so its kernel stores what one matrix product needs.
+
+A dispatch holds the GPU until it ends, so :func:`span_steps` limits its work: a frame of a usual size takes one, a long
+or wide sequence several, which read and write the same buffers and hand the state on.
 
 :func:`metal_gru_forward` stands in for ``nn.GRU.forward`` on one module and hands every configuration that
 :func:`can_use_metal_rnn` refuses back to PyTorch. ``OPENDPD_DISABLE_METAL_RNN=1`` turns the kernels off.
@@ -14,14 +18,15 @@ from __future__ import annotations
 
 import functools
 import os
-from typing import Optional, Tuple
+from typing import Optional
 
 import torch
 from torch.autograd.function import once_differentiable
 
 MAX_INPUT, MAX_HIDDEN = 64, 256       # one thread per unit; Apple GPUs allow 1024 threads and 32 KB per threadgroup
-MAX_GRADIENT_FLOATS = 1 << 26         # weight gradients are kept per sequence until they are summed: 256 MB
-MAX_STEPS = 1 << 18                   # one dispatch holds the GPU until it ends; longer sequences carry their state over
+REGISTER_HIDDEN = 32
+MAX_GRADIENT_FLOATS = 1 << 26         # working memory for the weight gradients: 256 MB
+MAX_DISPATCH_US = 50_000              # by the estimate of step_us for an M6; an M1 is taken to be four times slower
 
 PRELUDE = """
 #include <metal_stdlib>
@@ -66,25 +71,26 @@ struct Rows {
     base += e;
   }
   void store(uint k, device float* g) {
-    for (uint r = 0; r < 3; r++) for (uint j = 0; j < I; j++) g[(r*H + k)*I + j] = x[j][r];
+    for (uint r = 0; r < 3; r++) for (uint j = 0; j < I; j++) g[(r*H + k)*I + j] += x[j][r];
     g += 3*H*I;
-    for (uint r = 0; r < 3; r++) for (uint j = 0; j < H; j++) g[(r*H + k)*H + j] = h[j][r];
+    for (uint r = 0; r < 3; r++) for (uint j = 0; j < H; j++) g[(r*H + k)*H + j] += h[j][r];
     g += 3*H*H;
-    for (uint r = 0; r < 4; r++) g[r*H + k] = base[r];
+    for (uint r = 0; r < 4; r++) g[r*H + k] += base[r];
   }
 };
 """
 
+# ``span`` is (first step, end, steps of the whole sequence); every buffer but a stored ``gw`` covers the whole sequence.
 SOURCE = """
 kernel void gru_forward(device float* out, device const float* x, device const float* h0, device const float* wx,
-    device const float* wh, device const float* base, constant long& steps,
+    device const float* wh, device const float* base, constant long* span,
     uint b [[threadgroup_position_in_grid]], uint k [[thread_position_in_threadgroup]]) {
   threadgroup float h[H];
-  const uint T = uint(steps);
-  x += ulong(b)*T*I; out += ulong(b)*T*H;
+  const uint start = uint(span[0]), stop = uint(span[1]), T = uint(span[2]);
+  x += (ulong(b)*T + start)*I; out += (ulong(b)*T + start)*H;
   float4 c = 0; float hk = 0;
-  if (UNIT) { c = offsets(k, base); hk = h0[b*H + k]; }
-  for (uint t = 0; t < T; t++, x += I, out += H) {
+  if (UNIT) { c = offsets(k, base); hk = start > 0 ? *(out - H + k) : h0[b*H + k]; }
+  for (uint t = start; t < stop; t++, x += I, out += H) {
     SYNC; if (UNIT) h[k] = hk; SYNC;
     if (UNIT) {
       float hn;
@@ -94,18 +100,19 @@ kernel void gru_forward(device float* out, device const float* x, device const f
     }
   }
 }
-kernel void gru_backward(device float* gx, device float* gh0, device float* gw, device const float* g,
+kernel void gru_backward(device float* gx, device float* gh, device float* gw, device const float* g,
     device const float* out, device const float* x, device const float* h0, device const float* wx,
-    device const float* wh, device const float* base, constant long& steps,
+    device const float* wh, device const float* base, constant long* span,
     uint b [[threadgroup_position_in_grid]], uint k [[thread_position_in_threadgroup]]) {
   threadgroup float h[H]; threadgroup float4 e[H];
-  const uint T = uint(steps);
+  const uint start = uint(span[0]), stop = uint(span[1]), T = uint(span[2]);
   x += ulong(b)*T*I; out += ulong(b)*T*H; g += ulong(b)*T*H; h0 += b*H;
   if (NEED_X) gx += ulong(b)*T*I;
+  gw += ulong(b)*GW_STRIDE;
   float4 c = 0; float a = 0;                                             // a: cotangent of the state
-  if (UNIT) c = offsets(k, base);
-  Rows rows;
-  for (uint t = T; t-- > 0;) {
+  if (UNIT) { c = offsets(k, base); a = gh[b*H + k]; }
+  ROWS
+  for (uint t = stop; t-- > start;) {
     device const float* xt = x + t*I;
     float hk = 0;
     if (UNIT) { hk = t > 0 ? out[(t - 1)*H + k] : h0[k]; a += g[t*H + k]; }
@@ -115,23 +122,44 @@ kernel void gru_backward(device float* gx, device float* gh0, device float* gw, 
       const float3 q = gates(k, xt, h, wx, wh, c, hn);
       const float4 ek = pull(a, hk, q, hn);
       e[k] = ek; a *= q.y;
-      if (NEED_W) rows.add(ek, xt, h);
+      ADD_ROWS(ek, xt, h)
     }
     SYNC;
     if (UNIT) a += back_h(k, wh, e);
     if (NEED_X && FEATURE) gx[t*I + k] = back_x(k, wx, e);
   }
-  if (UNIT) { gh0[b*H + k] = a; if (NEED_W) rows.store(k, gw + ulong(b)*(3*H*(I + H) + 4*H)); }
+  if (UNIT) { gh[b*H + k] = a; STORE_ROWS }
 }
 """
+# The weight gradients of a reverse kernel: none, summed in registers, or stored as (batch, time, 4 * hidden) cotangents.
+WEIGHTS = {
+    "none": """
+#define GW_STRIDE 0
+#define ROWS
+#define ADD_ROWS(e, x, h)
+#define STORE_ROWS
+""",
+    "summed": """
+#define GW_STRIDE (3*H*(I + H) + 4*H)
+#define ROWS Rows rows;
+#define ADD_ROWS(e, x, h) rows.add(e, x, h);
+#define STORE_ROWS rows.store(k, gw);
+""",
+    "stored": """
+#define GW_STRIDE ((stop - start)*4*H)
+#define ROWS
+#define ADD_ROWS(e, x, h) for (uint r = 0; r < 4; r++) gw[((t - start)*4 + r)*H + k] = e[r];
+#define STORE_ROWS
+"""}
 
 
 @functools.lru_cache(maxsize=None)
-def compiled(source: str, input_size: int, hidden_size: int, need_x: bool = False, need_w: bool = False):
-    """The kernels of ``source`` for one layer size; ``need_*`` leave out the gradients nobody asked for."""
+def compiled(source: str, input_size: int, hidden_size: int, need_x: bool = False, weights: str = "none", keep: bool = False):
+    """The kernels of ``source`` for one layer size; ``need_x`` and ``weights`` leave out gradients nobody asked for,
+    ``keep`` is whether the forward kernel stores what only the reverse one reads."""
     head = (f"#define I {input_size}u\n#define H {hidden_size}u\n"
-            f"#define NEED_X {str(need_x).lower()}\n#define NEED_W {str(need_w).lower()}\n")
-    return torch.mps.compile_shader(head + PRELUDE + source)
+            f"#define NEED_X {str(need_x).lower()}\n#define KEEP {str(keep).lower()}\n")
+    return torch.mps.compile_shader(head + PRELUDE + WEIGHTS[weights] + source)
 
 
 def dispatch(kernel, batch_size: int, input_size: int, hidden_size: int, *args) -> None:
@@ -139,14 +167,62 @@ def dispatch(kernel, batch_size: int, input_size: int, hidden_size: int, *args) 
     kernel(*args, threads=(batch_size * width,), group_size=(width,))
 
 
-def split_gradient(per_sequence: torch.Tensor, input_size: int, hidden_size: int) -> Tuple[torch.Tensor, ...]:
-    """Sum the per-sequence gradients of a reverse kernel: (weight_ih, weight_hh, offsets)."""
-    wx, wh, base = per_sequence.sum(0).split((3 * hidden_size * input_size, 3 * hidden_size ** 2, 4 * hidden_size))
-    return wx.view(-1, input_size), wh.view(-1, hidden_size), base
-
-
 def gradient_floats(input_size: int, hidden_size: int) -> int:
     return 3 * hidden_size * (input_size + hidden_size) + 4 * hidden_size
+
+
+def step_us(batch_size: int, input_size: int, hidden_size: int, backward: bool) -> float:
+    """Upper estimate of the microseconds an M6 needs for one time step of all sequences, fitted to measurements. It
+    runs about ten sequences side by side, so a single one costs nearly as much as ten."""
+    forward = (0.5 + 0.012 * (input_size + hidden_size)
+               + (batch_size + 10) * (0.0015 + 1.6e-5 * hidden_size * (hidden_size + 2 * input_size)))
+    return 4 * forward if backward else 1.5 * forward
+
+
+def span_steps(batch_size: int, input_size: int, hidden_size: int, backward: bool) -> int:
+    """How many time steps one dispatch may take; 0 if a single one is too much work or needs too much memory."""
+    steps = int(MAX_DISPATCH_US / step_us(batch_size, input_size, hidden_size, backward))
+    if not backward:
+        return steps
+    if hidden_size > REGISTER_HIDDEN:                                    # cotangents, and the factors they multiply
+        return min(steps, MAX_GRADIENT_FLOATS // (batch_size * (5 * hidden_size + input_size)))
+    return steps if batch_size * gradient_floats(input_size, hidden_size) <= MAX_GRADIENT_FLOATS else 0
+
+
+def spans(batch_size: int, steps: int, input_size: int, hidden_size: int, backward: bool = False):
+    """The ``span`` of every dispatch, last one first when ``backward``. Each of several is committed on its own: macOS
+    aborts a command buffer that runs too long, and PyTorch would collect many dispatches in one."""
+    size = span_steps(batch_size, input_size, hidden_size, backward)
+    starts = range(0, steps, size)
+    for start in reversed(starts) if backward else starts:
+        yield start, min(start + size, steps), steps
+        if len(starts) > 1:
+            torch.mps.event.Event().record()
+
+
+def reverse(run, history, x: torch.Tensor, hidden_size: int, need_w: bool):
+    """Call ``run(weights, gw, span)`` for every span from the last to the first. Returns the gradients of weight_ih and
+    weight_hh and, per sequence, of the offsets. ``history(start, stop)`` are the (batch, time, .) state and input that
+    the weights multiplied, which stored cotangents need."""
+    batch, steps, inputs = x.shape
+    weights = "none" if not need_w else "stored" if hidden_size > REGISTER_HIDDEN else "summed"
+    gw = x.new_zeros((batch, gradient_floats(inputs, hidden_size)) if weights == "summed" else 1)
+    products = offsets = 0
+    for span in spans(batch, steps, inputs, hidden_size, backward=True):
+        if weights != "stored":
+            run(weights, gw, span)
+            continue
+        stored = x.new_empty((batch, span[1] - span[0], 4 * hidden_size))
+        run(weights, stored, span)
+        products = products + stored.flatten(0, 1).t() @ torch.cat(history(*span[:2]), dim=2).flatten(0, 1)
+        offsets = offsets + stored.sum(1)
+    if weights == "stored":
+        gwh, gwx = products.split((hidden_size, inputs), dim=1)
+        return gwx[:3 * hidden_size], torch.cat((gwh[:2 * hidden_size], gwh[3 * hidden_size:])), offsets
+    if weights == "summed":
+        gwx, gwh = gw[:, :-4 * hidden_size].sum(0).split((3 * hidden_size * inputs, 3 * hidden_size ** 2))
+        return gwx.view(-1, inputs), gwh.view(-1, hidden_size), gw[:, -4 * hidden_size:]
+    return None, None, None
 
 
 def can_use_metal_rnn(input: torch.Tensor, hidden_size: int, *weights: Optional[torch.Tensor]) -> bool:
@@ -161,7 +237,7 @@ def can_use_metal_rnn(input: torch.Tensor, hidden_size: int, *weights: Optional[
         and input.dtype == torch.float32
         and 0 < input.shape[2] <= MAX_INPUT
         and 0 < hidden_size <= MAX_HIDDEN
-        and input.shape[0] * gradient_floats(input.shape[2], hidden_size) <= MAX_GRADIENT_FLOATS
+        and span_steps(input.shape[0], input.shape[2], hidden_size, backward=True) > 0
         and not torch.is_autocast_enabled("mps")
         and all(w is None or (w.device == input.device and w.dtype == input.dtype and w.is_contiguous())
                 for w in weights)
@@ -176,7 +252,9 @@ class _MetalGRU(torch.autograd.Function):
         base = x.new_zeros(4 * hidden) if bx is None else torch.cat((bx[:2 * hidden] + bh[:2 * hidden],
                                                                     bx[2 * hidden:], bh[2 * hidden:]))
         out = x.new_empty((batch, steps, hidden))
-        dispatch(compiled(SOURCE, inputs, hidden).gru_forward, batch, inputs, hidden, out, x, h0, wx, wh, base, steps)
+        kernel = compiled(SOURCE, inputs, hidden).gru_forward
+        for span in spans(batch, steps, inputs, hidden):
+            dispatch(kernel, batch, inputs, hidden, out, x, h0, wx, wh, base, span)
         ctx.save_for_backward(x, h0, wx, wh, base, out)
         return out
 
@@ -184,20 +262,25 @@ class _MetalGRU(torch.autograd.Function):
     @once_differentiable
     def backward(ctx, g):
         x, h0, wx, wh, base, out = ctx.saved_tensors
-        batch, steps, inputs = x.shape
+        batch, _, inputs = x.shape
         hidden = h0.shape[-1]
-        need_x, need_w = ctx.needs_input_grad[0], any(ctx.needs_input_grad[2:])
+        need_x, g = ctx.needs_input_grad[0], g.contiguous()
         gx = torch.empty_like(x) if need_x else x.new_empty(1)
-        gh0 = torch.empty_like(h0)
-        gw = x.new_empty((batch, gradient_floats(inputs, hidden)) if need_w else 1)
-        dispatch(compiled(SOURCE, inputs, hidden, need_x, need_w).gru_backward, batch, inputs, hidden,
-                 gx, gh0, gw, g.contiguous(), out, x, h0, wx, wh, base, steps)
-        gwx = gwh = gbx = gbh = None
-        if need_w:
-            gwx, gwh, gb = split_gradient(gw, inputs, hidden)
-            if ctx.needs_input_grad[4] or ctx.needs_input_grad[5]:
-                gbx, gbh = gb[:3 * hidden], torch.cat((gb[:2 * hidden], gb[3 * hidden:]))
-        return gx if need_x else None, gh0, gwx, gwh, gbx, gbh
+        gh = torch.zeros_like(h0)                                        # handed from each dispatch to the one before it
+
+        def run(weights, gw, span):
+            dispatch(compiled(SOURCE, inputs, hidden, need_x, weights).gru_backward, batch, inputs, hidden,
+                     gx, gh, gw, g, out, x, h0, wx, wh, base, span)
+
+        def history(start, stop):
+            before = out[:, start - 1:start] if start else h0[:, None]
+            return torch.cat((before, out[:, start:stop - 1]), dim=1), x[:, start:stop]
+        gwx, gwh, gb = reverse(run, history, x, hidden, any(ctx.needs_input_grad[2:]))
+        gbx = gbh = None
+        if ctx.needs_input_grad[4] or ctx.needs_input_grad[5]:
+            gb = gb.sum(0)
+            gbx, gbh = gb[:3 * hidden], torch.cat((gb[:2 * hidden], gb[3 * hidden:]))
+        return gx if need_x else None, gh, gwx, gwh, gbx, gbh
 
 
 def metal_gru_forward(module: torch.nn.GRU, input, hx=None, *, fallback):
@@ -206,6 +289,7 @@ def metal_gru_forward(module: torch.nn.GRU, input, hx=None, *, fallback):
     weights = module._flat_weights
     if (not module.batch_first or module.bidirectional or (module.dropout and module.training and layers > 1)
             or not can_use_metal_rnn(input, hidden, *weights)
+            or (layers > 1 and not span_steps(input.shape[0], hidden, hidden, backward=True))
             or input.shape[2] != module.input_size
             or not (hx is None or (hx.shape == (layers, input.shape[0], hidden) and hx.dtype == input.dtype
                                    and hx.device == input.device))):
@@ -215,10 +299,6 @@ def metal_gru_forward(module: torch.nn.GRU, input, hx=None, *, fallback):
     for layer in range(layers):
         wx, wh, bx, bh = (*weights[layer * per_layer:(layer + 1) * per_layer], None, None)[:4]
         state = input.new_zeros((input.shape[0], hidden)) if hx is None else hx[layer].contiguous()
-        parts = []
-        for x in out.split(MAX_STEPS, dim=1):
-            parts.append(_MetalGRU.apply(x.contiguous(), state, wx, wh, bx, bh))
-            state = parts[-1][:, -1].contiguous()
-        out = parts[0] if len(parts) == 1 else torch.cat(parts, dim=1)
-        last.append(state)
+        out = _MetalGRU.apply(out.contiguous(), state, wx, wh, bx, bh)
+        last.append(out[:, -1])
     return out, torch.stack(last)
