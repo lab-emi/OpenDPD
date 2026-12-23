@@ -34,6 +34,7 @@ import { datasetLabel, formatNumber, formatDateTime, message, t } from '@/i18n'
 import { SignalInspection } from '@/components/SignalInspection'
 import { DiagnosticItem } from '@/components/DiagnosticItem'
 import { ManifestDialog } from '@/components/ManifestDialog'
+import { missingSignalFields, SIGNAL_LABEL } from '@/components/SignalFields'
 import { PreprocessDialog } from '@/components/PreprocessDialog'
 import { DatasetReadyGuide } from '@/components/DatasetGuide'
 import { DatasetPublicationPanel } from '@/components/DatasetPublicationPanel'
@@ -144,15 +145,16 @@ export function DatasetDetailPage() {
   if (ds.isPending) return <LoadingState />
   if (ds.isError) return <ErrorState error={ds.error} onRetry={() => void ds.refetch()} />
   const d = ds.data
-  const missing = (['sample_rate_hz', 'bandwidth_hz', 'nperseg', 'n_sub_ch'] as const).filter((k) => d.signal[k] === null || d.signal[k] === undefined)
+  const missing = missingSignalFields(d.signal)
   const report = analysis.data?.diagnostics ?? (doctor.variables === doctorVersion ? doctor.data : null) ?? null
+  const blocking = (analysis.data?.diagnostics.items ?? []).filter((i) => i.blocking && i.code !== 'metadata_missing')
   const complete = (label: string, ready: boolean) => <Stack direction="row" spacing={.75} sx={{ alignItems: 'center' }}>{label}{ready && <CheckCircleIcon color="success" sx={{ fontSize: 16 }} titleAccess={t('workflow.complete')} />}</Stack>
   return (
     <Stack spacing={1}>
       {search.get('guide') === 'ready' && <DatasetReadyGuide onClose={() => setSearch((old) => { const next = new URLSearchParams(old); next.delete('guide'); return next }, { replace: true })} />}
       <Stack sx={{ alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'space-between', gap: 2, mb: 1 }} direction={{ xs: 'column', md: 'row' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}><Typography variant="overline" color="primary" sx={{ fontSize: 11, lineHeight: 1.3, letterSpacing: ".12em", fontWeight: 700 }}>{t('inspection.step')}</Typography><Typography variant="h1" sx={{ overflowWrap: 'anywhere', mt: .5 }}>{datasetLabel(d)}</Typography></Box>
-        <Button variant="contained" size="large" sx={{ minHeight: 56, px: 3, fontSize: 16, fontWeight: 700, flexShrink: 0 }} endIcon={<ArrowForwardIcon />} component={RouterLink} to={`/experiments/new?dataset=${encodeURIComponent(datasetId)}&version=${encodeURIComponent(doctorVersion)}`} disabled={!analysis.data?.inspection_ready}>{t('inspection.configure')}</Button>
+        <Button variant="contained" size="large" sx={{ minHeight: 56, px: 3, fontSize: 16, fontWeight: 700, flexShrink: 0 }} endIcon={<ArrowForwardIcon />} component={RouterLink} to={`/experiments/new?dataset=${encodeURIComponent(datasetId)}&version=${encodeURIComponent(doctorVersion)}`} disabled={!analysis.data?.inspection_ready} aria-describedby={missing.length || blocking.length ? 'training-blocked' : undefined}>{t('inspection.configure')}</Button>
       </Stack>
       <Paper sx={{ p: 1.5 }}><Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
           {captures.length > 1 && <Button startIcon={<DownloadIcon />} variant="outlined" disabled={downloading} onClick={() => download(collectionId, 'raw-v1', true)}>{t('datasets.downloadZip')}</Button>}
@@ -173,7 +175,10 @@ export function DatasetDetailPage() {
         <Typography variant="caption" color="text.secondary">{t('datasets.captureHelp')}</Typography>
       </Stack></Paper>}
       {!!downloadError && <ErrorState error={downloadError} />}
-      {missing.length > 0 && <Alert severity="warning">{t('datasets.detail.missing', { fields: missing.join(', ') })}</Alert>}
+      {(missing.length > 0 || blocking.length > 0) && <Stack id="training-blocked" spacing={1}>
+        {missing.length > 0 && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => setDialog('manifest')}>{t('datasets.detail.complete')}</Button>}>{t('datasets.detail.missing', { fields: missing.map((k) => t(SIGNAL_LABEL[k])).join(', ') })}</Alert>}
+        {blocking.length > 0 && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => select('tab', 'doctor')}>{t('datasets.detail.openDoctor')}</Button>}>{t('datasets.detail.blocked', { items: blocking.map((i) => message(i.title)).join(', ') })}</Alert>}
+      </Stack>}
       <Accordion key={datasetId} defaultExpanded={search.get('publish') === '1'} disableGutters>
         <AccordionSummary expandIcon={<ExpandMoreIcon />}><Typography variant="body2" sx={{ fontWeight: 600 }}>{t('inspection.datasetDetails')}</Typography></AccordionSummary>
         <AccordionDetails><Stack spacing={1.5}>

@@ -139,6 +139,59 @@ test('prefers detected CUDA for a new experiment and keeps an explicit CPU choic
   await waitFor(() => expect(calls.find((c) => c.path === '/api/v1/runs' && c.method === 'POST')?.body).toMatchObject({ config: { execution: { device: 'cpu' } } }))
 })
 
+const fullRecipe = { ...recipe, recipe_id: 'pa-gru-research-v1', title: 'PA model · GRU · research', purpose: 'research', training: { ...recipe.training, epochs: 150, frame_length: 200 } }
+
+test('without CUDA the quick trial comes first, says why, and full training is one choice away', async () => {
+  const { calls } = mockApi({
+    'GET /api/v1/recipes': () => [fullRecipe, recipe],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => caps,
+    'GET /api/v1/runs': () => [],
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new', path: '/experiments/new' })
+  const why = await screen.findByText(/^No CUDA GPU was detected, so Full training \(150 epochs\) may take hours here\. Quick trial \(3 epochs\) is selected first/)
+  const starting = screen.getByRole('combobox', { name: 'Starting settings' })
+  expect(starting).toHaveTextContent('Quick trial')
+  await userEvent.click(starting)
+  await userEvent.click(screen.getByRole('option', { name: 'Full training' }))
+  expect(why).not.toBeInTheDocument()
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body).toMatchObject({ config: { recipe_id: 'pa-gru-research-v1', training: { epochs: 150 } } }))
+})
+
+test('with CUDA full training stays first', async () => {
+  mockApi({
+    'GET /api/v1/recipes': () => [fullRecipe, recipe],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => ({ ...caps, devices: caps.devices.map((d) => ({ ...d, detected: true, count: 1 })) }),
+    'GET /api/v1/runs': () => [],
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new', path: '/experiments/new' })
+  await screen.findByText('Configuration is valid')
+  expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent('Full training')
+  expect(screen.queryByText(/No CUDA GPU was detected/)).not.toBeInTheDocument()
+})
+
+test.each([[50, 'Quick trial'], [200, 'Full training']])('without CUDA a DPD starts with the settings that fit a PA model of frame length %i', async (frame_length, expected) => {
+  const [full, quick] = [fullRecipe, recipe].map((r) => ({ ...r, task: 'train_dpd', recipe_id: r.recipe_id.replace('pa-', 'dpd-') }))
+  mockApi({
+    'GET /api/v1/recipes': () => [full, quick],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => caps,
+    'GET /api/v1/runs': () => [{ ...runQueued.data, run_id: 'pa-ready', name: 'Ready PA', task: 'train_pa', status: 'succeeded', dataset_id: datasetMock.data.dataset_id }],
+    'GET /api/v1/runs/pa-ready/config': () => ({ task: 'train_pa', model: recipe.model, dataset: { id: datasetMock.data.dataset_id }, training: { ...recipe.training, frame_length }, execution: { device: 'cpu' } }),
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new?task=train_dpd&paRun=pa-ready', path: '/experiments/new' })
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent(expected))
+  await screen.findByText('Configuration is valid')
+  expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent(expected)
+})
+
 const multiGpuCaps = { ...caps, devices: [caps.devices[0]!, {
   device: 'cuda', detected: true, count: 3, tested_models: ['gru'],
   instances: [{ index: 0, name: 'RTX 4090' }, { index: 1, name: 'RTX 3090' }, { index: 2, name: 'RTX 4090' }],
@@ -366,6 +419,113 @@ test('an unavailable source run never falls back to submitting the default recip
   await screen.findByText(/no mock for GET \/api\/v1\/runs\/missing-run\/config/)
   expect(screen.queryByRole('button', { name: 'Start run' })).not.toBeInTheDocument()
   expect(calls.filter((c) => c.path === '/api/v1/experiments/validate')).toHaveLength(0)
+})
+
+const stored = {
+  schema_version: 1, task: 'train_pa', recipe_id: 'pa-gru-research-v1', name: 'Night run', notes: 'keep me',
+  dataset: { id: 'dpa-200mhz', preprocessing_version: 'raw-v1', split_version: 'contiguous-v1' },
+  model: { key: 'gru', parameters: { hidden_size: 8, num_layers: 2 } },
+  training: { ...recipe.training, epochs: 40, learning_rate: 0.002, frame_length: 100, grad_clip: 50, seed: 3, optimizer: 'sgd' },
+  evaluation: { profile_id: 'general-spectral-v1', evidence_type: 'pa_modeling', checkpoint_selection_metric: 'NMSE', chunk_samples: null },
+  execution: { device: 'cpu', device_index: 0, num_threads: 2, cuda_graph_training: false, preview_every_batches: 25 },
+  pa_reference: null, dpd_reference: null, quantization: { enabled: true, n_bits_w: 6, n_bits_a: 6, label: '' }, measurement: null, initialization: { run_id: 'warm-start' },
+}
+function rerun(config: object, extra: Record<string, unknown> = {}, route = '/experiments/new?from=old-run') {
+  const { calls } = mockApi({
+    'GET /api/v1/recipes': () => [fullRecipe, recipe],
+    'GET /api/v1/datasets': () => [{ ...datasetMock.data, dataset_id: 'another-dataset', display_name: 'Another dataset' }, datasetMock.data],
+    'GET /api/v1/models': () => [model, { ...model, key: 'gru_stream', display_name: 'Streaming GRU', weights_from: 'gru', execution_semantics: 'streaming_stateful' }],
+    'GET /api/v1/metrics/profiles': () => [legacyProfile.data, generalProfile.data],
+    'GET /api/v1/system/capabilities': () => caps,
+    'GET /api/v1/runs': () => [],
+    'GET /api/v1/runs/old-run/config': () => ({ ...config, resolution: { config_sha256: 'abc', warnings: [] } }),
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+    'POST /api/v1/runs': () => ({ status: 201, body: runQueued.data }),
+    ...Object.fromEntries(Object.entries(extra).map(([path, body]) => [path, () => body])),
+  })
+  renderWithProviders(<NewExperimentPage />, { route, path: '/experiments/new' })
+  return () => (calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body as { config: object } | undefined)?.config
+}
+
+test('a stored run is loaded into the form, keeps the settings without a field, and changes only what is edited', async () => {
+  const sent = rerun(stored)
+  expect(await screen.findByTestId('loaded-banner')).toHaveTextContent('The settings of run Night run (old-run) are filled in below.')
+  expect(screen.getByRole('combobox', { name: /^Dataset/ })).toHaveTextContent('DPA_200MHz')
+  expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent('Settings of Night run (old-run)')
+  // Untouched, it is the same configuration again.
+  await waitFor(() => expect(sent()).toEqual(stored))
+  await continueStep()
+  for (const [label, value] of [['Epochs', 40], ['Learning rate', 0.002], ['Frame length', 100], ['Seed', 3], ['hidden_size', 8], ['num_layers', 2]] as const) expect(screen.getByLabelText(label)).toHaveValue(value)
+  expect(screen.getByLabelText('Optimizer')).toHaveTextContent('sgd')
+  expect(screen.getByLabelText('Name (optional)')).toHaveValue('Night run')
+  await userEvent.click(screen.getByRole('button', { name: 'Advanced settings' }))
+  expect(screen.getByLabelText('CPU threads (optional)')).toHaveValue(2)
+  expect(screen.getByLabelText('Batches between previews')).toHaveValue(25)
+  await userEvent.clear(screen.getByLabelText('Epochs'))
+  await userEvent.type(screen.getByLabelText('Epochs'), '60')
+  await userEvent.clear(screen.getByLabelText('CPU threads (optional)'))
+  const { num_threads: _threads, ...execution } = stored.execution
+  await waitFor(() => expect(sent()).toEqual({ ...stored, training: { ...stored.training, epochs: 60 }, execution }))
+})
+
+test('other starting settings replace the loaded ones, which can be chosen again', async () => {
+  const sent = rerun(stored)
+  await screen.findByTestId('loaded-banner')
+  await userEvent.click(screen.getByRole('combobox', { name: 'Starting settings' }))
+  await userEvent.click(screen.getByRole('option', { name: 'Quick trial' }))
+  await waitFor(() => expect(sent()).toMatchObject({ recipe_id: 'pa-gru-smoke-v1', training: { epochs: 3, grad_clip: 200 }, model: { parameters: { hidden_size: 23 } } }))
+  expect(sent()).not.toHaveProperty('quantization')
+  expect(sent()).not.toHaveProperty('initialization')
+  await userEvent.click(screen.getByRole('combobox', { name: 'Starting settings' }))
+  await userEvent.click(screen.getByRole('option', { name: 'Settings of Night run (old-run)' }))
+  await waitFor(() => expect(sent()).toEqual(stored))
+  await userEvent.click(screen.getByRole('button', { name: 'Start from scratch' }))
+  await waitFor(() => expect(screen.queryByTestId('loaded-banner')).not.toBeInTheDocument())
+  await waitFor(() => expect(sent()).toMatchObject({ name: null, dataset: { id: 'dpa-200mhz' }, recipe_id: 'pa-gru-smoke-v1' }))
+})
+
+test('a stored data version or dataset that is gone is reported, not replaced', async () => {
+  const gone = { ...stored, dataset: { ...stored.dataset, preprocessing_version: 'aligned-v1' } }
+  const sent = rerun(gone)
+  await screen.findByTestId('loaded-banner')
+  await waitFor(() => expect(sent()).toEqual(gone))
+  expect(screen.getByRole('combobox', { name: 'Data version' })).toHaveTextContent('aligned-v1')
+})
+
+test('a stored DPD test is loaded into the testing form', async () => {
+  const test = { task: 'run_dpd', name: null, dataset: { id: 'dpa-200mhz', preprocessing_version: 'raw-v1' }, model: { key: 'gru_stream', parameters: recipe.model.parameters },
+    evaluation: { profile_id: 'general-spectral-v1', chunk_samples: 64 }, execution: { device: 'cpu' }, dpd_reference: { run_id: 'dpd-trained', transfer: false }, pa_reference: { run_id: 'pa-trained' } }
+  const sent = rerun(test, { 'GET /api/v1/runs/dpd-trained/config': { task: 'train_dpd', model: recipe.model, dataset: { id: 'dpa-200mhz' }, training: recipe.training, execution: { device: 'cpu' } } })
+  await screen.findByTestId('loaded-banner')
+  await waitFor(() => expect(sent()).toMatchObject({ ...test, dpd_reference: { run_id: 'dpd-trained' } }))
+  await continueStep()
+  expect(screen.getByLabelText('Execution mode')).toHaveTextContent('Streaming GRU')
+  expect(screen.getByLabelText('Samples per streaming chunk')).toHaveValue(64)
+})
+
+test.each([
+  ['a measured evaluation', { ...stored, task: 'evaluate_measured' }],
+  ['a transfer to another dataset', { ...stored, task: 'run_dpd', dpd_reference: { run_id: 'dpd-trained', transfer: true } }],
+  ['a model that is not in the registry', { ...stored, model: { key: 'removed_model', parameters: {} } }],
+])('%s has no form and runs as stored', async (_what, config) => {
+  const sent = rerun(config)
+  expect(await screen.findByTestId('imported-banner')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Edit in the form' })).not.toBeInTheDocument()
+  await waitFor(() => expect(sent()).toEqual(config))
+})
+
+test('an imported file can be opened in the form with every default the server resolved', async () => {
+  const { calls } = base((config) => ({ ok: true, errors: [], warnings: [], resolved: { ...stored, ...config, training: { ...stored.training, ...config['training'] as object }, resolution: { config_sha256: 'abc' } } }))
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new', path: '/experiments/new' })
+  await screen.findByText('Configuration is valid')
+  await importConfiguration({ task: 'train_pa', dataset: { id: 'dpa-200mhz' }, model: { key: 'gru', parameters: { hidden_size: 8 } }, training: { epochs: 7 } })
+  await screen.findByText('Configuration is valid')
+  await userEvent.click(screen.getByRole('button', { name: 'Edit in the form' }))
+  expect(await screen.findByTestId('loaded-banner')).toHaveTextContent('exp.json')
+  await continueStep()
+  expect(screen.getByLabelText('Epochs')).toHaveValue(7)
+  expect(screen.getByLabelText('Learning rate')).toHaveValue(0.002)
+  expect(calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body).toMatchObject({ config: { training: { epochs: 7, grad_clip: 50 }, quantization: { enabled: true } } })
 })
 
 test('import mode exposes only the configuration that will run and the optional name', async () => {

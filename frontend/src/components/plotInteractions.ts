@@ -51,11 +51,10 @@ export function readViewport(element: PlotElement): PlotViewport | undefined {
 }
 
 /** DOM_DELTA_LINE and DOM_DELTA_PAGE occur with mouse wheels and accessibility settings. */
-export function wheelPixels(event: Pick<WheelEvent, 'deltaMode' | 'deltaX' | 'deltaY' | 'shiftKey'>, width: number, height: number) {
+export function wheelPixels(event: Pick<WheelEvent, 'deltaMode' | 'deltaX' | 'deltaY'>, width: number, height: number) {
   const unitX = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? width : 1
   const unitY = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1
-  const x = event.deltaX * unitX, y = event.deltaY * unitY
-  return event.shiftKey && x === 0 ? { x: y, y: 0 } : { x, y }
+  return { x: event.deltaX * unitX, y: event.deltaY * unitY }
 }
 
 /** Transform ranges in data coordinates; a zoom keeps the point under the cursor fixed. */
@@ -82,8 +81,9 @@ export function viewportUpdate(view: PlotViewport) {
 /**
  * One pending target and one Plotly operation at a time. New input composes onto
  * the latest target, so a slow scatter redraw cannot create an event backlog.
- * Ordinary wheel/two-finger scrolling pans; pinch or Ctrl/Cmd+wheel zooms.
- * Selecting Plotly's zoom tool also makes an unmodified mouse wheel zoom.
+ * A wheel or two-finger trackpad scroll belongs to the page, whatever tool is
+ * selected: a page of plots must stay scrollable. Ctrl/Cmd+wheel zooms (browsers
+ * report a trackpad pinch the same way); dragging and the keyboard pan.
  */
 export function attachPlotInteractions(
   element: PlotElement,
@@ -171,19 +171,16 @@ export function attachPlotInteractions(
   }
   const wheel = (event: WheelEvent) => {
     const rect = bounds()
-    if (event.altKey || !rect || !inside(event.clientX, event.clientY, rect)) return
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || !rect || !inside(event.clientX, event.clientY, rect)) return
     const pixels = wheelPixels(event, rect.width, rect.height)
     if (!Number.isFinite(pixels.x) || !Number.isFinite(pixels.y) || (!pixels.x && !pixels.y)) return
     event.preventDefault()
     event.stopPropagation()
     // WebKit can emit both gesture events and wheel events for one pinch.
     if (gestureScale !== undefined || touchActive) return
-    const zoom = event.ctrlKey || event.metaKey || (target ?? readViewport(element))?.dragmode === 'zoom'
-    if (zoom) {
-      const delta = pixels.y || pixels.x
-      transform(0, 0, Math.exp(Math.max(-.8, Math.min(.8, delta * .004))),
-        (event.clientX - rect.left) / rect.width, 1 - (event.clientY - rect.top) / rect.height)
-    } else transform(pixels.x / rect.width, -pixels.y / rect.height)
+    const delta = pixels.y || pixels.x
+    transform(0, 0, Math.exp(Math.max(-.8, Math.min(.8, delta * .004))),
+      (event.clientX - rect.left) / rect.width, 1 - (event.clientY - rect.top) / rect.height)
   }
   const move = (event: PointerEvent) => { pointer = { x: event.clientX, y: event.clientY } }
   const leave = () => { pointer = undefined }

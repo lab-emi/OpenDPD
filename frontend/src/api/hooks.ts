@@ -104,6 +104,22 @@ export const useRuns = (status?: RunStatus, page: RunPage = {}) =>
     placeholderData: keepPreviousData,
   })
 
+/**
+ * Every run that occupies a worker: running, or asked to stop and not finished yet. One query, `running` first, so a run that changes
+ * state between the two requests is seen twice (the later answer wins) instead of not at all.
+ */
+export const useActiveRuns = () =>
+  useQuery({
+    queryKey: ['runs', 'active'],
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const running = await api.get<RunView[]>(`/runs?${runParams('running')}`, signal)
+      const stopping = await api.get<RunView[]>(`/runs?${runParams('cancel_requested')}`, signal)
+      return [...new Map([...running, ...stopping].map(run => [run.run_id, run])).values()]
+    },
+    refetchInterval: query => WEB_MODE ? (query.state.data?.length ? 10_000 : 30_000) : 5_000,
+    placeholderData: keepPreviousData,
+  })
+
 export const useRunCount = (status?: RunStatus, q?: string) =>
   useQuery({
     queryKey: keys.runCount(status, q),

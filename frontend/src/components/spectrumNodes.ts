@@ -28,6 +28,9 @@ export function spectrumGroups<T extends SignalIdentity>(traces: T[], dpd = hasD
   return SIGNAL_NODES.map(node => ({ node, traces: traces.filter(trace => signalNode(trace, dpd) === node) })).filter(group => group.traces.length)
 }
 
+/** The stored name, except that stored plots name the output of every dataset "measured", also of a synthetic one. */
+export const traceTitle = (trace: SignalIdentity) => trace.source?.includes('synthetic') ? trace.name.replace(/^measured\b/, 'synthetic') : trace.name
+
 /** Compact legends; full trace names and source/capture identifiers stay in
  * the review controls and exported data. Synthetic evidence remains explicit. */
 export function spectrumLegend(trace: SignalIdentity): string {

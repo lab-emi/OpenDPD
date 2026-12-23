@@ -109,7 +109,8 @@ test('editable dataset name survives setup edits, validates its prefix, and is s
   await userEvent.click(screen.getByTestId('preset-wifi6-20'))
   expect(field).toHaveValue('syn_pa_in_bench_n2')
   await userEvent.click(screen.getByRole('button', { name: 'Use automatic name' }))
-  expect(field).toHaveValue('syn_pa_in_nrtm1p1-w6_bw18p39-20M_q4-1024_c1_s30-78p125k_n2')
+  // The NR default was never chosen by the user, so it left with its card and is not part of the dataset.
+  expect(field).toHaveValue('syn_pa_in_w6_bw20M_q1024_c1_n1')
   fireEvent.change(field, { target: { value: 'wrong-prefix' } })
   expect(screen.getByRole('button', { name: 'Generate & preview' })).toBeDisabled()
   fireEvent.change(field, { target: { value: 'syn_pa_in_bench_n2' } })
@@ -119,6 +120,43 @@ test('editable dataset name survives setup edits, validates its prefix, and is s
   expect(within(screen.getByTestId('generator-preview-actions')).getByRole('heading', { name: 'Use this Signal: syn_pa_in_bench_n2' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'Download dataset' })).toBeEnabled()
   expect(screen.getByRole('link', { name: 'Open in Signal Analyzer' })).toHaveAttribute('href', expect.stringContaining('dataset=sds-'))
+})
+
+test('opening another family card drops the untouched default, and Generate waits for a signal of that family', async () => {
+  const { calls } = setup()
+  renderWithProviders(<SignalGeneratorPage />, { route: '/signal-generator' })
+  const generate = await screen.findByRole('button', { name: 'Generate & preview' })
+  await waitFor(() => expect(generate).toBeEnabled())
+  await userEvent.click(screen.getByRole('button', { name: /02 ·.*Wi-Fi 6/ }))
+  expect(screen.queryByTestId('selected-preset-' + nrDefault)).not.toBeInTheDocument()
+  expect(generate).toBeDisabled()
+  expect(generate).toHaveAccessibleDescription('Select at least one Wi-Fi 6 signal below to generate it.')
+  // Going back restores the default; leaving it again and choosing a preset generates that preset alone.
+  await userEvent.click(screen.getByRole('button', { name: /01 ·.*5G NR/ }))
+  expect(screen.getByTestId('selected-preset-' + nrDefault)).toBeVisible()
+  await waitFor(() => expect(generate).toBeEnabled())
+  await userEvent.click(screen.getByRole('button', { name: /02 ·.*Wi-Fi 6/ }))
+  await userEvent.click(screen.getByTestId('preset-wifi6-20'))
+  await userEvent.click(generate)
+  await screen.findByTestId('signal-generator-results')
+  const sent = calls.find(c => c.path.endsWith('/batches'))?.body as { configs: Array<{ preset_id: string }> }
+  expect(sent.configs.map(c => c.preset_id)).toEqual(['wifi6-20'])
+})
+
+test('a signal the user chose stays selected under another card, which says why Generate is off', async () => {
+  setup()
+  renderWithProviders(<SignalGeneratorPage />, { route: '/signal-generator' })
+  await userEvent.click(await screen.findByRole('button', { name: /02 ·.*Wi-Fi 6/ }))
+  await userEvent.click(screen.getByTestId('preset-wifi6-20'))
+  const generate = screen.getByRole('button', { name: 'Generate & preview' })
+  expect(generate).toBeEnabled()
+  await userEvent.click(screen.getByRole('button', { name: /03 ·.*Wi-Fi 7/ }))
+  expect(screen.getByTestId('selected-preset-wifi6-20')).toBeVisible()
+  expect(generate).toBeDisabled()
+  expect(generate).toHaveAccessibleDescription(/^No Wi-Fi 7 signal is selected.*already selected: .*20 MHz/)
+  await userEvent.click(screen.getByTestId('preset-wifi7-20'))
+  expect(generate).toBeEnabled()
+  expect(screen.getByText('2 / 16 presets selected')).toBeVisible()
 })
 
 test('matrix selection keeps different preset lengths and disables stale exports (server without test-model endpoints)', async () => {
@@ -245,6 +283,17 @@ test('opening Preview before generation does not create a signal and offers a re
   expect(screen.getByTestId('location').textContent).toBe('/signal-generator')
   // Only the resolution of the default test model may be asked of the server; nothing is generated.
   expect(calls.filter(c => c.method === 'POST' && !c.path.endsWith('/nr-test-models/resolve'))).toHaveLength(0)
+})
+
+test('a configuration that cannot be loaded shows why where the user is looking', async () => {
+  setup({}, { 'POST /api/v1/signal-generator/validate': () => ({ status: 422, body: { error: { code: 'invalid_signal', message: 'Invalid test signal configuration' } } }) })
+  renderWithProviders(<SignalGeneratorPage />, { route: '/signal-generator' })
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  await userEvent.upload(await screen.findByTestId('generator-config-upload'), new File(['{}'], 'signal-config.json', { type: 'application/json' }))
+  const alert = await screen.findByText(/Invalid test signal configuration/)
+  await waitFor(() => expect(document.activeElement).toContainElement(alert))
+  expect(document.activeElement).not.toBe(document.body)
+  expect(scroll).toHaveBeenCalledTimes(1)
 })
 
 test('a failed generation keeps the setup and does not navigate to Preview', async () => {

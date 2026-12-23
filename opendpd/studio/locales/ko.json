@@ -380,6 +380,8 @@
   "surrogate without DPD": "DPD 없는 대리 모델",
   "surrogate_without_dpd": "DPD 미적용 서로게이트",
   "synthetic": "합성",
+  "synthetic PA output of the test split (dataset *_output)": "테스트 분할의 합성 PA 출력(데이터셋 *_output)",
+  "synthetic PA output of the test split (no DPD), scored against the same linear target": "테스트 분할의 합성 PA 출력(DPD 없음)을 동일한 선형 목표로 평가",
   "target = gain * PA input (test split)": "목표 = gain * PA 입력(테스트 분할)",
   "target input x": "목표 입력 x",
   "target input: the PA output should equal reference_gain * x": "목표 입력: PA 출력은 reference_gain * x와 같아야 합니다",

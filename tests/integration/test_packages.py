@@ -325,6 +325,8 @@ def test_reports_are_bound_to_the_stored_result(ws, dpd_run, tmp_path):
         assert "Nothing is recomputed" in text and "opendpd evaluate" in text
         assert "simulated" in text
     assert "data:image/png;base64," in html
+    # epochs are stored from 0 and shown from 1, as in the training progress
+    assert result.selected_epoch is not None and f"{result.selected_epoch + 1}" in next(line for line in md.splitlines() if "Selected epoch" in line)
     assert "config_sha256" in md and result.models[0].weights_sha256 in md
 
 

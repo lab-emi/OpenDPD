@@ -81,6 +81,44 @@ test('metadata editor sends the whole signal spec, carrying over fields it does 
   expect(call?.body).toMatchObject({ display_name: dataset.display_name, origin: 'measured', signal: { nperseg: 1280, modulation: '64QAM', sample_rate_hz: 800000000 } })
 })
 
+test('missing metadata names the fields, says what is off, and opens the editor at the first gap', async () => {
+  let signal = { ...dataset.signal, sample_rate_hz: null as number | null, nperseg: null as number | null }
+  const gaps = { code: 'metadata_missing', severity: 'error', title: 'Metadata required for evaluation is missing', message: '', evidence: {}, blocking: true }
+  const ready = () => signal.sample_rate_hz !== null && signal.nperseg !== null
+  mockApi({
+    'GET /api/v1/datasets/mine': () => ({ ...dataset, signal }),
+    'GET /api/v1/datasets/mine/analysis': () => ({ ...inspection, metadata_complete: ready(), inspection_ready: ready(), diagnostics: { ...report, evaluation_blocked: !ready(), items: ready() ? [] : [gaps] } }),
+    'POST /api/v1/datasets/mine/manifest': (_url, init) => { signal = (JSON.parse(String(init.body)) as { signal: typeof signal }).signal; return { ...dataset, signal } },
+  })
+  renderWithProviders(<DatasetDetailPage />, { route: '/datasets/mine', path: '/datasets/:datasetId' })
+  const train = await screen.findByRole('link', { name: 'Train PA & DPD Models' })
+  expect(train).toHaveAttribute('aria-disabled', 'true')
+  expect(train).toHaveAccessibleDescription(/no value for: Sample rate \(Hz\), PSD segment length \(nperseg\)\. Until they are filled in, training PA and DPD models and formal evaluation/)
+  await userEvent.click(screen.getByRole('button', { name: 'Complete metadata' }))
+  const dialog = await screen.findByRole('dialog')
+  const rate = within(dialog).getByLabelText('Sample rate (Hz)')
+  expect(rate).toHaveFocus()
+  expect(rate).toHaveAccessibleDescription('Needed for training and evaluation')
+  expect(within(dialog).getByLabelText('Signal bandwidth (Hz)')).not.toHaveAccessibleDescription()
+  await userEvent.type(rate, '800e6')
+  await userEvent.type(within(dialog).getByLabelText('PSD segment length (nperseg)'), '2560')
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Save metadata' }))
+  await waitFor(() => expect(screen.getByRole('link', { name: 'Train PA & DPD Models' })).not.toHaveAttribute('aria-disabled'))
+  expect(screen.queryByRole('button', { name: 'Complete metadata' })).not.toBeInTheDocument()
+})
+
+test('a problem other than metadata that switches training off is named and leads to the Doctor', async () => {
+  const item = { code: 'non_finite', severity: 'error', title: 'NaN or Inf samples', message: '3 samples', evidence: {}, blocking: true }
+  mockApi({
+    'GET /api/v1/datasets/mine': () => dataset,
+    'GET /api/v1/datasets/mine/analysis': () => ({ ...inspection, inspection_ready: false, diagnostics: { ...report, evaluation_blocked: true, items: [item] } }),
+  })
+  renderWithProviders(<DatasetDetailPage />, { route: '/datasets/mine', path: '/datasets/:datasetId' })
+  expect(await screen.findByText(/off because Dataset Doctor found: NaN or Inf samples\./)).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Open Dataset Doctor' }))
+  expect(await screen.findByRole('article', { name: 'NaN or Inf samples' })).toBeVisible()
+})
+
 test('known dataset defaults to demodulated symbols and can switch back to raw samples', async () => {
   const rawTrace = { name: 'Input', role: 'input', i: [.01, .02], q: [.03, .04] }
   const symbols = [

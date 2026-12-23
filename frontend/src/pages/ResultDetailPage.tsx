@@ -27,7 +27,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink, useParams, useSearchParams } from 'react-router'
 import { API, artifactUrl, WEB_MODE } from '@/api/client'
-import { useDeployExport, useExportRun, useMetricProfiles, useModels, useResult, useResultProfiles, useRun } from '@/api/hooks'
+import { useDatasets, useDeployExport, useExportRun, useMetricProfiles, useModels, useResult, useResultProfiles, useRun } from '@/api/hooks'
 import { offeredProfiles } from '@/api/profiles'
 import type { BaselineScore, DeploymentManifest, EvaluationResult, ExecutionEvidence, MetricProfile, MetricValue } from '@/api/types'
 import { formatNumber, formatDateTime, getLanguage, message, t, type MessageKey } from '@/i18n'
@@ -106,6 +106,12 @@ const BASELINE: Record<BaselineScore['kind'], MessageKey> = {
   ilc_ideal: 'ilc.ideal',
   surrogate_without_dpd: 'results.detail.baselines.surrogate_without_dpd',
   measured_without_dpd: 'results.detail.baselines.measured_without_dpd',
+}
+
+const REFERENCE: Record<EvaluationResult['reference']['kind'], (synthetic: boolean) => string> = {
+  measured_pa_output: (synthetic) => t(synthetic ? 'spectrum.trace.synthetic' : 'spectrum.trace.measured'),
+  linear_gain_target: () => t('spectrum.trace.target'),
+  pa_surrogate_output: () => message('PA output (surrogate)'),
 }
 
 const fmt = (v: number | null | undefined, digits = 3) => (typeof v === 'number' ? v.toFixed(digits) : t('common.na'))
@@ -404,7 +410,7 @@ function MeasurementPanel({ result }: { result: EvaluationResult }) {
 }
 
 /** The DPD result next to the no-DPD baselines, all scored against the same reference. */
-function Baselines({ result }: { result: EvaluationResult }) {
+function Baselines({ result, synthetic }: { result: EvaluationResult; synthetic: boolean }) {
   const baselines = result.baselines ?? []
   if (baselines.length === 0) return null
   return (
@@ -423,7 +429,7 @@ function Baselines({ result }: { result: EvaluationResult }) {
               <TableCell align="right">{t('results.detail.baselines.dpd')}</TableCell>
               {baselines.map((b) => (
                 <TableCell key={b.kind} align="right">
-                  {t(BASELINE[b.kind])}
+                  {t(synthetic && b.kind === 'measured_without_dpd' ? 'results.detail.baselines.synthetic_without_dpd' : BASELINE[b.kind])}
                 </TableCell>
               ))}
             </TableRow>
@@ -452,6 +458,10 @@ function Baselines({ result }: { result: EvaluationResult }) {
 /** Result view: evidence first, then metrics with their registry definitions, then how they were produced. */
 export function ResultView({ result, profile, stored = [], onProfile, runName }: { result: EvaluationResult; profile?: MetricProfile; stored?: string[]; onProfile?: (id: string) => void; runName?: string | null }) {
   const definitions = new Map((profile?.metrics ?? []).map((m) => [m.name, m]))
+  const reference = result.reference.description, baseline = (result.baselines ?? []).find((b) => b.kind === 'measured_without_dpd')?.description
+  // Results stored before the origin was part of the text call every dataset output measured.
+  const origin = useDatasets().data?.find((d) => d.dataset_id === result.dataset.dataset_id)?.origin
+  const synthetic = origin === 'synthetic' || [reference, baseline].some((text) => text?.startsWith('synthetic PA output'))
   return (
     <Stack spacing={2}>
       <Stack sx={{ alignItems: 'center', flexWrap: 'wrap' }} direction="row" spacing={2} useFlexGap>
@@ -473,7 +483,8 @@ export function ResultView({ result, profile, stored = [], onProfile, runName }:
           version: result.metric_profile_version,
           segments: result.n_segments ?? t('common.na'),
           nperseg: result.nperseg ?? t('common.na'),
-          epoch: result.selected_epoch ?? t('common.na'),
+          // stored from 0, shown from 1 like the training progress
+          epoch: typeof result.selected_epoch === 'number' ? result.selected_epoch + 1 : t('common.na'),
           device: result.device,
           numeric: result.numeric_mode ?? t('common.na'),
         })}
@@ -494,7 +505,7 @@ export function ResultView({ result, profile, stored = [], onProfile, runName }:
       <MeasurementPanel result={result} />
       {result.measurement && !WEB_MODE && <MeasurementSessions result={result} />}
       {result.ilc && <ILCResults evidence={result.ilc} />}
-      <Baselines result={result} />
+      <Baselines result={result} synthetic={synthetic} />
       {result.surrogate_coverage && (
         <Alert severity={result.surrogate_coverage.fraction_above_fitted_peak > 0 ? 'warning' : 'info'} data-testid="surrogate-coverage">
           <strong>{t('results.detail.coverage')}</strong>{' '}
@@ -586,7 +597,7 @@ export function ResultView({ result, profile, stored = [], onProfile, runName }:
               {t('results.detail.reference')}
             </Typography>
             <Typography>
-              <code>{result.reference.kind}</code> — {message(result.reference.description)}
+              <strong>{REFERENCE[result.reference.kind](synthetic)}</strong> — {message(synthetic ? reference.replace(/^measured PA output/, 'synthetic PA output') : reference)}
               {result.reference.gain_rule ? ` (${result.reference.gain_rule}${typeof result.reference.gain_value === 'number' ? ` = ${result.reference.gain_value}` : ''})` : ''}
             </Typography>
           </Paper>

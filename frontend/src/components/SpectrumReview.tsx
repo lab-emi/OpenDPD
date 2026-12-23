@@ -12,7 +12,7 @@ import { DownloadLink } from './DownloadLink'
 import type { PlotViewport } from './plotInteractions'
 import type { SpectrumData } from './ResultCharts'
 import { SpectrumPanels, type SpectrumViews } from './SpectrumPanels'
-import { spectrumGroups, spectrumLegend, signalNode, hasDPD, type SignalNode } from './spectrumNodes'
+import { spectrumGroups, spectrumLegend, signalNode, hasDPD, traceTitle, type SignalNode } from './spectrumNodes'
 import { PublicationFigureDialog } from './PublicationFigureDialog'
 
 /** A cursor reads the actual nearest saved bin, with a binary search on its own frequency axis. */
@@ -48,7 +48,7 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
   const traceRows = useMemo(() => spectra.flatMap((q, i) => (q.data?.traces ?? []).map((tr, j) => {
     const result = results.find(r => r.run_id === ids[i])!
     const id = `${ids[i]}:${tr.name}`
-    const measured = tr.source?.startsWith('measured') || ['measured PA without DPD', 'measured PA output'].includes(tr.name)
+    const measured = tr.source ? tr.source.startsWith('measured') : ['measured PA without DPD', 'measured PA output'].includes(tr.name)
     const node = signalNode(tr, hasDPD(q.data!.traces))
     const opt = options[id] ?? { run_id: ids[i]!, trace_name: tr.name, color: colors.chart[(ids.length === 1 ? j : i) % colors.chart.length]!, dash: result.is_mock || tr.role === 'reference' ? 'dot' : measured ? 'solid' : tr.role === 'input' ? 'longdash' : tr.role === 'baseline' ? 'dashdot' : ['dpd_surrogate', 'pa_modeling'].includes(result.evidence_type) ? 'dash' : 'solid', visible: ids.length === 1 || node === 'dpd_input' || node === 'pa_input' || tr.role === 'primary' || (ids[i] === referenceRunId && tr.role === 'reference') }
     return { id, opt: opt as FigureTrace, trace: tr, data: q.data!, result }
@@ -127,7 +127,7 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
       {ids.length > 1 && <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{t('spectrum.runKey')}: {ids.map((id, i) => `R${i + 1} = ${id}`).join(' · ')}</Typography>}
       <Typography variant="caption" color="text.secondary">{context?.band_note ?? first.estimator}</Typography>
       <Accordion disableGutters elevation={0}><AccordionSummary expandIcon={<ExpandMoreIcon />}>{t('review.trace')}</AccordionSummary><AccordionDetails>
-        <Stack>{traceRows.map(r => <FormControlLabel key={r.id} control={<Checkbox size="small" checked={r.opt.visible !== false} onChange={e => { setOptions({ ...options, [r.id]: { ...r.opt, visible: e.target.checked } }); dirty() }} />} label={`${r.opt.run_id} · ${r.trace.name} · ${r.trace.source ?? r.trace.role}${r.trace.capture_id ? ` · ${r.trace.capture_id}` : ''}`} />)}</Stack>
+        <Stack>{traceRows.map(r => <FormControlLabel key={r.id} control={<Checkbox size="small" checked={r.opt.visible !== false} onChange={e => { setOptions({ ...options, [r.id]: { ...r.opt, visible: e.target.checked } }); dirty() }} />} label={`${r.opt.run_id} · ${traceTitle(r.trace)} · ${r.trace.source ?? r.trace.role}${r.trace.capture_id ? ` · ${r.trace.capture_id}` : ''}`} />)}</Stack>
       </AccordionDetails></Accordion>
       {(context?.bands ?? []).some(b => !b.available) && <Alert severity="warning">{context?.bands?.filter(b => !b.available).map(b => `${b.label}: ${b.reason}`).join('; ')}</Alert>}
       {context?.bands?.length ? <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>{context.bands.filter(b => b.role !== 'subchannel').map(b => <Typography key={b.label} variant="caption">{b.label}: [{(b.edges_hz[0]! / 1e6).toFixed(3)}, {(b.edges_hz[1]! / 1e6).toFixed(3)}) MHz</Typography>)}</Box> : null}
@@ -136,7 +136,7 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
         <TableContainer tabIndex={0}><Table size="small" aria-label={t('review.cursor')}><TableHead><TableRow><TableCell>{t('review.trace')}</TableCell><TableCell>MHz / cycles/sample</TableCell><TableCell>PSD (dB)</TableCell></TableRow></TableHead><TableBody>
           {traceRows.filter(r => r.opt.visible !== false).map(r => {
             const index = nearestBin(r.data.frequency, cursorValue * (first.axis === 'hz' ? 1e6 : 1))
-            return <TableRow key={r.id}><TableCell>{r.opt.run_id} · {r.trace.name} · {r.trace.role}</TableCell><TableCell>{index < 0 ? t('review.missing') : (r.data.frequency[index]! / (first.axis === 'hz' ? 1e6 : 1)).toFixed(5)}</TableCell><TableCell>{index < 0 ? t('review.missing') : r.trace.psd_db[index]?.toFixed(3)}</TableCell></TableRow>
+            return <TableRow key={r.id}><TableCell>{r.opt.run_id} · {traceTitle(r.trace)} · {r.trace.role}</TableCell><TableCell>{index < 0 ? t('review.missing') : (r.data.frequency[index]! / (first.axis === 'hz' ? 1e6 : 1)).toFixed(5)}</TableCell><TableCell>{index < 0 ? t('review.missing') : r.trace.psd_db[index]?.toFixed(3)}</TableCell></TableRow>
           })}
         </TableBody></Table></TableContainer>
       </>}

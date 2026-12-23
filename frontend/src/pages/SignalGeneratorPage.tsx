@@ -44,6 +44,7 @@ import { useMatlinkGenerator } from '@/components/MatlinkGenerator'
 import { NrTestModelPanel } from '@/components/NrTestModelPanel'
 import { PresetMatrix } from '@/components/PresetMatrix'
 import { SignalGeneratorPlots } from '@/components/SignalGeneratorPlots'
+import { Reveal } from '@/components/Reveal'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
 import { formatNumber, t, type MessageKey } from '@/i18n'
 import { useStudioColors } from '@/theme'
@@ -97,16 +98,27 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
   const initial = !imported && workflow.state.origin === 'generated' && workflow.state.inputConfigs?.length
     ? workflow.state.inputConfigs.filter(isGeneratorConfig) : [(!imported && saved?.config) || catalog?.default_config || presets[0]!.config] as GeneratorConfig[]
   const [configs, setConfigs] = useState<Record<string, GeneratorConfig>>(() => Object.fromEntries(initial.map(c => [c.preset_id, c])))
+  // The page opens with one signal selected for the user. Until the user makes a choice of their own it follows the family card instead of staying behind it.
+  const [automatic, setAutomatic] = useState(() => initial[0] === catalog?.default_config || initial[0] === presets[0]!.config)
   const [activeId, setActiveId] = useState(initial[0]!.preset_id)
   const config = configs[activeId] ?? initial[0]!
-  const [generatorFamily, setFamily] = useState<GeneratorPreset['family']>(presets.find(p => p.preset_id === activeId)?.family ?? (config.nr_test_model ? 'nr' : 'custom'))
+  const familyOf = (c: GeneratorConfig) => presets.find(p => p.preset_id === c.preset_id)?.family ?? (c.nr_test_model ? 'nr' : 'custom')
+  const [generatorFamily, setFamily] = useState<GeneratorPreset['family']>(() => familyOf(config))
   const query = new URLSearchParams(search)
   const showReference = !matlink.active && query.get('family') === 'pa-standard'
   const family = showReference ? 'paStandard' : generatorFamily
   const datasetParam = query.get('dataset')
   const referenceDataset = datasetParam && /^sds-[a-f0-9]{64}$/.test(datasetParam) ? datasetParam : null
   const chooseFamily = (next: SignalFamily) => {
-    if (next !== 'paStandard') setFamily(next)
+    if (next !== 'paStandard') {
+      setFamily(next)
+      const opening = initial[0]!, untouched = Object.values(configs).every(c => c === opening) && !tm.draftIds.length
+      if (automatic && untouched) {
+        const keep = next === familyOf(opening)
+        setConfigs(keep ? { [opening.preset_id]: opening } : {})
+        if (keep) { setActiveId(opening.preset_id); setPilotText((opening.pilot_indices ?? []).join(', ')) }
+      }
+    }
     const reference = next === 'paStandard'
     if (showReference === reference) return
     if (reference) query.set('family', 'pa-standard')
@@ -173,14 +185,17 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
     && [...c.channel_subcarriers, ...c.channel_power_db, ...c.pilot_indices].every(Number.isFinite))
   const setConfig = (update: GeneratorConfig | ((old: GeneratorConfig) => GeneratorConfig)) => setConfigs(old => ({ ...old, [activeId]: typeof update === 'function' ? update(old[activeId] ?? config) : update }))
   const change = <K extends keyof GeneratorConfig>(key: K, value: GeneratorConfig[K]) => setConfig(old => ({ ...old, [key]: value }))
+  const familySelected = selectedConfigs.some(c => familyOf(c) === generatorFamily)
+  const canGenerate = !working && !tm.blocked && matlink.canGenerate && validName && validNumbers && validLengths && familySelected && totalSamples <= BATCH_SAMPLE_LIMIT
   const activate = (id: string) => { setActiveId(id); setPilotText((configs[id]?.pilot_indices ?? []).join(', ')) }
   const remove = (id: string) => {
-    const next = { ...configs }; delete next[id]; setConfigs(next); tm.discard(id)
+    const next = { ...configs }; delete next[id]; setConfigs(next); tm.discard(id); setAutomatic(false)
     if (id === activeId) { const remaining = Object.keys(next)[0]; if (remaining) activate(remaining) }
   }
   const toggle = (entry: GeneratorPreset) => {
     if (configs[entry.preset_id]) remove(entry.preset_id)
     else if (selected.length < MAX_SELECTED) {
+      setAutomatic(false)
       setConfigs(old => ({ ...old, [entry.preset_id]: entry.config as GeneratorConfig }))
       setActiveId(entry.preset_id); setPilotText((entry.config.pilot_indices ?? []).join(', '))
     }
@@ -188,7 +203,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
   }
   const numeric = (key: keyof GeneratorConfig, label: MessageKey, unit = '', scale = 1, help?: string) => <NumberField label={label} unit={unit} value={Number(config[key]) / scale} onChange={value => change(key, value * scale as never)} help={help} />
   const run = () => {
-    setError(null)
+    setError(null); setAutomatic(false)
     generate.mutate({ configs: selectedConfigs, dataset_name: name }, { onSuccess: async entries => {
       const first = entries[0]
       const dataset = first?.dataset_id && first.dataset_name ? { id: first.dataset_id, name: first.dataset_name } : undefined
@@ -225,7 +240,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
       const checked = await api.post<GeneratorConfig>('/signal-generator/validate', JSON.parse(await file.text()))
       if (!configs[checked.preset_id] && selected.length >= MAX_SELECTED) throw new Error(t('generator.selectionLimit'))
       setConfigs(old => ({ ...old, [checked.preset_id]: checked })); setActiveId(checked.preset_id)
-      setFamily(presets.find(p => p.preset_id === checked.preset_id)?.family ?? (checked.nr_test_model ? 'nr' : 'custom'))
+      setFamily(familyOf(checked)); setAutomatic(false)
       setPilotText(checked.pilot_indices.join(', ')); setAdvanced(true); setError(null)
     } catch (e) { setError(e) }
   }
@@ -249,7 +264,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
     {!showReference && (!showPreview ? <>
     <Paper data-testid="generator-setup" sx={{ p: { xs: 1.5, md: 2 } }}><Stack spacing={1.5}>
       <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
-        <Button variant="contained" size="large" startIcon={<PlayArrowIcon />} disabled={working || tm.blocked || !matlink.canGenerate || !validName || !validNumbers || !validLengths || !selected.length || totalSamples > BATCH_SAMPLE_LIMIT} onClick={run}>{t(working ? 'generator.generating' : matlink.active ? 'matlink.generateExperiment' : 'generator.generate')}</Button>
+        <Button variant="contained" size="large" startIcon={<PlayArrowIcon />} disabled={!canGenerate} aria-describedby={familySelected ? undefined : 'generator-family-empty'} onClick={run}>{t(working ? 'generator.generating' : matlink.active ? 'matlink.generateExperiment' : 'generator.generate')}</Button>
         <TextField label={t('generator.datasetName')} value={name} onChange={e => setCustomName(e.target.value)} disabled={working} error={!validName} helperText={t(validName ? 'generator.datasetNameHelp' : 'generator.datasetNameInvalid')} slotProps={{ htmlInput: { maxLength: 96 } }} sx={{ flex: '1 1 370px', minWidth: 0 }} />
         {customName !== null && <Button size="small" onClick={() => setCustomName(null)} disabled={working}>{t('generator.autoName')}</Button>}
         <Typography variant="body2" color="text.secondary">{t('generator.totalSamples', { count: formatNumber(totalSamples) })}</Typography>
@@ -257,6 +272,9 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
       {hidden && <Alert severity="warning" role="status" data-testid="generator-blocked-entry" data-cause={hidden.cause} action={<Button color="inherit" size="small" onClick={() => showEntry(hidden.id)}>{t('nrtm.blockedShow')}</Button>}>
         {t(`nrtm.blocked.${hidden.cause}`, { name: labelOf(hidden.id), other: hidden.of ? labelOf(hidden.of) : '' })}{hiddenDrafts.length > 1 ? ` (+${hiddenDrafts.length - 1})` : ''}
       </Alert>}
+      {!familySelected && <Alert severity="info" role="status" id="generator-family-empty">{selected.length
+        ? t('generator.familyUnselected', { family: t(`generator.family.${generatorFamily}`), names: selected.map(labelOf).join(', ') })
+        : t('generator.familyChoose', { family: t(`generator.family.${generatorFamily}`) })}</Alert>}
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}><Typography variant="h2">{t('generator.setup')}</Typography><Chip size="small" label={t('generator.selectionCount', { count: selected.length })} /></Stack>
       {family === 'custom' ? <Stack direction="row" useFlexGap sx={{ gap: 1, flexWrap: 'wrap' }}>
         {presets.filter(p => p.family === 'custom').map(entry => <Button key={entry.preset_id} aria-pressed={selected.includes(entry.preset_id)} variant={selected.includes(entry.preset_id) ? 'contained' : 'outlined'} disabled={working} onClick={() => toggle(entry)}>{entry.label}</Button>)}
@@ -300,7 +318,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
       {totalSamples > BATCH_SAMPLE_LIMIT && <Alert severity="warning" data-testid="generator-batch-limit">{t('generator.batchTooLarge', { signals: selected.length, count: formatNumber(totalSamples), limit: formatNumber(BATCH_SAMPLE_LIMIT) })}</Alert>}
       {selected.length >= MAX_SELECTED && !(family === 'nr' && catalog && !tm.recipe) && <Alert severity="info">{t('generator.selectionLimit')}</Alert>}
       {working && <LinearProgress aria-label={t('generator.generating')} />}
-      {(generate.isError || !!error) && <ErrorState error={failure} lines={failureLines} />}
+      <Reveal on={error || generate.error}>{(generate.isError || !!error) && <ErrorState error={failure} lines={failureLines} />}</Reveal>
     </Stack></Paper>
       <Box component="fieldset" disabled={working || !selected.length} sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}>
         <Accordion expanded={advanced} onChange={(_, value) => setAdvanced(value)} disableGutters>
@@ -360,7 +378,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
             {config.snr_db !== null && numeric('snr_db', 'generator.snr', 'dB')}
             <FormControlLabel label={t('generator.clipping')} control={<Switch checked={config.clip_db !== null} onChange={(_, enabled) => change('clip_db', enabled ? 8 : null)} />} />
             {config.clip_db !== null && numeric('clip_db', 'generator.clipLevel', 'dB')}
-            <Button variant="contained" startIcon={<PlayArrowIcon />} disabled={working || tm.blocked || !matlink.canGenerate || !validName || !validNumbers || !validLengths || selected.length === 0 || totalSamples > BATCH_SAMPLE_LIMIT} onClick={run}>{t(matlink.active ? 'matlink.generateExperiment' : 'generator.applyGenerate')}</Button>
+            <Button variant="contained" startIcon={<PlayArrowIcon />} disabled={!canGenerate} onClick={run}>{t(matlink.active ? 'matlink.generateExperiment' : 'generator.applyGenerate')}</Button>
           </Box></AccordionDetails>
         </Accordion>
 

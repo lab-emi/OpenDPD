@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { renderWithProviders } from '@/test/utils'
 import { SpectrumPanels } from './SpectrumPanels'
 import type { SpectrumPlotProps } from './SpectrumPlot'
-import { spectrumGroups, spectrumLegend } from './spectrumNodes'
+import { spectrumGroups, spectrumLegend, traceTitle } from './spectrumNodes'
 
 vi.mock('./SpectrumPlot', () => ({ SpectrumPlot: function TestPlot(props: SpectrumPlotProps) {
   const { traces, onRendered } = props
@@ -52,6 +52,8 @@ test('PA datasets remain PA-only and unlabelled legacy probes are not guessed', 
   expect(spectrumGroups([{ name: 'PA input x', role: 'input', stage: 'x' }, { name: 'measured PA output', role: 'reference' }]).map(g => g.node)).toEqual(['pa_input', 'pa_output'])
   expect(spectrumGroups([{ name: 'unknown probe' }])[0]?.node).toBe('unknown')
   expect(spectrumLegend({ name: 'measured PA output', source: 'synthetic dataset' })).toBe('Dataset output · synthetic')
+  expect(traceTitle({ name: 'measured PA output', source: 'synthetic dataset' })).toBe('synthetic PA output')
+  expect(traceTitle({ name: 'measured PA output', source: 'measured dataset' })).toBe('measured PA output')
 })
 
 test('hardware measurements do not acquire a PA-model explanation', () => {

@@ -955,7 +955,8 @@ def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
     elif resolved.task in (TaskType.train_pa, TaskType.evaluate_pa):
         evidence = EvidenceType.pa_modeling
         reference = SignalReference(kind="measured_pa_output",
-                                    description="measured PA output of the test split (dataset *_output)")
+                                    description=("synthetic" if dataset.origin.value == "synthetic" else "measured")
+                                    + " PA output of the test split (dataset *_output)")
         models.append(ModelEvidence(role="pa", model=resolved.model, run_id=dpd_run_id, weights_sha256=dpd_sha,
                                     n_parameters=dpd_params, lookahead_samples=_lookahead(resolved.model),
                                     execution_semantics=semantics,

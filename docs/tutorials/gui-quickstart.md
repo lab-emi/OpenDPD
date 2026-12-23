@@ -20,11 +20,11 @@ Use **Get Started → Upload CSV** to upload your own I/Q data. Studio validates
 
 ## 2. Train and test a PA model
 
-In **PA Model Training**, choose the dataset and model architecture. Under **Starting settings**, choose **Quick trial** for a short pipeline check (a smoke recipe) or **Full training** for a longer budget. Pick an available device and review the configuration. Continue through the review steps, optionally name the run, then click **Start run**.
+In **PA Model Training**, choose the dataset and model architecture. Under **Starting settings**, choose **Quick trial** for a short pipeline check (a smoke recipe) or **Full training** for a longer budget. Without a CUDA GPU, Studio selects Quick trial first, because full training can take hours on a CPU; you can switch to Full training at any time. Pick an available device and review the configuration. Continue through the review steps, optionally name the run, then click **Start run**.
 
 The experiment form offers models from the shared registry. Advanced parameters come from that registry too; the server validates them before a run can start. Use the PA test step after a successful PA run to inspect predictions on held-out data.
 
-During training, watch the **NMSE curve**, progress and signal comparisons. The view reports the configured and actual batch sizes, I/Q samples per sequence and sample rate. Live probe scores are previews; the final test result is identified separately.
+During training, watch the **NMSE curve**, progress and signal comparisons. Below the epoch bar the page shows the speed and the remaining training time. Both are measured from this run: in the first epoch from its training batches, as a lower limit without validation, and afterwards from the duration of whole epochs. The final evaluation comes on top. The view reports the configured and actual batch sizes, I/Q samples per sequence and sample rate. Live probe scores are previews; the final test result is identified separately.
 
 ### Select a GPU on your computer
 
@@ -79,7 +79,7 @@ Stopping Studio while a run is active ends that run in the same way; its status 
 ## 5. Keep and compare the results
 
 - **Run detail:** inspect metrics, logs, artifacts and the resolved configuration. Reloading the page does not submit another run.
-- **Configuration:** download the JSON or use **Re-run with this configuration**. The same configuration can run through `opendpd run --config`.
+- **Configuration:** download the JSON or use **Re-run with this configuration**, which fills in the experiment form with the settings of that run so that you can change some of them. Settings without a field, such as quantization, are kept. A measured evaluation or a DPD transfer to another dataset has no form and opens as JSON. The same configuration can run through `opendpd run --config`.
 - **Results:** select results to compare metrics, spectra and configuration differences. Incompatible datasets, profiles, references or evidence types are explained and are not ranked together.
 - **Export:** create a share package or a full private package, and generate HTML/Markdown reports. Share packages omit raw PA data and worker logs; full packages include the data. See the [package protocol](../protocols/experiment-packages.md).
 
@@ -89,7 +89,7 @@ For classical MP/GMP fits, streaming and deployment, continue to [Advanced guide
 
 The language menu offers **English, Dutch and Chinese first**, followed by French, German, Italian, Japanese, Korean and Spanish. Your choice is stored in the workspace. Interface text and generated report prose are localized; raw worker logs, commands, configuration keys, user text and GitHub messages retain their original text for provenance.
 
-Select a light, dark or system theme in **Settings**. The layout adapts to the window size. Interactive plots can be panned and zoomed; double-click to fit, and an automatic fit recovers views that have moved too far from the data.
+Select a light, dark or system theme in **Settings**. The layout adapts to the window size. The mouse wheel always scrolls the page, also over a plot; hold **Ctrl** or **Cmd** (or pinch) to zoom a plot, drag to pan and double-click to fit. An automatic fit recovers views that have moved too far from the data.
 
 **Reset page** restarts the current page's workflow after a confirmation explaining what progress will be removed. **Cancel** keeps it; continue only when you want to start that page again. **Reset Studio** has a broader scope and its own confirmation.
 

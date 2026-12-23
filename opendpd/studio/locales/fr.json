@@ -380,6 +380,8 @@
   "surrogate without DPD": "modèle de substitution sans DPD",
   "surrogate_without_dpd": "Substitut sans DPD",
   "synthetic": "synthétique",
+  "synthetic PA output of the test split (dataset *_output)": "sortie PA synthétique de la partition de test (jeu de données *_output)",
+  "synthetic PA output of the test split (no DPD), scored against the same linear target": "sortie PA synthétique de la partition de test (sans DPD), évaluée par rapport à la même cible linéaire",
   "target = gain * PA input (test split)": "cible = gain * entrée PA (partition de test)",
   "target input x": "entrée cible x",
   "target input: the PA output should equal reference_gain * x": "entrée cible : la sortie PA doit être égale à reference_gain * x",

@@ -334,7 +334,8 @@ def _surrogate_evidence(ws: Workspace, run_id: str, resolved: ResolvedExperiment
                                   "linear target reference_gain * x",
                       metrics=score(profile_id, predictions.surrogate_without_dpd, reference, dataset.signal, valid_samples=n)),
         BaselineScore(kind="measured_without_dpd",
-                      description="measured PA output of the test split (no DPD), scored against the same linear target",
+                      description=("synthetic" if dataset.origin.value == "synthetic" else "measured")
+                      + " PA output of the test split (no DPD), scored against the same linear target",
                       metrics=score(profile_id, predictions.measured, reference, dataset.signal, valid_samples=n)),
     ]
     if predictions.ilc_output is not None:

@@ -18,7 +18,7 @@ import { statusLabel } from '@/components/StatusChip'
 import { EmptyState, ErrorState, LoadingState } from '@/components/StateBlock'
 import { ExperimentTasks } from '@/components/ExperimentTasks'
 
-const FILTERS: Array<RunStatus | 'all'> = ['all', 'running', 'queued', 'succeeded', 'failed']
+const FILTERS: Array<RunStatus | 'all'> = ['all', 'running', 'queued', 'succeeded', 'failed', 'cancelled', 'interrupted']
 
 /** Package import: a hidden file input behind a button; the report says what arrived and what is still missing. */
 function ImportPackage() {

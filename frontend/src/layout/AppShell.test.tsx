@@ -74,6 +74,37 @@ test('same-task reset clears the independent terminal tab and collapses it', asy
   expect(within(screen.getByRole('tablist', { name: 'Terminal steps' })).getByRole('tab', { name: 'PA Model Training' })).toHaveAttribute('aria-selected', 'true')
 })
 
+test('the top bar keeps showing a run until its worker has stopped', async () => {
+  const { calls } = mockApi({
+    'GET /api/v1/system/capabilities': () => ({ workspace: '/reset-test', version: 'test' }),
+    'GET /api/v1/runs': (url) => url.searchParams.get('status') === 'cancel_requested' ? [{ ...runMock.data, run_id: 'stopping-run', status: 'cancel_requested' }] : [],
+  })
+  renderWithProviders(<Routes><Route element={<AppShell />}><Route path="*" element={<Page />} /></Route></Routes>, { route: '/settings' })
+  await waitFor(() => expect(screen.getByTestId('now-running')).toHaveTextContent('1 stopping'))
+  expect(calls.filter((c) => c.path === '/api/v1/runs')).toHaveLength(2)
+})
+
+test('the top bar counts running and stopping runs separately and a run seen in both states once', async () => {
+  const active = (id: string, status: string) => ({ ...runMock.data, run_id: id, status })
+  mockApi({
+    'GET /api/v1/system/capabilities': () => ({ workspace: '/reset-test', version: 'test' }),
+    'GET /api/v1/runs': (url) => url.searchParams.get('status') === 'running' ? [active('a', 'running'), active('b', 'running')]
+      : url.searchParams.get('status') === 'cancel_requested' ? [active('b', 'cancel_requested')] : [],
+  })
+  renderWithProviders(<Routes><Route element={<AppShell />}><Route path="*" element={<Page />} /></Route></Routes>, { route: '/settings' })
+  await waitFor(() => expect(screen.getByTestId('now-running')).toHaveTextContent(/^1 running · 1 stopping$/))
+})
+
+test('the sidebar opens the robustness and hardware cost pages', async () => {
+  setup('/')
+  const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+  await userEvent.click(within(nav).getByRole('link', { name: 'Robustness' }))
+  expect(screen.getByTestId('location').textContent).toBe('/robustness')
+  await userEvent.click(within(nav).getByRole('link', { name: 'Hardware costs' }))
+  expect(screen.getByTestId('location').textContent).toBe('/hardware')
+  expect(within(nav).getByRole('link', { name: 'Hardware costs' })).toHaveAttribute('aria-current', 'page')
+})
+
 test('a malformed run URL leaves navigation and the page mounted', async () => {
   const calls = setup('/runs/%zz')
   expect(await screen.findByLabelText('Draft')).toBeVisible()

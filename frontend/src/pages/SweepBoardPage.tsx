@@ -9,6 +9,7 @@ import type { components } from '@/api/schema'
 import type { ExperimentConfig, RecipeInfo, ResolvedExperimentConfig } from '@/api/types'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
 import { DownloadLink } from '@/components/DownloadLink'
+import { Reveal } from '@/components/Reveal'
 import { message, t } from '@/i18n'
 
 type Draft = components['schemas']['SweepDraft']
@@ -143,6 +144,7 @@ function DraftDialog({ initial, onClose, onSaved }: { initial?: Draft; onClose: 
   }
   const check = useMutation({ mutationFn: () => api.post<Preview>('/sweeps/preview', body()), onSuccess: setCandidate })
   const save = useMutation({ mutationFn: () => api.post<Board>('/sweeps', candidate!.draft), onSuccess: r => onSaved(r.sweep_id) })
+  const errors = [check.error, save.error, localError].filter(Boolean)
   async function copyRun(index: number, id: string) {
     try { const config = await api.get<ResolvedExperimentConfig>(`/runs/${id}/config`); const { resolution: _resolution, ...input } = config; setMethod(index, { recipe: '__copy__', config: input, epochs: '', parameters: '{}', modelKey: undefined, quantization: input.quantization }) } catch (e) { setLocalError(e) }
   }
@@ -199,7 +201,7 @@ function DraftDialog({ initial, onClose, onSaved }: { initial?: Draft; onClose: 
       <TextField type="number" label={t('sweep.maxRuns')} value={maxRuns} onChange={e => edit(() => setMaxRuns(Number(e.target.value)))} />
       <TextField type="number" label={t('sweep.maxSeconds')} value={maxSeconds} onChange={e => edit(() => setMaxSeconds(Number(e.target.value)))} />
     </Stack>
-    {[check.error, save.error, localError].filter(Boolean).map((e, i) => <ErrorState key={i} error={e} />)}
-    {candidate && <><Budget preview={candidate} /><Matrix cells={candidate.cells} /></>}
+    <Reveal on={check.error || save.error || localError}>{errors.length > 0 && errors.map((e, i) => <ErrorState key={i} error={e} />)}</Reveal>
+    <Reveal on={candidate} role="region" aria-label={t('sweep.previewResult')}>{candidate && <><Budget preview={candidate} /><Matrix cells={candidate.cells} /></>}</Reveal>
   </Stack></DialogContent><DialogActions><Button onClick={onClose}>{t('common.back')}</Button><Button disabled={check.isPending} onClick={() => check.mutate()}>{t('sweep.preview')}</Button><Button variant="contained" disabled={!candidate || (candidate.errors?.length ?? 0) > 0 || save.isPending} onClick={() => save.mutate()}>{t('sweep.register')}</Button></DialogActions></Dialog>
 }

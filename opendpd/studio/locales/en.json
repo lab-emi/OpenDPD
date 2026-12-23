@@ -380,6 +380,8 @@
   "surrogate without DPD": "surrogate without DPD",
   "surrogate_without_dpd": "Surrogate without DPD",
   "synthetic": "synthetic",
+  "synthetic PA output of the test split (dataset *_output)": "synthetic PA output of the test split (dataset *_output)",
+  "synthetic PA output of the test split (no DPD), scored against the same linear target": "synthetic PA output of the test split (no DPD), scored against the same linear target",
   "target = gain * PA input (test split)": "target = gain * PA input (test split)",
   "target input x": "target input x",
   "target input: the PA output should equal reference_gain * x": "target input: the PA output should equal reference_gain * x",
