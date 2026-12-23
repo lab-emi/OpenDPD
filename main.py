@@ -10,7 +10,6 @@ os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
 from steps import train_pa, train_dpd, run_dpd
 from steps import plot as plot_step
-from arguments import UsageError
 from project import Project
 
 def run_step(proj):
@@ -48,8 +47,13 @@ def run_step(proj):
 def main():
     try:
         run_step(Project())
-    except UsageError as error:
-        print(f"error: {error}", file=sys.stderr)
+    except Exception as err:
+        from opendpd.cli_errors import explain
+        lines = explain(err, None)
+        if lines is None:                      # a defect keeps its traceback
+            raise
+        for line in lines:
+            print(f"error: {line}", file=sys.stderr)
         sys.exit(2)
 
 

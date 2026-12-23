@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 import torch
+from arguments import UsageError
 from opendpd.safe_paths import contained_path
 from opendpd.schemas.legacy_spec import validate_spec
 from torch.utils.data import Dataset
@@ -78,18 +79,21 @@ def _load_split_csv(path_dataset):
     return X_train, y_train, X_val, y_val, X_test, y_test
 
 
+def _read_iq_csv(csv_path):
+    required_cols = ['I_in', 'Q_in', 'I_out', 'Q_out']
+    found = pd.read_csv(csv_path, compression=None, nrows=0).columns.tolist()
+    if not all(col in found for col in required_cols):
+        raise UsageError(f"{csv_path} must contain the columns {', '.join(required_cols)}; found: {', '.join(found)}")
+    return pd.read_csv(csv_path, compression=None, usecols=required_cols)
+
+
 def _load_single_csv(csv_path):
     """
     Load dataset from a single CSV file.
     Expected columns: I_in, Q_in, I_out, Q_out
     Uses default split ratios: 60% train, 20% val, 20% test
     """
-    df = pd.read_csv(csv_path, compression=None, usecols=['I_in', 'Q_in', 'I_out', 'Q_out'])
-    
-    # Validate columns
-    required_cols = ['I_in', 'Q_in', 'I_out', 'Q_out']
-    if not all(col in df.columns for col in required_cols):
-        raise ValueError(f"CSV must contain columns: {required_cols}. Found: {df.columns.tolist()}")
+    df = _read_iq_csv(csv_path)
     
     # Default split ratios
     train_ratio = 0.6
@@ -102,12 +106,7 @@ def _load_single_csv_with_spec(csv_path, spec):
     """
     Load dataset from a single CSV file with split ratios from spec.json
     """
-    df = pd.read_csv(csv_path, compression=None, usecols=['I_in', 'Q_in', 'I_out', 'Q_out'])
-    
-    # Validate columns
-    required_cols = ['I_in', 'Q_in', 'I_out', 'Q_out']
-    if not all(col in df.columns for col in required_cols):
-        raise ValueError(f"CSV must contain columns: {required_cols}. Found: {df.columns.tolist()}")
+    df = _read_iq_csv(csv_path)
     
     # Get split ratios from spec (default: 60% train, 20% val, 20% test)
     split_ratios = spec.get('split_ratios', {"train": 0.6, "val": 0.2, "test": 0.2})

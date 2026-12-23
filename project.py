@@ -2,13 +2,13 @@ __author__ = "Yizhuo Wu, Chang Gao"
 __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 
-import json
 import os
 import random as rnd
 import time
 import numpy as np
 import torch
 import torch.nn as nn
+from pathlib import Path
 from typing import Any, Callable
 from torch import optim
 from torch.utils.data import DataLoader
@@ -163,18 +163,17 @@ class Project:
 
         # Load the spec
         if path_spec and os.path.exists(path_spec):
-            with open(path_spec) as config_file:
-                spec = json.load(config_file)
+            from opendpd.schemas.legacy_spec import LegacySpec
+            from opendpd.services.workspace import read_model
+            spec = read_model(Path(path_spec), LegacySpec).model_dump(exclude_unset=True)
         elif path_spec and hasattr(self, 'dataset_path') and self.dataset_path:
             raise MissingFileError(f"spec.json not found in dataset path: {self.dataset_path}")
         elif path_spec:
             raise MissingFileError(f"spec.json not found for dataset: {self.dataset_name}; "
                                    f"for a dataset outside {os.path.join(base_dir, 'datasets')} pass --dataset_path")
         
-        if spec:
-            from opendpd.schemas.legacy_spec import validate_spec
-            for k, v in validate_spec(spec).items():
-                self.add_arg(k, v)
+        for k, v in spec.items():
+            self.add_arg(k, v)
         if not self.dataset_name:
             self.add_arg('dataset_name', os.path.basename(self.dataset_path))
 
@@ -239,6 +238,9 @@ class Project:
             y_train = self.target_gain * X_train
             y_val = self.target_gain * X_val
             y_test = self.target_gain * X_test
+
+        if self.frame_length > len(X_train):
+            raise UsageError(f"--frame_length {self.frame_length} is longer than the training data ({len(X_train)} samples)")
 
         # Extract Features
         input_size = X_train.shape[-1]

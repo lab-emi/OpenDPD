@@ -91,6 +91,12 @@ TRAIN_SMOKE = [*TRAIN, "--dataset_name", SMOKE_DATASET]
     ([*TRAIN_SMOKE, "--PA_backbone", "gmp", "--gmp_memory_length", "4"], "fixed at degree 5 and memory length 11"),
     (["--step", "train_dpd", *TRAIN_SMOKE[2:], "--DPD_backbone", "gmp", "--K", "7"], "fixed at degree 5"),
     (["--step", "train_dpd", *TRAIN_SMOKE[2:]], "no checkpoint at save"),
+    ([*TRAIN_SMOKE, "--frame_length", "0"], "--frame_length must be at least 1; got 0"),
+    ([*TRAIN_SMOKE, "--batch_size", "-3"], "--batch_size must be at least 1; got -3"),
+    ([*TRAIN_SMOKE, "--PA_hidden_size", "0"], "--PA_hidden_size must be at least 1; got 0"),
+    ([*TRAIN_SMOKE, "--n_epochs", "0"], "--n_epochs must be at least 1; got 0"),
+    ([*TRAIN_SMOKE, "--seed", "-1"], "--seed takes a whole number from 0 to 4294967295; got -1"),
+    ([*TRAIN_SMOKE, "--lr", "nan"], "--lr must be a finite number from 0; got nan"),
 ])
 def test_user_errors_are_one_line_and_leave_no_results(tmp_path, monkeypatch, capsys, argv, message):
     import arguments
@@ -110,6 +116,37 @@ def test_user_errors_are_one_line_and_leave_no_results(tmp_path, monkeypatch, ca
     assert not [p for p in tmp_path.rglob("*") if p.is_file() and p.name != "bare.csv"]
     if "no checkpoint" not in message:
         assert [p.name for p in tmp_path.iterdir()] == ["bare.csv"]     # no empty save/ or log/ either
+
+
+@pytest.mark.parametrize("files, message", [
+    ({"spec.json": "{half"}, "not valid JSON in "),
+    ({"spec.json": '{"input_signal_fs": -1}'}, "input_signal_fs: Input should be greater than 0 (got -1)"),
+    ({"spec.json": '{"dataset_format": "single_csv"}'}, "data.csv: No such file or directory (check the path)"),
+    ({"spec.json": '{"dataset_format": "single_csv"}', "data.csv": "I_in,Q_in,I,Q\n0,0,0,0\n"},
+     "data.csv must contain the columns I_in, Q_in, I_out, Q_out; found: I_in, Q_in, I, Q"),
+    ({"spec.json": '{"dataset_format": "single_csv"}', "data.csv": "I_in,Q_in,I_out,Q_out\n" + "1,0,1,0\n" * 100},
+     "--frame_length 200 is longer than the training data (60 samples)"),
+])
+def test_a_dataset_folder_that_cannot_be_used_is_one_line(tmp_path, monkeypatch, capsys, files, message):
+    import main
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "mine").mkdir()
+    for name, text in files.items():
+        (tmp_path / "mine" / name).write_text(text)
+    monkeypatch.setattr(sys, "argv", ["main.py", *TRAIN, "--dataset_path", "mine", "--accelerator", "cpu"])
+    with pytest.raises(SystemExit) as stop:
+        main.main()
+    error = capsys.readouterr().err.strip()
+    assert stop.value.code == 2 and error.startswith("error: ") and "\n" not in error and message in error
+
+
+def test_a_defect_of_the_trainer_keeps_its_traceback(monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "Project", lambda: {}["lost"])
+    with pytest.raises(KeyError):
+        main.main()
 
 
 def test_gmp_accepts_only_what_the_backbone_builds(monkeypatch):
