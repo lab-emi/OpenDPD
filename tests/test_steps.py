@@ -114,6 +114,27 @@ def test_redrawn_epoch_plots_show_their_own_epoch(workdir, monkeypatch, step):
     assert not np.array_equal(redrawn[0][1], redrawn[3][1])
 
 
+def test_animations_leave_out_epochs_of_an_earlier_run(workdir, monkeypatch):
+    """A shorter run of the same model leaves the later epoch folders of the longer one in place."""
+    from PIL import Image
+    from utils import plotting
+
+    def draw(plot_dir, epoch, *args, subfolder=None, **kwargs):
+        folder = Path(plot_dir, "history", "epochs", f"epoch_{epoch:04d}")
+        folder.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (8, 8), (40 * epoch, 0, 0)).save(folder / "psd_val.png")
+
+    monkeypatch.setattr(plotting, "generate_epoch_plots_train_pa", draw)
+    monkeypatch.setattr(plotting, "plot_training_curves", lambda *args, **kwargs: None)
+    options = dict(**PA, **FRAMES, **BUDGET, eval_test=0, plot=True)
+    for epochs in (5, 2):
+        opendpd.train_pa(SMOKE_DATASET, **dict(options, n_epochs=epochs))
+        (history,) = Path("plots").rglob("history")
+        assert Image.open(history / "psd_val.gif").n_frames == epochs
+        assert (f"epoch_{4:04d}" in (history / "dashboard.html").read_text(encoding="utf-8")) == (epochs == 5)
+    assert (history / "epochs" / "epoch_0004").is_dir()
+
+
 def test_exports_of_other_datasets_pas_and_labels_are_kept(workdir, capsys):
     """The export goes to a real PA, so another dataset, PA or quantization label must never replace it."""
     dpd = dict(DPD_backbone="qgru", DPD_hidden_size=4, **FRAMES)

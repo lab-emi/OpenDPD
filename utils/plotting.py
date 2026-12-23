@@ -1421,7 +1421,14 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
 # GIF Animation Generator
 # ===========================================================================
 
-def generate_epoch_gifs(plot_dir, gif_duration=5.0):
+def _epoch_dirs(epochs_dir, epochs=None):
+    """Sorted names of the epoch folders; only those of ``epochs`` when given."""
+    names = sorted(d for d in os.listdir(epochs_dir)
+                   if d.startswith('epoch_') and os.path.isdir(os.path.join(epochs_dir, d)))
+    return names if epochs is None else [d for d in names if d in {f'epoch_{e:04d}' for e in epochs}]
+
+
+def generate_epoch_gifs(plot_dir, gif_duration=5.0, epochs=None):
     """Generate GIF animations for each plot type across all epochs.
 
     Scans history/epochs/ for epoch directories, collects PNGs by plot type,
@@ -1430,6 +1437,7 @@ def generate_epoch_gifs(plot_dir, gif_duration=5.0):
     Args:
         plot_dir: Base plot directory (contains history/epochs/).
         gif_duration: Total animation duration in seconds.
+        epochs: Epochs of this run. An earlier, longer run of the same model may have left more folders.
     """
     from PIL import Image
 
@@ -1440,10 +1448,7 @@ def generate_epoch_gifs(plot_dir, gif_duration=5.0):
         return
 
     # Discover sorted epoch directories
-    epoch_dirs = sorted([
-        d for d in os.listdir(epochs_dir)
-        if os.path.isdir(os.path.join(epochs_dir, d)) and d.startswith('epoch_')
-    ])
+    epoch_dirs = _epoch_dirs(epochs_dir, epochs)
     if len(epoch_dirs) < 2:
         return
 
@@ -1510,11 +1515,11 @@ def generate_epoch_gifs(plot_dir, gif_duration=5.0):
 # Interactive HTML Dashboard
 # ===========================================================================
 
-def generate_dashboard_html(plot_dir, step, metadata):
+def generate_dashboard_html(plot_dir, step, metadata, epochs=None):
     """Generate interactive HTML dashboard for epoch plot browsing.
 
     Creates history/dashboard.html that displays all epoch plots with a
-    slider to scrub through training history.
+    slider to scrub through training history. ``epochs`` as in generate_epoch_gifs.
     """
     import base64
     import re as regex
@@ -1527,10 +1532,7 @@ def generate_dashboard_html(plot_dir, step, metadata):
         return
 
     # Discover epoch directories
-    epoch_dirs = sorted([
-        d for d in os.listdir(epochs_dir)
-        if os.path.isdir(os.path.join(epochs_dir, d)) and d.startswith('epoch_')
-    ])
+    epoch_dirs = _epoch_dirs(epochs_dir, epochs)
     if not epoch_dirs:
         print("Warning: No epoch directories found, skipping dashboard generation.")
         return

@@ -639,7 +639,7 @@ class Project:
         if self.plot and plot_dir is not None and metadata is not None:
             from utils.plotting import generate_dashboard_html
             try:
-                generate_dashboard_html(plot_dir, self.step, metadata)
+                generate_dashboard_html(plot_dir, self.step, metadata, epochs=epoch_plot_cache)
             except Exception as e:
                 print(f"Warning: Dashboard generation failed: {e}")
 
@@ -647,7 +647,7 @@ class Project:
         if self.plot and plot_dir is not None:
             from utils.plotting import generate_epoch_gifs
             try:
-                generate_epoch_gifs(plot_dir, gif_duration=self.gif_duration)
+                generate_epoch_gifs(plot_dir, gif_duration=self.gif_duration, epochs=epoch_plot_cache)
             except Exception as e:
                 print(f"Warning: GIF generation failed: {e}")
 
