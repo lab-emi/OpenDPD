@@ -1992,5 +1992,6 @@
   "form.paMatch": "Cette exécution DPD doit avoir les mêmes valeurs que son modèle PA ({values}). Reprenez ces valeurs ou entraînez un modèle PA avec celles de ce formulaire.",
   "form.paMatch.apply": "Reprendre les valeurs du modèle PA",
   "form.paMatch.field": "Le modèle PA a été entraîné avec {value}.",
-  "form.paRun.choose": "Choisissez un modèle PA pour continuer. L’entraînement DPD a besoin d’une exécution PA réussie sur le même jeu de données."
+  "form.paRun.choose": "Choisissez un modèle PA pour continuer. L’entraînement DPD a besoin d’une exécution PA réussie sur le même jeu de données.",
+  "topbar.arena": "{count} évaluation Arena"
 }

@@ -34,6 +34,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { useActiveArena } from '@/api/arena'
 import { useActiveRuns, useCapabilities, useRun } from '@/api/hooks'
 import { WEB_MODE } from '@/api/client'
 import { RouteContent } from '@/components/RouteContent'
@@ -73,6 +74,7 @@ export function AppShell() {
   const workflow = useStudioWorkflow()
   const caps = useCapabilities()
   const activeRuns = useActiveRuns()
+  const evaluating = useActiveArena().data ?? 0
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -112,7 +114,7 @@ export function AppShell() {
   }
   const stopping = activeRuns.data?.filter(r => r.status === 'cancel_requested').length ?? 0
   const running = (activeRuns.data?.length ?? 0) - stopping
-  const activity = [...(running ? [t('topbar.nowRunning', { count: running })] : []), ...(stopping ? [t('topbar.stopping', { count: stopping })] : [])].join(' · ')
+  const activity = [...(running ? [t('topbar.nowRunning', { count: running })] : []), ...(stopping ? [t('topbar.stopping', { count: stopping })] : []), ...(evaluating ? [t('topbar.arena', { count: evaluating })] : [])].join(' · ')
   const wideNavigation = useMediaQuery('(min-width: 900px)')
   const compactToolbar = useMediaQuery('(max-width: 1099px)')
   const width = { xs: 64, md: tokens.layout.navWidth }
@@ -184,7 +186,7 @@ export function AppShell() {
           <ReportBugsButton compact={compactToolbar} />
           <ResetButton compact={compactToolbar} disabled={mutating} detail={resetDetail} onReset={() => reset(false)} />
           <ResetButton compact={compactToolbar} scope="studio" disabled={mutating} onReset={() => reset(true)} />
-          <Chip size="small" sx={{ display: { xs: 'none', sm: 'flex' }, flexShrink: 0 }} color={running ? 'info' : stopping ? 'warning' : 'default'} variant="outlined" label={activity || t('topbar.idle')} data-testid="now-running" />
+          <Chip size="small" sx={{ display: { xs: 'none', sm: 'flex' }, flexShrink: 0 }} color={running || evaluating ? 'info' : stopping ? 'warning' : 'default'} variant="outlined" label={activity || t('topbar.idle')} data-testid="now-running" />
           <LanguageMenu />
         </Toolbar>
       </AppBar>

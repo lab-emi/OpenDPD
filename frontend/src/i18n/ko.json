@@ -1992,5 +1992,6 @@
   "form.paMatch": "이 DPD 실행은 해당 PA 모델과 같은 값({values})을 사용해야 합니다. 이 값을 사용하거나 이 양식의 값으로 PA 모델을 학습하세요.",
   "form.paMatch.apply": "PA 모델의 값 사용",
   "form.paMatch.field": "PA 모델은 {value}(으)로 학습되었습니다.",
-  "form.paRun.choose": "계속하려면 PA 모델을 선택하세요. DPD 학습에는 같은 데이터셋에서 성공한 PA 실행이 필요합니다."
+  "form.paRun.choose": "계속하려면 PA 모델을 선택하세요. DPD 학습에는 같은 데이터셋에서 성공한 PA 실행이 필요합니다.",
+  "topbar.arena": "Arena 평가 {count}개"
 }

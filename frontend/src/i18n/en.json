@@ -1992,5 +1992,6 @@
   "form.paMatch": "This DPD run must have the same values as its PA model ({values}). Use these values, or train a PA model with the values of this form.",
   "form.paMatch.apply": "Use the values of the PA model",
   "form.paMatch.field": "The PA model was trained with {value}.",
-  "form.paRun.choose": "Choose a PA model to continue. DPD training needs a succeeded PA run on the same dataset."
+  "form.paRun.choose": "Choose a PA model to continue. DPD training needs a succeeded PA run on the same dataset.",
+  "topbar.arena": "{count} Arena evaluation"
 }

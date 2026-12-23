@@ -1992,5 +1992,6 @@
   "form.paMatch": "Questa esecuzione DPD deve avere gli stessi valori del suo modello PA ({values}). Usa questi valori oppure addestra un modello PA con i valori di questo modulo.",
   "form.paMatch.apply": "Usa i valori del modello PA",
   "form.paMatch.field": "Il modello PA è stato addestrato con {value}.",
-  "form.paRun.choose": "Scegli un modello PA per continuare. L’addestramento DPD richiede un’esecuzione PA completata sullo stesso dataset."
+  "form.paRun.choose": "Scegli un modello PA per continuare. L’addestramento DPD richiede un’esecuzione PA completata sullo stesso dataset.",
+  "topbar.arena": "{count} valutazione Arena"
 }

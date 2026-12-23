@@ -46,6 +46,7 @@ class ArenaController:
         self.stopping = threading.Event()
         self.cancelling = set()
         self.thread = None
+        self.submitted = None
         self.process = None
         self.evaluator = evaluator or self._evaluate
         self.protocol_provider = protocol_provider
@@ -174,6 +175,16 @@ class ArenaController:
                     log.warning("Skipping Arena submission %s: %s", path.parent.name, exc)
             return sorted(records, key=lambda record: record.created_at, reverse=True)
 
+    def counts(self):
+        """Running and queued evaluations. Reads one small record, so a status that is asked for every few seconds can use it."""
+        if self.thread is None or not self.thread.is_alive():
+            return 0, 0
+        try:
+            status = self.get(self.submitted).status
+        except WorkspaceError:                      # the worker runs whatever became of its record
+            status = "running"
+        return int(status == "running"), int(status == "queued")
+
     def _update(self, submission_id, **changes):
         with self.lock:
             record = self.get(submission_id)
@@ -233,6 +244,7 @@ class ArenaController:
                 "protocol_sha256": protocol.protocol_sha256, "model_parameters": parameters,
                 "model_provenance": model_provenance})
             write_json_atomic(directory / "submission.json", record)
+            self.submitted = identifier
             self.thread = threading.Thread(target=self._run, args=(identifier,), daemon=True,
                                            name="arena-evaluation")
             self.thread.start()

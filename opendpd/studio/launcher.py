@@ -245,12 +245,14 @@ class BackgroundServer:
 
 
 def _active_run_count(app) -> int:
-    """Runs the supervisor would have to stop if the server went away now."""
+    """Runs and Arena evaluations that would have to stop if the server went away now."""
     store = getattr(app.state, "store", None)
     if store is None:
         return 0
     from opendpd.schemas import RunStatus
-    return sum(store.count_runs(status=s) for s in (RunStatus.queued, RunStatus.running, RunStatus.cancel_requested))
+    arena = getattr(app.state, "arena", None)
+    return sum(store.count_runs(status=s) for s in (RunStatus.queued, RunStatus.running, RunStatus.cancel_requested)) \
+        + (sum(arena.counts()) if arena is not None else 0)
 
 
 def preferred_language(workspace: Path) -> str:

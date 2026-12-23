@@ -1992,5 +1992,6 @@
   "form.paMatch": "此 DPD 运行必须与其 PA 模型使用相同的值（{values}）。请采用这些值，或用此表单中的值训练一个 PA 模型。",
   "form.paMatch.apply": "采用 PA 模型的值",
   "form.paMatch.field": "PA 模型训练时使用的值为 {value}。",
-  "form.paRun.choose": "请选择一个 PA 模型以继续。DPD 训练需要同一数据集上一次成功的 PA 运行。"
+  "form.paRun.choose": "请选择一个 PA 模型以继续。DPD 训练需要同一数据集上一次成功的 PA 运行。",
+  "topbar.arena": "{count} 个 Arena 评估"
 }

@@ -1992,5 +1992,6 @@
   "form.paMatch": "Dieser DPD-Lauf muss dieselben Werte wie sein PA-Modell haben ({values}). Übernehmen Sie diese Werte oder trainieren Sie ein PA-Modell mit den Werten dieses Formulars.",
   "form.paMatch.apply": "Werte des PA-Modells übernehmen",
   "form.paMatch.field": "Das PA-Modell wurde mit {value} trainiert.",
-  "form.paRun.choose": "Wählen Sie ein PA-Modell, um fortzufahren. Das DPD-Training benötigt einen erfolgreichen PA-Lauf auf demselben Datensatz."
+  "form.paRun.choose": "Wählen Sie ein PA-Modell, um fortzufahren. Das DPD-Training benötigt einen erfolgreichen PA-Lauf auf demselben Datensatz.",
+  "topbar.arena": "{count} Arena-Auswertung"
 }

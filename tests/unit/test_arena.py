@@ -6,6 +6,7 @@ import os
 import sys
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
@@ -194,6 +195,42 @@ def test_only_one_evaluation_can_run_and_stopping_rejects_new_work(tmp_path, pro
     assert arena.get(submission.submission_id).status == "interrupted"
     with pytest.raises(Conflict, match="stopping"):
         arena.submit(request(protocol))
+
+
+def test_an_evaluation_counts_as_a_job_until_it_ends(tmp_path, protocol):
+    from opendpd.services.server_status import ResourceSampler, local_status
+    from opendpd.studio.launcher import _active_run_count
+
+    dispatch, entered, release = threading.Event(), threading.Event(), threading.Event()
+
+    def evaluate(_directory):
+        entered.set()
+        release.wait(5)
+        return result(protocol)
+
+    arena = controller(tmp_path, protocol, evaluator=evaluate)
+    arena._wait_for_dispatch = lambda _identifier: dispatch.wait(5)
+    runs = SimpleNamespace(count_runs=lambda status=None: int(status == "running"))
+    app = SimpleNamespace(state=SimpleNamespace(store=runs, arena=arena, resources=ResourceSampler()))
+
+    def jobs():
+        status = local_status(app)
+        return status.running_jobs, status.queued_jobs, _active_run_count(app)
+
+    assert jobs() == (1, 0, 1)
+    submission = arena.submit(request(protocol))
+    try:
+        assert jobs() == (1, 1, 2)
+        dispatch.set()
+        assert entered.wait(5) and jobs() == (2, 0, 2)
+        (arena.directory(submission.submission_id) / "submission.json").rename(tmp_path / "moved.json")
+        assert jobs() == (2, 0, 2)
+        (tmp_path / "moved.json").rename(arena.directory(submission.submission_id) / "submission.json")
+    finally:
+        dispatch.set()
+        release.set()
+        arena.thread.join(5)
+    assert arena.get(submission.submission_id).status == "succeeded" and jobs() == (1, 0, 1)
 
 
 def test_cancel_stops_the_worker_and_the_next_evaluation_can_be_submitted(tmp_path, protocol):
