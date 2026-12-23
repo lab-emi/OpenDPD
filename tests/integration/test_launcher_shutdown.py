@@ -117,7 +117,7 @@ def test_ctrl_c_with_an_open_run_page_stops_studio_and_its_worker(tmp_path, inte
         pytest.fail("condition not met in time:\n" + log.read_text())
 
     try:
-        with httpx.Client(follow_redirects=True, timeout=10) as client:
+        with httpx2.Client(follow_redirects=True, timeout=10) as client:
             url = wait(lambda: re.search(r"http://\S+/bootstrap\?token=\S+", log.read_text())).group()
             parts = urlsplit(url)
             api = f"{parts.scheme}://{parts.netloc}/api/v1"
