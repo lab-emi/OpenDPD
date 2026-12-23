@@ -31,6 +31,22 @@ test('an outcome that is already on screen takes the focus without moving the pa
   expect(scroll).not.toHaveBeenCalled()
 })
 
+test('an outcome behind the sticky workflow strip scrolls below it, but not in a dialog, which covers the strip', () => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-sticky-header') ? 67 : 0 })
+  at(100)
+  const page = (on: unknown, role?: string) => <><div data-sticky-header /><div role={role}>{view(on)}</div></>
+  const { rerender, unmount } = render(page(null))
+  rerender(page('result'))
+  expect(scroll).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('region', { name: 'Outcome' })).toHaveStyle({ scrollMarginTop: '139px' })
+  unmount()
+  const dialog = render(page(null, 'dialog'))
+  dialog.rerender(page('result', 'dialog'))
+  expect(screen.getByRole('region', { name: 'Outcome' })).toHaveFocus()
+  expect(scroll).toHaveBeenCalledTimes(1)
+})
+
 test('a restored outcome does not take the focus when the page opens', () => {
   const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
   render(view('restored'))
