@@ -3,6 +3,7 @@ from __future__ import annotations
 import numpy as np
 from opendpd.core.ilc import learn, options, torch_plant
 from opendpd.core.polynomial import to_complex
+from opendpd.runtime.device_adapters import adapt
 from opendpd.services.workspace import read_json, write_json_atomic
 
 ILC_STATEMENT = ('ILC + ILA: optimize only the training waveform through the bound PA surrogate; fit '
@@ -19,6 +20,10 @@ def cancellation(run_dir):
     return check
 
 
+def _plant(net, nperseg, device):
+    return torch_plant(adapt(net.to(device), device), nperseg, device)
+
+
 def training_waveform(ws, run_dir, resolved, x, gain, nperseg, on_epoch):
     from opendpd.services.evaluation import trained_model
     p = resolved.model.parameters
@@ -27,7 +32,7 @@ def training_waveform(ws, run_dir, resolved, x, gain, nperseg, on_epoch):
     peak_limit = _fitted_peak(ws, resolved.pa_reference.run_id) * p['peak_factor']
     x = x[:int(p['fit_samples'])]
     loaded = trained_model(ws, resolved.pa_reference.run_id)
-    plant = torch_plant(loaded.net, nperseg, resolved.execution.device_spec)
+    plant = _plant(loaded.net, nperseg, resolved.execution.device_spec)
     y0 = plant(x)
     g = np.vdot(x, y0) / np.vdot(x, x)
     if not np.isfinite(g) or abs(g) < 1e-8:
@@ -54,7 +59,7 @@ def ideal_test(ws, run_dir, resolved, plant_model, x, gain, nperseg, *, save=Fal
     source = resolved.dpd_reference.run_id if resolved.task.value == 'run_dpd' else run_dir.name
     record = read_json(ws.run_dir(source) / 'ilc.json')
     # Recompute when testing through another surrogate; do not reuse the old plant's inverse.
-    plant = torch_plant(plant_model, nperseg, resolved.execution.device_spec)
+    plant = _plant(plant_model, nperseg, resolved.execution.device_spec)
     inverse = complex(*record['inverse_gain'])
     if resolved.pa_reference.checkpoint_sha256 != record['plant_sha256']:
         from opendpd.services.datasets import load_version_arrays

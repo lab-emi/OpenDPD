@@ -24,7 +24,7 @@ python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu
 python main.py --dataset_name DPA_200MHz --step plot --accelerator cpu
 ```
 
-For an installed core package, substitute `opendpd-cli` for `python main.py`. Use `--accelerator cuda` or `--accelerator mps` only with a working backend on your machine; a device that is not available is refused before any folder is created. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
+For an installed core package, substitute `opendpd-cli` for `python main.py`. Without `--accelerator` the pipeline takes CUDA if present, else the Apple GPU for the models it does not slow down, else the CPU, and prints its choice. A device you name but do not have is refused before any folder is created. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
 
 The original pipeline writes checkpoints under `save/`, logs under `log/` and predistorted I/Q CSVs under `dpd_out/`. The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
 

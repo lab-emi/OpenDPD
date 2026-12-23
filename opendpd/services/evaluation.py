@@ -60,6 +60,7 @@ from opendpd.services.legacy_adapter import (
     load_checkpoint,
     run_in_directory,
 )
+from opendpd.runtime.device_adapters import adapt
 from opendpd.services.workspace import Workspace, WorkspaceError, sha256_file, write_json_atomic
 
 class Predictions:
@@ -196,7 +197,7 @@ def predict_test_split(ws: Workspace, run_id: str, resolved: ResolvedExperimentC
         net = _build_net(proj, resolved, input_size)
         state = load_checkpoint(checkpoint)
         (net.dpd_model if dpd_task else net).load_state_dict(state)
-        net = net.to(proj.device)
+        net = adapt(net.to(proj.device), proj.device)
         observed_loader, handle = observer.evaluation_loader(test_loader, net, proj) if observer else (test_loader, None)
         try:
             _, prediction, ground_truth = net_eval(log={}, net=net, dataloader=observed_loader,
@@ -296,7 +297,7 @@ def trained_model(ws: Workspace, run_id: str) -> TrainedModel:
         (net.dpd_model if dpd_task else net).load_state_dict(load_checkpoint(checkpoint))
         x_test, y_test = load_dataset(dataset_path=ns.dataset_path)[4:6]
     gain = getattr(proj, "target_gain", None)
-    return TrainedModel(net.eval(), resolved, dataset, np.asarray(x_test, dtype=np.float32), np.asarray(y_test, dtype=np.float32),
+    return TrainedModel(adapt(net.eval(), "cpu"), resolved, dataset, np.asarray(x_test, dtype=np.float32), np.asarray(y_test, dtype=np.float32),
                         float(gain) if gain is not None else None, int(proj.args.nperseg))
 
 

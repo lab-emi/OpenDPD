@@ -42,7 +42,9 @@ def build_parser():
     parser.add_argument('--eval_val', default=1, type=int,
                         help='Must stay 1 for training: validation selects the checkpoint.')
     parser.add_argument('--eval_test', default=1, type=int, help='Whether evaluate test set during training.')
-    parser.add_argument('--accelerator', default='cuda', choices=["cpu", "cuda", "mps"], help='Accelerator types.')
+    parser.add_argument('--accelerator', default='auto', choices=["auto", "cpu", "cuda", "mps"],
+                        help='Device to compute on. auto takes CUDA if present, else the Apple GPU for the models it '
+                             'does not slow down, else the CPU.')
     parser.add_argument('--devices', default=0, type=int, help='Which accelerator to train on.')
     parser.add_argument('--re_level', default='soft', choices=['soft', 'hard'], help='Level of reproducibility.')
     parser.add_argument('--use_segments', action='store_true', default=False,

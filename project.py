@@ -184,7 +184,13 @@ class Project:
         self.hparams[key] = value
 
     def resolve_device(self):
-        """The requested device; raises when this machine does not have it."""
+        """The requested device; raises when this machine does not have it. ``auto`` is settled here, once, so that
+        everything stored about the run names the device that was used."""
+        if self.accelerator == 'auto':
+            from opendpd.services.capabilities import recommended_device
+            models = [self.PA_backbone] if self.step == 'train_pa' else [self.PA_backbone, self.DPD_backbone]
+            self.add_arg('accelerator', recommended_device(models, quantized=self.args.quant))
+            print("::: Device: ", self.accelerator)
         n_gpus = torch.cuda.device_count() if torch.cuda.is_available() else 0
         present = {'cpu': True, 'cuda': n_gpus > 0, 'mps': torch.backends.mps.is_available()}
         available = [name for name, usable in present.items() if usable]

@@ -46,7 +46,7 @@ def train_pa(
         n_epochs: Number of training epochs
         batch_size: Batch size for training
         lr: Learning rate
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         frame_length: Length of signal frames
         seed: Random seed for reproducibility
         plot: Enable plot generation during training
@@ -127,7 +127,7 @@ def train_dpd(
         n_epochs: Number of training epochs
         batch_size: Batch size for training
         lr: Learning rate
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         frame_length: Length of signal frames
         seed: Random seed for reproducibility
         thx: Threshold for input deltas (for delta-based models)
@@ -199,7 +199,7 @@ def run_dpd(
             under the folder name unless `dataset_name` is given too.
         DPD_backbone: Type of DPD backbone (must match trained model)
         DPD_hidden_size: Hidden size of DPD model (must match trained model)
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         plot: Enable plot generation
         PA_backbone: Type of PA backbone the DPD was trained with
         PA_hidden_size: Hidden size of the PA model the DPD was trained with
@@ -257,7 +257,7 @@ def plot_dpd(
         PA_hidden_size: Hidden size of PA model (must match the pre-trained PA model)
         DPD_backbone: Type of DPD backbone (must match trained model)
         DPD_hidden_size: Hidden size of DPD model (must match trained model)
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         **kwargs: Additional arguments
 
     Returns:

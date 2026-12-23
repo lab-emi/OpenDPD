@@ -8,6 +8,7 @@ import os
 import torch
 import models as model
 from arguments import MissingFileError
+from opendpd.runtime.device_adapters import adapt
 
 
 def build_network(proj, role, input_size=2):
@@ -32,5 +33,5 @@ def load_weights(net, path):
 
 
 def to_device(proj, net):
-    """Move a finished network to the project's device."""
-    return net.to(proj.device)
+    """Move a finished network to the project's device, with the replacements it needs there."""
+    return adapt(net.to(proj.device), proj.device)
