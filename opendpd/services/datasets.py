@@ -364,8 +364,12 @@ def import_dataset(ws: Workspace, source: Path, *, dataset_id: Optional[str] = N
     was captured from: the waveform is regenerated and correlated with the input; an input that is not the
     waveform is refused, so a binding never rests on a guess."""
     source = Path(source)
-    if not source.exists():
-        raise ImportError_(f"{source} does not exist")
+    try:
+        source.stat()                  # not exists(): it also answers False when access is denied (Python 3.14+)
+    except (FileNotFoundError, NotADirectoryError):
+        raise ImportError_(f"{source} does not exist") from None
+    except OSError as err:
+        raise ImportError_(f"{source} cannot be read: {err.strerror}") from None
     info = (SourceInfo(kind=DatasetSourceKind.csv_import, path=str(source))
             if csv_options is not None else inspect_source(source))
     mapping = dict(info.suggested_mapping, **(mapping or {}))

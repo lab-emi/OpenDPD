@@ -14,6 +14,7 @@ import time
 
 from opendpd.runtime.procs import is_same_process, kill_tree, process_identity
 from opendpd.runtime.arena_limits import ARENA_MAX_RUNTIME_SECONDS
+from opendpd.safe_paths import regular_file
 from opendpd.schemas.arena import (ArenaCatalog, ArenaCoverage, ArenaLeaderboard,
     ArenaProgress, ArenaRankEntry, ArenaRow, ArenaSubmission, ArenaSubmissionRequest)
 from opendpd.schemas.common import utcnow
@@ -120,7 +121,7 @@ class ArenaController:
         directory = self.directory(submission_id)
         path = directory / "submission.json"
         try:
-            present = path.is_file() and not path.is_symlink()
+            present = regular_file(path, follow_symlinks=False)
         except OSError:
             raise WorkspaceError("A stored Arena submission is damaged.") from None
         if not present:
