@@ -73,3 +73,41 @@ def test_steps_build_networks_in_one_place():
     for path in sorted((REPO_ROOT / "steps").glob("*.py")):
         if path.name != "networks.py":
             assert "CoreModel(" not in path.read_text(encoding="utf-8"), path.name
+
+
+@pytest.mark.parametrize("step", ["train_pa", "train_dpd"])
+def test_redrawn_epoch_plots_show_their_own_epoch(workdir, monkeypatch, step):
+    """The fixed-axis pass once drew every epoch with the final model, and best/ with the last epoch."""
+    import project
+    from utils import plotting
+
+    opendpd.train_pa(SMOKE_DATASET, **PA, **FRAMES, **BUDGET)       # the surrogate that train_dpd needs
+    best, metric = 1, {"train_pa": "NMSE", "train_dpd": "ACLR_AVG"}[step]
+    scores = iter([-1.0, -9.0, -5.0, -3.0])         # epoch 1 is the best one and is not a plotted epoch
+    calculate = project.calculate_metrics
+    monkeypatch.setattr(project, "calculate_metrics", lambda *args, **kwargs: {
+        **calculate(*args, **kwargs), metric: next(scores)})
+    for name in ("generate_epoch_gifs", "generate_dashboard_html", "plot_training_curves"):
+        monkeypatch.setattr(plotting, name, lambda *args, **kwargs: None)
+    monkeypatch.setattr(plotting, "needs_full_seq_constellation", lambda name: True)
+
+    model = {"train_pa": "pred_c", "train_dpd": "cascaded_c"}[step]
+    drawn = {False: {}, True: {}}
+
+    def record(plot_dir, epoch, prediction, *args, subfolder=None, full_const_data=None, rerender=False, **kwargs):
+        drawn[rerender][subfolder or epoch] = (prediction.copy(), full_const_data[model].copy())
+
+    monkeypatch.setattr(plotting, f"generate_epoch_plots_{step}", record)
+
+    options = dict(**PA, **FRAMES, **dict(BUDGET, n_epochs=4), eval_test=0, plot=True, plot_every=2)
+    if step == "train_dpd":
+        options.update(DPD_backbone="gru", DPD_hidden_size=4)
+    getattr(opendpd, step)(SMOKE_DATASET, **options)
+
+    first, redrawn = drawn[False], drawn[True]
+    assert set(first) == {0, 2, 3, "best"} and set(redrawn) == {0, best, 2, 3, "best"}
+    for key in first:
+        for expected, actual in zip(first[key], redrawn[key]):
+            np.testing.assert_array_equal(actual, expected, err_msg=f"epoch {key}")
+    np.testing.assert_array_equal(redrawn["best"][1], redrawn[best][1])
+    assert not np.array_equal(redrawn[0][1], redrawn[3][1])

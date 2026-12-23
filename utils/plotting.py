@@ -1349,19 +1349,19 @@ def compute_global_limits(epoch_cache, constants, step, spec):
 
 
 def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
-                                fixed_limits, demod=None,
-                                full_const_data=None):
+                                fixed_limits, demod=None, best_epoch=None):
     """Re-render all cached epoch plots and best plots with fixed axis limits.
 
     Args:
         plot_dir: Base plot directory.
-        epoch_cache: {epoch: {'val': prediction, 'test': prediction}}
+        epoch_cache: {epoch: {'val': prediction, 'test': prediction,
+                              'full': that epoch's full-sequence signals or None}}
         constants: Dict with ground_truth, input_data, pa_only arrays.
         step: 'train_pa' or 'train_dpd'
         spec: Signal spec dict.
         fixed_limits: Dict from compute_global_limits.
         demod: Demodulator instance for constellation plots.
-        full_const_data: Full-sequence constellation data for APA datasets.
+        best_epoch: Epoch of the saved checkpoint, redrawn into best/.
     """
     print("Re-rendering epoch plots with fixed axis limits...")
     for epoch, preds in sorted(epoch_cache.items()):
@@ -1376,7 +1376,7 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                     generate_epoch_plots_train_pa(
                         plot_dir, epoch, pred, gt, inp, split, spec,
                         demod=demod, fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=preds.get('full'),
                         rerender=True)
                 elif step == 'train_dpd':
                     pa_only = constants.get(f'pa_only_{split}')
@@ -1384,19 +1384,13 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                         plot_dir, epoch, pred, gt, split, spec,
                         demod=demod, pa_only_prediction=pa_only,
                         fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=preds.get('full'),
                         rerender=True)
             except Exception as e:
                 print(f"  Warning: Re-render failed for epoch {epoch} {split}: {e}")
 
     # Also re-render best plots with fixed limits
-    best_epoch = None
-    best_key = None
-    for epoch in sorted(epoch_cache.keys(), reverse=True):
-        # Use the last cached epoch as proxy for best (best is always a cached epoch)
-        best_epoch = epoch
-        break
-    if best_epoch is not None:
+    if best_epoch in epoch_cache:
         for split in ['val', 'test']:
             pred = epoch_cache[best_epoch].get(split)
             gt = constants.get(f'{split}_ground_truth')
@@ -1408,7 +1402,7 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                     generate_epoch_plots_train_pa(
                         plot_dir, best_epoch, pred, gt, inp, split, spec,
                         demod=demod, subfolder='best', fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=epoch_cache[best_epoch].get('full'),
                         rerender=True)
                 elif step == 'train_dpd':
                     pa_only = constants.get(f'pa_only_{split}')
@@ -1416,7 +1410,7 @@ def rerender_epochs_fixed_axes(plot_dir, epoch_cache, constants, step, spec,
                         plot_dir, best_epoch, pred, gt, split, spec,
                         demod=demod, subfolder='best', pa_only_prediction=pa_only,
                         fixed_limits=fixed_limits,
-                        full_const_data=full_const_data,
+                        full_const_data=epoch_cache[best_epoch].get('full'),
                         rerender=True)
             except Exception as e:
                 print(f"  Warning: Re-render best failed for {split}: {e}")

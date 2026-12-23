@@ -346,19 +346,25 @@ class Project:
             outputs.append(torch.squeeze(out).cpu().numpy())
         return np.concatenate(outputs, axis=0)
 
-    def _compute_full_const_data(self, net, full_input_iq, full_output_iq, full_pa_only_c):
+    def _full_seq_signals(self, full_input_iq, full_output_iq, full_pa_only_c):
+        """Full-sequence complex signals that no epoch changes, shared by all plot data."""
+        signals = {'input_c': full_input_iq[:, 0] + 1j * full_input_iq[:, 1]}
+        if self.step == 'train_pa' and full_output_iq is not None:
+            signals['gt_c'] = full_output_iq[:, 0] + 1j * full_output_iq[:, 1]
+        elif self.step == 'train_dpd' and full_pa_only_c is not None:
+            signals['pa_only_c'] = full_pa_only_c
+        return signals
+
+    def _compute_full_const_data(self, net, full_input_iq, signals):
         """Compute full-sequence constellation data for APA datasets.
 
         Runs the full dataset input through the current model to produce
         complex signals long enough for proper OFDM demodulation.
 
         Returns:
-            dict with 'input_c' and model-specific complex signal arrays.
+            dict with ``signals`` and the output of the current model.
         """
-        import numpy as np
-
-        full_input_c = full_input_iq[:, 0] + 1j * full_input_iq[:, 1]
-        result = {'input_c': full_input_c}
+        result = dict(signals)
 
         was_training = net.training
         net.eval()
@@ -366,13 +372,9 @@ class Project:
             if self.step == 'train_pa':
                 pred = self._run_model_chunked(net, full_input_iq, self.device)
                 result['pred_c'] = pred[:, 0] + 1j * pred[:, 1]
-                if full_output_iq is not None:
-                    result['gt_c'] = full_output_iq[:, 0] + 1j * full_output_iq[:, 1]
             elif self.step == 'train_dpd':
                 cascaded = self._run_model_chunked(net, full_input_iq, self.device)
                 result['cascaded_c'] = cascaded[:, 0] + 1j * cascaded[:, 1]
-                if full_pa_only_c is not None:
-                    result['pa_only_c'] = full_pa_only_c
         if was_training:
             net.train()
 
@@ -401,6 +403,9 @@ class Project:
         # Cache epoch prediction data for fixed-axis re-rendering
         epoch_plot_cache = {}
         best_epoch_cache = {}
+        full_signals = None
+        if full_input_iq is not None:
+            full_signals = self._full_seq_signals(full_input_iq, full_output_iq, full_pa_only_c)
 
         # Epoch loop
         print("Starting training...")
@@ -488,8 +493,7 @@ class Project:
                 # Compute full-sequence data for plotting (PSD, AM/AM, AM/PM, constellation)
                 full_const_data = None
                 if full_input_iq is not None and (should_plot_epoch or is_new_best):
-                    full_const_data = self._compute_full_const_data(
-                        net, full_input_iq, full_output_iq, full_pa_only_c)
+                    full_const_data = self._compute_full_const_data(net, full_input_iq, full_signals)
 
                 # Determine which subdirs to write into
                 plot_targets = []
@@ -533,7 +537,7 @@ class Project:
 
                 # Cache prediction data for fixed-axis re-rendering
                 if should_plot_epoch:
-                    cache_entry = {}
+                    cache_entry = {'full': full_const_data}
                     if self.eval_val and val_prediction is not None:
                         cache_entry['val'] = val_prediction.copy()
                     if self.eval_test and test_prediction is not None:
@@ -545,6 +549,7 @@ class Project:
                         best_epoch_cache['val'] = val_prediction.copy()
                     if self.eval_test and test_prediction is not None:
                         best_epoch_cache['test'] = test_prediction.copy()
+                    best_epoch_cache['full'] = full_const_data
                     best_epoch_cache['epoch'] = epoch
 
             # Track history for training curves
@@ -601,14 +606,9 @@ class Project:
                 except Exception:
                     _demod = None
                 fixed_limits = compute_global_limits(epoch_plot_cache, constants, self.step, spec)
-                # Compute full-sequence constellation data for re-rendering
-                rerender_full_const = None
-                if full_input_iq is not None:
-                    rerender_full_const = self._compute_full_const_data(
-                        net, full_input_iq, full_output_iq, full_pa_only_c)
                 rerender_epochs_fixed_axes(plot_dir, epoch_plot_cache, constants,
                                            self.step, spec, fixed_limits, demod=_demod,
-                                           full_const_data=rerender_full_const)
+                                           best_epoch=best_epoch_cache.get('epoch'))
             except Exception as e:
                 print(f"Warning: Fixed-axis re-rendering failed: {e}")
                 import traceback
