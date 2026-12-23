@@ -1,4 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { vi } from 'vitest'
 import comparisonMock from '@mocks/comparison_report_mock.json'
 import dataset from '@mocks/dataset_builtin.json'
 import general from '@mocks/metric_profile_general.json'
@@ -6,13 +8,17 @@ import measuredMock from '@mocks/result_dpd_measured_mock.json'
 import reportMock from '@mocks/adaptation_report_mock.json'
 import type { EvaluationResult } from '@/api/types'
 import { MeasurementSessions } from '@/components/MeasurementSessions'
+import { SignalGeneratorPlots } from '@/components/SignalGeneratorPlots'
 import { loadCatalogue, resetLanguage, setLanguage } from '@/i18n'
+import { fixtureSignal } from '@/test/nrTestModelFixtures'
 import { mockApi, renderWithProviders } from '@/test/utils'
 import { ComparePage } from './ComparePage'
 import { DatasetDetailPage } from './DatasetDetailPage'
 import { HardwareCostsPage } from './HardwareCostsPage'
 import { RobustnessPage } from './RobustnessPage'
 import { SweepBoardPage } from './SweepBoardPage'
+
+vi.mock('@/components/PlotlyChart', () => ({ seriesSymbol: () => 'circle', PlotlyChart: () => null }))
 
 // The service answers in English with fixed words and sentences; the pages translate them.
 beforeAll(() => loadCatalogue('zh'))
@@ -86,6 +92,15 @@ test('the comparison names the differing settings in Chinese', async () => {
   const verdict = await screen.findByTestId('compare-verdict')
   expect(verdict).toHaveTextContent('载波频率 (Hz): 3500000000.0 / 未提供')
   expect(verdict.textContent).not.toMatch(/evidence type|pa_modeling|results differ|not declared| vs /)
+})
+
+test('a generated signal explains its notes and warnings in Chinese', async () => {
+  const signal = structuredClone(fixtureSignal('tm1p1-15k10m-plus-30k20m').signal)
+  signal.analysis.nr_test_model!.warnings = ['Capture length of 1 ms is shorter than the standard 10 ms.']
+  renderWithProviders(<SignalGeneratorPlots result={signal} stale={false} />)
+  expect(screen.getByTestId('nrtm-result-warning')).toHaveTextContent('信号长度 1 ms 短于标准的 10 ms。')
+  await userEvent.click(screen.getByRole('tab', { name: '指标与溯源' }))
+  expect(screen.getByText(/^合成的复基带信号/)).toBeVisible()
 })
 
 test('dataset metadata has Chinese labels and values', async () => {

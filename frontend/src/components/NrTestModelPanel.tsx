@@ -19,7 +19,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import type { Ref } from 'react'
 import type { NrTmCatalog, NrTmModelId, NrTmRecipe, NrTmResolution } from '@/api/nrTestModels'
-import { formatNumber, t } from '@/i18n'
+import { formatNumber, message, t } from '@/i18n'
 import { useStudioColors } from '@/theme'
 import { convertModel, describeNrTmError, MAX_SUBFRAMES, modelInfo, NB_IOT_BOOST, NB_IOT_DEFAULT, nbIotBoostBounds, nbIotHosts, nextModel, normalizeRecipe, shortModel, withPnScope } from '@/utils/nrTestModel'
 import { NrTmCarriers } from './NrTmCarriers'
@@ -172,7 +172,7 @@ export function NrTestModelPanel({ catalog, recipe, status, error, resolution, f
           {summary.truncated && <Chip size="small" color="warning" label={t('nrtm.truncated', { used: summary.subframes, standard: summary.standard_subframes })} />}
         </Stack>}
         {status !== 'error' && !!summary?.warnings?.length && <Stack spacing={.75} sx={{ opacity: fresh ? 1 : .55 }} data-testid="nrtm-warnings">
-          {summary.warnings.map(warning => <Alert key={warning} severity="warning" sx={{ overflowWrap: 'anywhere' }}>{warning}</Alert>)}
+          {summary.warnings.map(warning => <Alert key={warning} severity="warning" sx={{ overflowWrap: 'anywhere' }}>{message(warning)}</Alert>)}
         </Stack>}
       </Stack>
     </>}

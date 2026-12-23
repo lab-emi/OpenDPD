@@ -385,7 +385,7 @@ function MeasurementPanel({ result }: { result: EvaluationResult }) {
       </TableContainer>
       {m.captures.map(cap => <Box key={`processing-${cap.role}`} sx={{ mt: 2, overflowWrap: 'anywhere' }}>
         <Typography variant="body2">{t(cap.role === 'with_dpd' ? 'results.detail.measurement.with' : 'results.detail.measurement.without')} · {cap.processing_version ?? 'measurement-integer-v1'}</Typography>
-        {cap.boundary_method && <Typography variant="caption" component="p">{cap.boundary_method} · {t('measurement.valid_range')}: [{cap.valid_sample_range?.join(', ')})</Typography>}
+        {cap.boundary_method && <Typography variant="caption" component="p">{message(cap.boundary_method)} · {t('measurement.valid_range')}: [{cap.valid_sample_range?.join(', ')})</Typography>}
         {!!cap.diagnostics?.length && <>
           <Typography variant="body2" sx={{ my: 1 }}>{t('measurement.ablation.help')}</Typography>
           <TableContainer tabIndex={0} role="group" aria-label={t('measurement.ablation')}>
