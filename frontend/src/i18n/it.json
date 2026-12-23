@@ -611,6 +611,7 @@
   "tasks.evaluate_pa": "Test del modello PA",
   "tasks.train_dpd": "Addestramento del modello DPD",
   "tasks.run_dpd": "Test del modello DPD",
+  "tasks.evaluate_measured": "Valutazione delle misure",
   "tasks.train_pa.help": "Apprendi la risposta PA dai campioni accoppiati di ingresso e uscita.",
   "tasks.evaluate_pa.help": "Confronta un modello PA addestrato con l’uscita del dataset nella partizione di test.",
   "tasks.train_dpd.help": "Addestra un predistortore usando un modello PA già addestrato.",

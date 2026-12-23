@@ -611,6 +611,7 @@
   "tasks.evaluate_pa": "PA-Modell testen",
   "tasks.train_dpd": "DPD-Modell trainieren",
   "tasks.run_dpd": "DPD-Modell testen",
+  "tasks.evaluate_measured": "Messung bewerten",
   "tasks.train_pa.help": "Die PA-Antwort aus zusammengehörigen Ein- und Ausgangssamples lernen.",
   "tasks.evaluate_pa.help": "Ein trainiertes PA-Modell mit den Ausgangsdaten des Testsatzes vergleichen.",
   "tasks.train_dpd.help": "Einen Vorverzerrer mithilfe eines trainierten PA-Modells trainieren.",

@@ -10,6 +10,7 @@ import { formatNumber, message, t } from '@/i18n'
 const CORE = { dut: 'PA / DUT', carrier_frequency_hz: 'Carrier frequency', bandwidth_hz: 'Signal bandwidth', sample_rate_hz: 'Baseband sample rate', average_output_power_dbm: 'Average modulated output power' }
 export function factValue(fact: ReviewContext['facts'][number]) {
   if (fact.value === null || fact.value === undefined) return t('review.missing')
+  if (fact.key === 'dataset_origin' || fact.key === 'amplitude_units') return message(fact.value)
   const numeric = Number(fact.value)
   if (fact.unit === 'Hz' && Number.isFinite(numeric)) return `${formatNumber(numeric / 1e6, { maximumFractionDigits: 3 })} ${fact.key === 'sample_rate_hz' ? 'MS/s' : 'MHz'}`
   return `${fact.unit && Number.isFinite(numeric) ? formatNumber(numeric, { maximumFractionDigits: 4 }) : fact.value}${fact.unit ? ` ${fact.unit}` : ''}`

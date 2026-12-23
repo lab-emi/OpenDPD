@@ -609,6 +609,7 @@
   "tasks.evaluate_pa": "PA 模型测试",
   "tasks.train_dpd": "DPD 模型训练",
   "tasks.run_dpd": "DPD 模型测试",
+  "tasks.evaluate_measured": "实测评分",
   "tasks.train_pa.help": "用成对输入和输出样本学习 PA 的响应。",
   "tasks.evaluate_pa.help": "在 test 划分上，将已训练 PA 模型的预测与数据集输出比较。",
   "tasks.train_dpd.help": "使用已训练的 PA 模型，训练数字预失真器。",

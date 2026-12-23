@@ -611,6 +611,7 @@
   "tasks.evaluate_pa": "PA-model testen",
   "tasks.train_dpd": "DPD-model trainen",
   "tasks.run_dpd": "DPD-model testen",
+  "tasks.evaluate_measured": "Meting beoordelen",
   "tasks.train_pa.help": "Leer de PA-respons uit gekoppelde ingangs- en uitgangssamples.",
   "tasks.evaluate_pa.help": "Vergelijk een getraind PA-model met de uitgang van de dataset op de testset.",
   "tasks.train_dpd.help": "Train een voorvervormer met een eerder getraind PA-model.",

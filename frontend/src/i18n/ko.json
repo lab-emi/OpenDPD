@@ -611,6 +611,7 @@
   "tasks.evaluate_pa": "PA 모델 테스트",
   "tasks.train_dpd": "DPD 모델 학습",
   "tasks.run_dpd": "DPD 모델 테스트",
+  "tasks.evaluate_measured": "실측 평가",
   "tasks.train_pa.help": "쌍을 이루는 입력·출력 샘플로 PA 응답을 학습합니다.",
   "tasks.evaluate_pa.help": "테스트 구간에서 학습된 PA 모델의 예측과 데이터셋 출력을 비교합니다.",
   "tasks.train_dpd.help": "학습된 PA 모델을 이용해 디지털 전치왜곡기를 학습합니다.",
