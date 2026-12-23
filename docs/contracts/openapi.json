@@ -14248,6 +14248,11 @@
             ],
             "title": "Idempotency Key"
           },
+          "is_mock": {
+            "default": false,
+            "title": "Is Mock",
+            "type": "boolean"
+          },
           "last_event_seq": {
             "default": 0,
             "minimum": 0.0,

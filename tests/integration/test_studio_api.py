@@ -464,7 +464,7 @@ def test_gpu_index_validated_before_submission(client, session, monkeypatch):
     config["execution"]["device_index"] = -1
     assert client.post("/api/v1/runs", json={"config": config}).status_code == 422
 
-def test_measured_captures_are_uploaded_bound_and_scored_as_dpd_measured(client, session):
+def test_measured_captures_are_uploaded_bound_and_scored_as_dpd_measured(client, session, tmp_path):
     import numpy as np
 
     from opendpd.core.measurement import to_iq
@@ -532,6 +532,23 @@ def test_measured_captures_are_uploaded_bound_and_scored_as_dpd_measured(client,
     assert compare.status_code == 200, compare.text
     assert compare.json()["comparable"] is False
     assert any("evidence type: dpd_surrogate vs dpd_measured" in reason for pair in compare.json()["pairs"] for reason in pair["incompatibilities"])
+    # a dry-run capture converted for the upload has no session record next to it; its samples still name the mock adapter
+    from opendpd.commands import main as studio_main
+    dry = tmp_path / "dry"
+    assert studio_main(["instruments", "dry-run", "--apply-run", applied["run_id"], "--out", str(dry), "--workspace", str(ws.root), "--arm", "api"]) == 0
+    buf = io.StringIO()
+    np.savetxt(buf, np.load(dry / "with_dpd.npy"), delimiter=",", header="I,Q", comments="")
+    mock_up = client.post("/api/v1/datasets/upload", files={"file": ("converted.csv", buf.getvalue().encode(), "text/csv")}).json()
+    mock_cfg = dict(cfg, measurement=dict(cfg["measurement"], with_dpd={"path": mock_up["path"]}))
+    checked = client.post("/api/v1/experiments/validate", json={"config": mock_cfg}).json()
+    assert checked["ok"] and checked["resolved"]["measurement"]["source"] == "mock_adapter"
+    assert [w["field"] for w in checked["warnings"]] == ["measurement.source"] and "mock" in checked["warnings"][0]["message"]
+    assert validated["resolved"]["measurement"]["source"] == "manual" and validated["warnings"] == []
+    mocked = wait_terminal(client, client.post("/api/v1/runs", json={"config": mock_cfg}).json()["run_id"])
+    assert mocked["status"] == "succeeded" and client.get(f"/api/v1/results/{mocked['run_id']}").json()["is_mock"] is True
+    listed = {r["run_id"]: r["is_mock"] for r in client.get("/api/v1/runs").json()}
+    assert listed[mocked["run_id"]] is True and listed[run["run_id"]] is False and listed[applied["run_id"]] is False
+
     report = client.get(f"/api/v1/results/{run['run_id']}/report", params={"format": "md"})
     assert report.status_code == 200 and "not independently verified" in report.text
 

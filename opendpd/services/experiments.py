@@ -117,6 +117,17 @@ def save_run(ws: Workspace, record: RunRecord) -> None:
     write_json_atomic(ws.run_dir(record.run_id) / RUN_FILE, record)
 
 
+def is_mock_run(ws: Workspace, record: RunRecord) -> bool:
+    """Whether the run scores captures of the mock instrument adapter instead of a measurement."""
+    if record.task != TaskType.evaluate_measured:
+        return False
+    try:
+        measurement = load_resolved(ws, record.run_id).measurement
+    except (WorkspaceError, OSError, ValueError):
+        return False
+    return measurement is not None and measurement.source == "mock_adapter"
+
+
 def load_resolved(ws: Workspace, run_id: str) -> ResolvedExperimentConfig:
     return ResolvedExperimentConfig.model_validate(read_json(ws.run_dir(run_id) / RESOLVED_CONFIG_FILE))
 
@@ -382,6 +393,9 @@ def resolve_experiment(ws: Workspace, config: ExperimentConfig, *,
         errors, submission_warnings = submission_issues(ws, bound)
         warnings = warnings if warnings is not None else []
         warnings.extend(submission_warnings)
+        if config.measurement is not None and bound.measurement.source != config.measurement.source:
+            warnings.append(ConfigIssue("measurement.source", "the samples are those of a dry run with the mock adapter; "
+                                                              "the result is marked mock"))
         if errors:
             raise ConfigError(errors)
         return resolve(bound, warnings=warnings)

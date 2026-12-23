@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from 'react'
 import { API, api, WEB_MODE } from '@/api/client'
 import { artifactJsonQuery, reviewQuery } from '@/api/hooks'
 import type { EvaluationResult, FigureSpec, FigureTrace, SavedFigure } from '@/api/types'
-import { t } from '@/i18n'
+import { message, t } from '@/i18n'
 import { useStudioColors } from '@/theme'
 import { DownloadLink } from './DownloadLink'
 import type { PlotViewport } from './plotInteractions'
@@ -111,7 +111,7 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
         {matchesSaved && <DownloadLink button href={`${API}/figures/${encodeURIComponent(savedId)}/export`} download>{t('review.export')}</DownloadLink>}
         <Button variant="outlined" disabled={mismatch || !traceRows.some(r => r.opt.visible !== false)} onClick={() => setPublication(makeSpec())}>{t('publication.title')}</Button>
       </Stack>}
-      {(save.isError || restore.isError) && <Alert severity="error">{save.error?.message ?? restore.error?.message}</Alert>}
+      {(save.isError || restore.isError) && <Alert severity="error">{message(save.error?.message ?? restore.error?.message)}</Alert>}
       <Stack direction="row" useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
         <FormControlLabel control={<Checkbox checked={showBands} onChange={e => { setShowBands(e.target.checked); dirty() }} />} label={t('review.bands')} />
         <TextField size="small" type="number" label={`${t('review.cursor')} (${first.axis === 'hz' ? 'MHz' : 'cycles/sample'})`} value={cursor} onChange={e => { setCursor(e.target.value); dirty() }} slotProps={{ htmlInput: { step: 'any' } }} />
@@ -125,18 +125,18 @@ export function SpectrumReview({ results, referenceRunId, mode = 'same_condition
         onVisibilityChange={visible => { setOptions(Object.fromEntries(traceRows.map((r, i) => [r.id, { ...r.opt, visible: visible[i] ?? true }]))); dirty() }}
       />}
       {ids.length > 1 && <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{t('spectrum.runKey')}: {ids.map((id, i) => `R${i + 1} = ${id}`).join(' · ')}</Typography>}
-      <Typography variant="caption" color="text.secondary">{context?.band_note ?? first.estimator}</Typography>
+      <Typography variant="caption" color="text.secondary">{message(context?.band_note ?? first.estimator)}</Typography>
       <Accordion disableGutters elevation={0}><AccordionSummary expandIcon={<ExpandMoreIcon />}>{t('review.trace')}</AccordionSummary><AccordionDetails>
-        <Stack>{traceRows.map(r => <FormControlLabel key={r.id} control={<Checkbox size="small" checked={r.opt.visible !== false} onChange={e => { setOptions({ ...options, [r.id]: { ...r.opt, visible: e.target.checked } }); dirty() }} />} label={`${r.opt.run_id} · ${traceTitle(r.trace)} · ${r.trace.source ?? r.trace.role}${r.trace.capture_id ? ` · ${r.trace.capture_id}` : ''}`} />)}</Stack>
+        <Stack>{traceRows.map(r => <FormControlLabel key={r.id} control={<Checkbox size="small" checked={r.opt.visible !== false} onChange={e => { setOptions({ ...options, [r.id]: { ...r.opt, visible: e.target.checked } }); dirty() }} />} label={`${r.opt.run_id} · ${traceTitle(r.trace)} · ${message(r.trace.source ?? r.trace.role)}${r.trace.capture_id ? ` · ${r.trace.capture_id}` : ''}`} />)}</Stack>
       </AccordionDetails></Accordion>
-      {(context?.bands ?? []).some(b => !b.available) && <Alert severity="warning">{context?.bands?.filter(b => !b.available).map(b => `${b.label}: ${b.reason}`).join('; ')}</Alert>}
-      {context?.bands?.length ? <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>{context.bands.filter(b => b.role !== 'subchannel').map(b => <Typography key={b.label} variant="caption">{b.label}: [{(b.edges_hz[0]! / 1e6).toFixed(3)}, {(b.edges_hz[1]! / 1e6).toFixed(3)}) MHz</Typography>)}</Box> : null}
+      {(context?.bands ?? []).some(b => !b.available) && <Alert severity="warning">{context?.bands?.filter(b => !b.available).map(b => `${message(b.label)}: ${message(b.reason)}`).join('; ')}</Alert>}
+      {context?.bands?.length ? <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>{context.bands.filter(b => b.role !== 'subchannel').map(b => <Typography key={b.label} variant="caption">{message(b.label)}: [{(b.edges_hz[0]! / 1e6).toFixed(3)}, {(b.edges_hz[1]! / 1e6).toFixed(3)}) MHz</Typography>)}</Box> : null}
       {cursorValue !== undefined && <>
         <Typography variant="caption">{t('review.cursorHelp')}</Typography>
         <TableContainer tabIndex={0}><Table size="small" aria-label={t('review.cursor')}><TableHead><TableRow><TableCell>{t('review.trace')}</TableCell><TableCell>MHz / cycles/sample</TableCell><TableCell>PSD (dB)</TableCell></TableRow></TableHead><TableBody>
           {traceRows.filter(r => r.opt.visible !== false).map(r => {
             const index = nearestBin(r.data.frequency, cursorValue * (first.axis === 'hz' ? 1e6 : 1))
-            return <TableRow key={r.id}><TableCell>{r.opt.run_id} · {traceTitle(r.trace)} · {r.trace.role}</TableCell><TableCell>{index < 0 ? t('review.missing') : (r.data.frequency[index]! / (first.axis === 'hz' ? 1e6 : 1)).toFixed(5)}</TableCell><TableCell>{index < 0 ? t('review.missing') : r.trace.psd_db[index]?.toFixed(3)}</TableCell></TableRow>
+            return <TableRow key={r.id}><TableCell>{r.opt.run_id} · {traceTitle(r.trace)} · {message(r.trace.role)}</TableCell><TableCell>{index < 0 ? t('review.missing') : (r.data.frequency[index]! / (first.axis === 'hz' ? 1e6 : 1)).toFixed(5)}</TableCell><TableCell>{index < 0 ? t('review.missing') : r.trace.psd_db[index]?.toFixed(3)}</TableCell></TableRow>
           })}
         </TableBody></Table></TableContainer>
       </>}

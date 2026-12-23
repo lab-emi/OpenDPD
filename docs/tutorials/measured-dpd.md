@@ -95,9 +95,10 @@ one period, fails the run with `capture_rejected` and the reason; nothing is
 scored.
 
 In the Studio the same import is the run page's **Import measured captures…**
-button on a succeeded `run_dpd` run. It takes CSV files only. Captures of a dry
-run in the same workspace are recognised and marked as mock; tick the mock box
-when you import rounded copies or captures from another workspace.
+button on a succeeded `run_dpd` run. It takes CSV files. Studio recognises the
+captures of a dry run in the same workspace, says so, and marks the result MOCK.
+For rounded copies, or captures from another workspace, choose **Dry run with
+the mock adapter** as the source yourself.
 
 ## 4. Read the result
 

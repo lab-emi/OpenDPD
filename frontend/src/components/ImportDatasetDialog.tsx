@@ -24,7 +24,7 @@ import { useState } from 'react'
 import { api } from '@/api/client'
 import { inspectSource, useImportDataset, useImportRoots, useRootFiles, type ImportRequest, type SourceInfo, type UploadResult } from '@/api/datasets'
 import type { DatasetOrigin } from '@/api/types'
-import { formatNumber, t } from '@/i18n'
+import { formatNumber, message, t } from '@/i18n'
 import { ORIGINS } from '@/components/ManifestDialog'
 import { SignalFields, emptySignalForm, signalSpecFrom, type SignalForm } from '@/components/SignalFields'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
@@ -185,7 +185,7 @@ export function ImportDatasetDialog({ onClose, onImported }: { onClose: () => vo
             ) : (
               <Stack spacing={2}>
                 <Typography variant="body2">
-                  <code>{picked.path}</code> · {info.kind}
+                  <code>{picked.path}</code> · {message(info.kind)}
                   {info.n_rows !== null && info.n_rows !== undefined ? ` · ${t('datasets.rows', { count: formatNumber(info.n_rows) })}` : ''}
                   {info.legacy_files.length > 0 ? ` · ${t('datasets.import.legacy', { count: info.legacy_files.length })}` : ''}
                 </Typography>
@@ -194,7 +194,7 @@ export function ImportDatasetDialog({ onClose, onImported }: { onClose: () => vo
                     <AlertTitle>{t('datasets.import.problems')}</AlertTitle>
                     <ul style={{ margin: 0, paddingLeft: 20 }}>
                       {info.problems.map((p) => (
-                        <li key={p}>{p}</li>
+                        <li key={p}>{message(p)}</li>
                       ))}
                     </ul>
                   </Alert>

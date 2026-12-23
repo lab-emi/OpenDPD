@@ -63,7 +63,7 @@ It keeps a copy of each mock record in the workspace as
 `imports/captures/<capture_sha256>.session.json`. Every submission (CLI, HTTP,
 Studio) compares the samples of a capture with the record next to it and with
 these copies: a match with `mock: true` marks the result mock, with or without
-`--mock`.
+`--mock`. A copy whose sample values were changed or rounded no longer matches.
 
 ## 4. Adding a real adapter (human-gated)
 

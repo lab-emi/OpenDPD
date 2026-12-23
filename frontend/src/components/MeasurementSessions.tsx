@@ -8,10 +8,13 @@ import { API, api } from '@/api/client'
 import { useRuns } from '@/api/hooks'
 import type { EvaluationResult, MeasurementSession, MeasurementSessionSpec } from '@/api/types'
 import { formatNumber, message, t } from '@/i18n'
+import { statusLabel } from '@/components/StatusChip'
 import { DownloadLink } from './DownloadLink'
 
 type DraftCapture = { run_id: string; role: 'with_dpd' | 'without_dpd'; acquisition_id: string; acquired_at: string; calibration_id: string; excluded_reason: string }
 const newCapture = (run: string): DraftCapture => ({ run_id: run, role: 'with_dpd', acquisition_id: '', acquired_at: '', calibration_id: '', excluded_reason: '' })
+
+const roleLabel = (role: DraftCapture['role']) => t(role === 'with_dpd' ? 'results.detail.measurement.with' : 'results.detail.measurement.without')
 
 function CreateSession({ result, close, saved }: { result: EvaluationResult; close: () => void; saved: (session: MeasurementSession) => void }) {
   const runs = useRuns()
@@ -26,7 +29,7 @@ function CreateSession({ result, close, saved }: { result: EvaluationResult; clo
   const create = useMutation({
     mutationFn: () => {
       const extra: unknown = JSON.parse(records)
-      if (!extra || Array.isArray(extra) || typeof extra !== 'object') throw new Error('Expected an object with instruments and calibrations')
+      if (!extra || Array.isArray(extra) || typeof extra !== 'object') throw new Error(t('session.records.invalid'))
       const spec: MeasurementSessionSpec = {
         ...extra, version: 'measurement-session-v1', title, dut: result.measurement!.conditions.pa, source: result.is_mock ? 'mock' : 'measured', profile_id: result.metric_profile_id,
         reference_plane: plane || null, operator: result.measurement!.conditions.operator,
@@ -55,7 +58,7 @@ function CreateSession({ result, close, saved }: { result: EvaluationResult; clo
         <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1 }}>
           <Typography variant="body2" sx={{ flexBasis: '100%' }}>{capture.run_id} · {details[index]?.data?.measurement?.conditions.measured_at ?? t('review.missing')}</Typography>
           <TextField label={t('session.acquisition')} value={capture.acquisition_id} required onChange={e => change(index, { acquisition_id: e.target.value })} size="small" />
-          <TextField label={t('session.role')} select value={capture.role} onChange={e => change(index, { role: e.target.value as DraftCapture['role'] })} size="small"><MenuItem value="with_dpd">with DPD</MenuItem><MenuItem value="without_dpd">without DPD</MenuItem></TextField>
+          <TextField label={t('session.role')} select value={capture.role} onChange={e => change(index, { role: e.target.value as DraftCapture['role'] })} size="small"><MenuItem value="with_dpd">{t('results.detail.measurement.with')}</MenuItem><MenuItem value="without_dpd">{t('results.detail.measurement.without')}</MenuItem></TextField>
           <TextField label={t('session.time')} type="datetime-local" value={capture.acquired_at} onChange={e => change(index, { acquired_at: e.target.value })} size="small" slotProps={{ inputLabel: { shrink: true } }} />
           <TextField label={t('session.calibration')} value={capture.calibration_id} onChange={e => change(index, { calibration_id: e.target.value })} size="small" />
           <TextField label={t('session.exclusion')} value={capture.excluded_reason} onChange={e => change(index, { excluded_reason: e.target.value })} size="small" />
@@ -63,12 +66,12 @@ function CreateSession({ result, close, saved }: { result: EvaluationResult; clo
         </Stack>
       </Paper>)}
       <TextField select label={t('session.addCapture')} value="" onChange={e => setCaptures([...captures, newCapture(e.target.value)])} size="small">
-        <MenuItem value="">{t('session.addCapture')}</MenuItem>{(runs.data ?? []).filter(r => r.task === 'evaluate_measured').map(r => <MenuItem key={r.run_id} value={r.run_id}>{r.name || r.run_id} · {r.status}</MenuItem>)}
+        <MenuItem value="">{t('session.addCapture')}</MenuItem>{(runs.data ?? []).filter(r => r.task === 'evaluate_measured').map(r => <MenuItem key={r.run_id} value={r.run_id}>{r.name || r.run_id} · {statusLabel(r.status)}</MenuItem>)}
       </TextField>
       <Accordion><AccordionSummary expandIcon={<ExpandMoreIcon />}>{t('session.records')}</AccordionSummary><AccordionDetails>
         <TextField fullWidth multiline minRows={8} label={t('session.records')} value={records} onChange={e => setRecords(e.target.value)} helperText="instruments: instrument_id, role, model, gain_db, bandwidth_hz, noise_floor_dbm, compression_input_dbm; calibrations: calibration_id, version, performed_at, method, reference_plane; uncertainty_budget" />
       </AccordionDetails></Accordion>
-      {create.isError && <Alert severity="error">{create.error.message}</Alert>}
+      {create.isError && <Alert severity="error">{message(create.error.message)}</Alert>}
     </Stack></DialogContent>
     <DialogActions><Button disabled={create.isPending} onClick={close}>{t('form.cancel')}</Button><Button variant="contained" disabled={create.isPending || !title.trim() || captures.some((c, i) => !c.acquisition_id.trim() || (!c.acquired_at && !details[i]?.data?.measurement?.conditions.measured_at && c.run_id !== result.run_id))} onClick={() => create.mutate()}>{t('session.create')}</Button></DialogActions>
   </Dialog>
@@ -91,18 +94,18 @@ export function MeasurementSessions({ result }: { result: EvaluationResult }) {
     {!sessionId && <Typography color="text.secondary">{t('session.empty')}</Typography>}
     {session && <>
       <Typography variant="body2">{session.spec.source === 'mock' ? 'MOCK · ' : ''}{session.spec.dut} · {session.spec.reference_plane ?? t('review.missing')} · {session.spec.profile_id}</Typography>
-      <Alert severity="info">{session.power_matching}</Alert>
+      <Alert severity="info">{message(session.power_matching)}</Alert>
       {(session.warnings ?? []).map(w => <Alert key={w} severity="warning">{message(w)}</Alert>)}
       <TableContainer tabIndex={0}><Table size="small" aria-label={t('session.repeats')}><TableHead><TableRow>
         <TableCell>{t('session.role')}</TableCell><TableCell>{t('compare.metric')}</TableCell><TableCell>n ({t('session.acquisition')})</TableCell><TableCell>{t('session.seeds')}</TableCell><TableCell>{t('session.mean')}</TableCell><TableCell>{t('session.sd')}</TableCell><TableCell>{t('session.drift')}</TableCell><TableCell>{t('session.interval')}</TableCell>
       </TableRow></TableHead><TableBody>{session.repeats.map(r => <TableRow key={`${r.role}:${r.metric}`}>
-        <TableCell>{r.role}</TableCell><TableCell>{r.metric} ({r.unit})</TableCell><TableCell>{r.n_independent_captures}</TableCell><TableCell>{r.n_seeds ?? t('review.missing')}</TableCell><TableCell>{value(r.mean)}</TableCell><TableCell>{value(r.sample_std)}</TableCell><TableCell>{value(r.first_to_last_drift)}</TableCell><TableCell>{r.ci95 ? `[${r.ci95.map(value).join(', ')}]` : t('review.missing')}</TableCell>
+        <TableCell>{roleLabel(r.role)}</TableCell><TableCell>{r.metric} ({r.unit})</TableCell><TableCell>{r.n_independent_captures}</TableCell><TableCell>{r.n_seeds ?? t('review.missing')}</TableCell><TableCell>{value(r.mean)}</TableCell><TableCell>{value(r.sample_std)}</TableCell><TableCell>{value(r.first_to_last_drift)}</TableCell><TableCell>{r.ci95 ? `[${r.ci95.map(value).join(', ')}]` : t('review.missing')}</TableCell>
       </TableRow>)}</TableBody></Table></TableContainer>
-      <Typography variant="caption">{session.repeats[0]?.method ?? t('session.independenceHelp')}</Typography>
+      <Typography variant="caption">{message(session.repeats[0]?.method) || t('session.independenceHelp')}</Typography>
       <Accordion><AccordionSummary expandIcon={<ExpandMoreIcon />}>{t('session.records')}</AccordionSummary><AccordionDetails>
         <Stack spacing={1} sx={{ mb: 2 }}>
           {(session.spec.instruments ?? []).map(instrument => <Typography key={instrument.instrument_id} variant="body2">
-            {instrument.instrument_id} · {instrument.role} · {instrument.model} · {instrument.serial ?? t('review.missing')}<br />
+            {instrument.instrument_id} · {message(instrument.role)} · {instrument.model} · {instrument.serial ?? t('review.missing')}<br />
             {message('Gain')}: {value(instrument.gain_db)} dB · BW: {value(instrument.bandwidth_hz)} Hz · {message('Noise floor')}: {value(instrument.noise_floor_dbm)} dBm · {message('Compression input')}: {value(instrument.compression_input_dbm)} dBm
           </Typography>)}
           {(session.spec.calibrations ?? []).map(calibration => <Typography key={calibration.calibration_id} variant="body2">
@@ -112,17 +115,17 @@ export function MeasurementSessions({ result }: { result: EvaluationResult }) {
           {session.spec.uncertainty_budget && <Typography variant="body2">{session.spec.uncertainty_budget}</Typography>}
         </Stack>
         <Stack spacing={1}>{session.captures.map(c => <Box key={c.capture.capture_id}>
-          <Typography>{c.capture.acquisition_id} · {c.capture.role} · {c.status} {c.reason ?? ''}</Typography>
+          <Typography>{c.capture.acquisition_id} · {roleLabel(c.capture.role)} · {message(c.status)} {message(c.reason)}</Typography>
           <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>SHA-256: {c.raw_sha256 ?? t('review.missing')}</Typography>
           <Typography variant="caption" component="div">{JSON.stringify(c.processing)}</Typography>
-          {typeof c.processing?.artifact_id === 'string' && <DownloadLink href={`${API}/artifacts/${encodeURIComponent(c.capture.run_id)}/${encodeURIComponent(c.processing.artifact_id)}`} download>{c.capture.run_id} · {c.capture.role}</DownloadLink>}
+          {typeof c.processing?.artifact_id === 'string' && <DownloadLink href={`${API}/artifacts/${encodeURIComponent(c.capture.run_id)}/${encodeURIComponent(c.processing.artifact_id)}`} download>{c.capture.run_id} · {roleLabel(c.capture.role)}</DownloadLink>}
         </Box>)}</Stack>
       </AccordionDetails></Accordion>
       <Stack direction="row" spacing={2}><DownloadLink href={`${API}/measurement-sessions/${session.session_id}`} download={`${session.session_id}.json`}>{t('session.export')}</DownloadLink>
         {runs.length >= 2 && runs.length <= 8 && <Button component={RouterLink} to={`/results/compare?${runs.map(r => `runs=${encodeURIComponent(r)}`).join('&')}&profile=${encodeURIComponent(session.spec.profile_id)}`}>{t('compare.title')}</Button>}
       </Stack>
     </>}
-    {current.isError && <Alert severity="error">{current.error.message}</Alert>}
+    {current.isError && <Alert severity="error">{message(current.error.message)}</Alert>}
     {open && <CreateSession result={result} close={() => setOpen(false)} saved={s => { qc.setQueryData(['measurement-session', s.session_id], s); qc.setQueryData<MeasurementSession[]>(['measurement-sessions', result.run_id], old => [s, ...(old ?? [])]); setChosen(s.session_id); setOpen(false) }} />}
   </Stack></Paper>
 }

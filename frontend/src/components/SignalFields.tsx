@@ -3,7 +3,7 @@ import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import { useState } from 'react'
 import type { SignalSpec } from '@/api/types'
-import { t, type MessageKey } from '@/i18n'
+import { message, t, type MessageKey } from '@/i18n'
 
 /** String-typed form model of SignalSpec so partially typed numbers never become NaN in the request. */
 export interface SignalForm {
@@ -70,7 +70,7 @@ export function SignalFields({ value, onChange, explain = false }: { value: Sign
         <TextField select fullWidth size="small" label={t('datasets.import.units')} value={value.amplitude_units} onChange={set('amplitude_units')}>
           {UNITS.map((u) => (
             <MenuItem key={u} value={u}>
-              {u}
+              {message(u)}
             </MenuItem>
           ))}
         </TextField>

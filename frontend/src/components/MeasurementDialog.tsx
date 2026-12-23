@@ -1,11 +1,9 @@
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
-import Checkbox from '@mui/material/Checkbox'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
-import FormControlLabel from '@mui/material/FormControlLabel'
 import Grid from '@mui/material/Grid'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
@@ -15,9 +13,10 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '@/api/client'
 import { useDataset, useSubmitRun } from '@/api/hooks'
-import type { ExperimentConfigInput, RunView } from '@/api/types'
+import type { ExperimentConfigInput, RunView, ValidationReport } from '@/api/types'
 import type { components } from '@/api/schema'
 import { t } from '@/i18n'
+import { Reveal } from '@/components/Reveal'
 import { ErrorState } from '@/components/StateBlock'
 
 type UploadResult = components['schemas']['UploadResult']
@@ -31,6 +30,7 @@ const localNow = () => {
 }
 
 interface Form {
+  source: 'manual' | 'mock_adapter'
   pa: string
   capture_chain: string
   sample_rate_hz: string
@@ -81,10 +81,12 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
   const idempotencyKey = useRef(crypto.randomUUID())
   const [withFile, setWithFile] = useState<File | null>(null)
   const [withoutFile, setWithoutFile] = useState<File | null>(null)
-  const [mock, setMock] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<unknown>(null)
+  /** A manual submission whose samples the service recognised as a dry run: sent only after the user has read that. */
+  const [mock, setMock] = useState<ExperimentConfigInput | null>(null)
   const [form, setForm] = useState<Form>({
+    source: 'manual',
     pa: '',
     capture_chain: '',
     sample_rate_hz: '',
@@ -103,10 +105,21 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
   // the dataset rate is the default until the operator types a rate (derived during render, no effect needed)
   const datasetRate = dataset.data?.signal.sample_rate_hz
   const sampleRate = form.sample_rate_hz !== '' ? form.sample_rate_hz : datasetRate ? String(datasetRate) : ''
-  const set = (key: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  const set = (key: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { setMock(null); setForm((f) => ({ ...f, [key]: e.target.value })) }
   const ready = !!withFile && form.pa.trim() !== '' && form.capture_chain.trim() !== '' && form.drive.trim() !== '' && Number(sampleRate) > 0 && !uploading && !submit.isPending
 
+  const send = (config: ExperimentConfigInput) => submit.mutate(
+    { config, idempotency_key: idempotencyKey.current },
+    {
+      onSuccess: (created) => {
+        onClose()
+        navigate(`/runs/${encodeURIComponent(created.run_id)}`)
+      },
+    },
+  )
+
   async function start() {
+    if (mock) return send(mock)
     if (!withFile) return
     setUploading(true)
     setUploadError(null)
@@ -139,20 +152,14 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
             operator: form.operator.trim() || null,
             notes: form.notes.trim() || null,
           },
-          source: mock ? 'mock_adapter' : 'manual',        // the service also recognises the captures of a dry run
+          source: form.source,
           playback: form.playback,
           processing_version: form.processing_version,
         },
       }
-      submit.mutate(
-        { config, idempotency_key: idempotencyKey.current },
-        {
-          onSuccess: (created) => {
-            onClose()
-            navigate(`/runs/${encodeURIComponent(created.run_id)}`)
-          },
-        },
-      )
+      const recognised = (await api.post<ValidationReport>('/experiments/validate', { config })).resolved?.measurement?.source
+      if (form.source === 'manual' && recognised === 'mock_adapter') setMock(config)
+      else send(config)
     } catch (err) {
       setUploadError(err)
     } finally {
@@ -167,10 +174,15 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Typography variant="body2">{t('run.measure.help')}</Typography>
           <Alert severity="info">{t('run.measure.attestation')}</Alert>
-          <CaptureInput label={t('run.measure.with')} help={t('run.measure.with.help')} file={withFile} onFile={setWithFile} />
-          <CaptureInput label={t('run.measure.without')} help={t('run.measure.without.help')} file={withoutFile} onFile={setWithoutFile} />
-          <FormControlLabel control={<Checkbox size="small" checked={mock} onChange={(e) => setMock(e.target.checked)} />} label={t('run.measure.mock')} />
+          <CaptureInput label={t('run.measure.with')} help={t('run.measure.with.help')} file={withFile} onFile={(f) => { setMock(null); setWithFile(f) }} />
+          <CaptureInput label={t('run.measure.without')} help={t('run.measure.without.help')} file={withoutFile} onFile={(f) => { setMock(null); setWithoutFile(f) }} />
           <Grid container spacing={2}>
+            <Grid size={{ xs: 12 }}>
+              <TextField fullWidth select label={t('run.measure.source')} value={form.source} onChange={set('source')} helperText={t('run.measure.source.help')}>
+                <MenuItem value="manual">{t('run.measure.source.manual')}</MenuItem>
+                <MenuItem value="mock_adapter">{t('run.measure.source.mock')}</MenuItem>
+              </TextField>
+            </Grid>
             <Grid size={{ xs: 12 }}>
               <TextField fullWidth select label={t('measurement.processing')} value={form.processing_version} onChange={set('processing_version')} helperText={t('measurement.processing.help')}>
                 <MenuItem value="measurement-integer-v1">{t('measurement.integer')}</MenuItem>
@@ -221,13 +233,14 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
             </Grid>
           </Grid>
           {uploadError != null && <ErrorState error={uploadError} />}
+          <Reveal on={mock}>{mock && <Alert severity="warning">{t('run.measure.mockFound')}</Alert>}</Reveal>
           {submit.isError && <ErrorState error={submit.error} />}
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('common.back')}</Button>
         <Button variant="contained" disabled={!ready} onClick={() => void start()}>
-          {uploading ? t('run.measure.uploading') : t('run.measure.submit')}
+          {t(uploading ? 'run.measure.uploading' : mock || form.source === 'mock_adapter' ? 'run.measure.submitMock' : 'run.measure.submit')}
         </Button>
       </DialogActions>
     </Dialog>

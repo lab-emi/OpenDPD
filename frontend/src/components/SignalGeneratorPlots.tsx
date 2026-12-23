@@ -14,7 +14,7 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import type { GeneratedSignal } from '@/api/signalGenerator'
-import { formatNumber, t } from '@/i18n'
+import { formatNumber, message, t } from '@/i18n'
 import { nbIotOf, shortModel, signalName, type NbIotAllocation } from '@/utils/nrTestModel'
 import { Facts, Scroll } from './NrTmFacts'
 import { PlotlyChart, type PlotTrace } from './PlotlyChart'
@@ -83,7 +83,7 @@ export function SignalGeneratorPlots({ result, stale, name }: { result: Generate
       <Chip size="small" label={t(`generator.coverage.${result.coverage}`)} />
     </Stack>
     {stale && <Alert severity="warning">{t('generator.stale')}</Alert>}
-    {summary?.warnings?.map(warning => <Alert key={warning} severity="warning" sx={{ overflowWrap: 'anywhere' }} data-testid="nrtm-result-warning">{warning}</Alert>)}
+    {summary?.warnings?.map(warning => <Alert key={warning} severity="warning" sx={{ overflowWrap: 'anywhere' }} data-testid="nrtm-result-warning">{message(warning)}</Alert>)}
     <Typography variant="body2" color="text.secondary">{t('paInput.help')}</Typography>
     <Typography variant="caption" color="text.secondary" data-testid="generator-result-name"><span title={result.config.preset_id}>{name ?? signalName(result.config)}</span> · {formatNumber(a.sample_count)} {t('generator.samplesUnit')} · {a.duration_ms.toPrecision(4)} ms</Typography>
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' }, gap: 1 }}>
@@ -134,7 +134,7 @@ export function SignalGeneratorPlots({ result, stale, name }: { result: Generate
       {nbIot.some(Boolean) && <NbIotDetails entries={nbIot} />}
       <Typography variant="h3">{t('generator.scope')}</Typography>
       <Typography variant="body2">{t(summary ? 'nrtm.scopeHelp' : 'generator.scopeHelp')}</Typography>
-      {a.notes.filter(note => !summary?.warnings?.includes(note)).map(note => <Typography key={note} variant="body2" color="text.secondary">{note}</Typography>)}
+      {a.notes.filter(note => !summary?.warnings?.includes(note)).map(note => <Typography key={note} variant="body2" color="text.secondary">{message(note)}</Typography>)}
       <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>IQ SHA-256 · {result.iq_sha256}</Typography>
     </Stack>}
   </Stack>

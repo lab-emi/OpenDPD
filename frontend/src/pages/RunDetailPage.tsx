@@ -30,6 +30,7 @@ import { useRunStream } from '@/api/events'
 import { useCancelRun, useCustomDatasetImports, useModels, useRetryRun, useRun, useRunArtifacts, useRunConfig, useRunHistory, useRunLineage, useRuns, useSubmitRun } from '@/api/hooks'
 import { isTerminal, type LineageLink, type LineageRelation, type RunView } from '@/api/types'
 import { message, t, type MessageKey } from '@/i18n'
+import { DatasetName } from '@/components/DatasetName'
 import { LogViewer } from '@/components/LogViewer'
 import { MeasurementDialog } from '@/components/MeasurementDialog'
 import { MetricHistoryChart } from '@/components/MetricHistoryChart'
@@ -137,7 +138,7 @@ export function RunDetailPage() {
       {applyOpen && <ApplyDpdDialog run={r} onClose={() => setApplyOpen(false)} />}
       {customDatasets && measureOpen && <MeasurementDialog run={r} onClose={() => setMeasureOpen(false)} />}
       <Typography variant="body2" color="text.secondary">
-        <code>{r.run_id}</code> · {taskLabel(r.task)} · {r.model_key} · {r.dataset_id} · {r.device}
+        <code>{r.run_id}</code> · {taskLabel(r.task)} · {r.model_key} · <DatasetName id={r.dataset_id} /> · {r.device}
         {r.parent_run_id && (
           <>
             {' '}

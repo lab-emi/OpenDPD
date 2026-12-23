@@ -134,6 +134,7 @@ test.each([[false, 'manual'], [true, 'mock_adapter']])('a succeeded run_dpd run 
     'GET /api/v1/datasets/dpa-200mhz': () => datasetMock.data,
     'GET /api/v1/system/capabilities': () => ({ custom_dataset_imports: true }),
     'POST /api/v1/datasets/upload': () => ({ status: 201, body: { root_id: 'imports', path: 'uploads/20260906-with.csv', size_bytes: 8 } }),
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: { measurement: { source: 'manual' } } }),
     'POST /api/v1/runs': () => ({ status: 201, body: created }),
   })
   renderWithProviders(<RunDetailPage />, { route: `/runs/${applied.run_id}`, path: '/runs/:runId' })
@@ -155,7 +156,10 @@ test.each([[false, 'manual'], [true, 'mock_adapter']])('a succeeded run_dpd run 
   await user.click(within(dialog).getByLabelText(/^Drive/))
   await user.paste('generator -12 dBm')
   await userEvent.type(within(dialog).getByLabelText(/Output power with DPD/), '30')
-  if (mock) await user.click(within(dialog).getByRole('checkbox', { name: /mock adapter/ }))
+  if (mock) {
+    await user.click(within(dialog).getByRole('combobox', { name: /Source of the captures/ }))
+    await user.click(screen.getByRole('option', { name: /mock adapter/ }))
+  }
   // the dataset rate is prefilled; the operator may overwrite it
   expect(within(dialog).getByLabelText(/Capture sample rate/)).toHaveValue(datasetMock.data.signal.sample_rate_hz)
   await waitFor(() => expect(submitButton).toBeEnabled())

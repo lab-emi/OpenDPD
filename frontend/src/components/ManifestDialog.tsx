@@ -10,7 +10,7 @@ import TextField from '@mui/material/TextField'
 import { useState } from 'react'
 import { useUpdateManifest } from '@/api/datasets'
 import type { DatasetManifest, DatasetOrigin } from '@/api/types'
-import { t } from '@/i18n'
+import { message, t } from '@/i18n'
 import { SignalFields, signalFormFrom, signalSpecFrom, type SignalForm } from '@/components/SignalFields'
 import { ErrorState } from '@/components/StateBlock'
 
@@ -37,7 +37,7 @@ export function ManifestDialog({ dataset, onClose }: { dataset: DatasetManifest;
               <TextField select fullWidth size="small" label={t('datasets.import.origin')} value={origin} onChange={(e) => setOrigin(e.target.value as DatasetOrigin)}>
                 {ORIGINS.map((o) => (
                   <MenuItem key={o} value={o}>
-                    {o}
+                    {message(o)}
                   </MenuItem>
                 ))}
               </TextField>

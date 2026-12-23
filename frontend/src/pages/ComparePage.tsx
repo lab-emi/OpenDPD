@@ -17,6 +17,7 @@ import { useCompare, useRunConfig, useRuns, useMetricProfiles } from '@/api/hook
 import type { EvaluationResult, MetricValue } from '@/api/types'
 import { message, t } from '@/i18n'
 import { ConfigDiff } from '@/components/ConfigDiff'
+import { DatasetName } from '@/components/DatasetName'
 import { EvidenceBadge } from '@/components/EvidenceBadge'
 import { SpectrumReview } from '@/components/SpectrumReview'
 import { RFFactsPanel } from '@/components/RFFactsPanel'
@@ -48,6 +49,14 @@ export function bestIndex(results: EvaluationResult[], name: string): number {
     }
   })
   return best
+}
+
+/** The check names a setting and both values: "carrier frequency hz: 3.5e9 vs not provided". */
+function difference(reason: string): string {
+  const [, name, a, b] = /^([^:]+): ([\s\S]+) vs ([\s\S]+)$/.exec(reason) ?? []
+  if (!name) return message(reason)
+  const field = name.replaceAll(' ', '_'), setting = message(field)
+  return `${setting === field ? message(name) : setting}: ${message(a)} / ${message(b)}`
 }
 
 export function ComparePage() {
@@ -110,12 +119,12 @@ export function ComparePage() {
       </Stack>
       <RFFactsPanel result={reference} />
       <Alert severity={rep.comparable ? 'success' : 'warning'} data-testid="compare-verdict">
-        <strong>{mode === 'cross_condition' ? t('review.crossHelp') : rep.comparable ? t('compare.comparable') : t('compare.incompatible')}</strong> {mode === 'same_condition' ? rep.note : ''}
+        <strong>{mode === 'cross_condition' ? t('review.crossHelp') : rep.comparable ? t('compare.comparable') : t('compare.incompatible')}</strong> {mode === 'same_condition' ? message(rep.note) : ''}
         {problems.length > 0 && (
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
             {problems.map((p) => (
               <li key={`${p.a}-${p.b}`}>
-                <code>{p.a}</code> vs <code>{p.b}</code>: {p.incompatibilities.join('; ')}
+                <code>{p.a}</code> / <code>{p.b}</code>: {p.incompatibilities.map(difference).join('; ')}
               </li>
             ))}
           </ul>
@@ -136,7 +145,7 @@ export function ComparePage() {
                   <EvidenceBadge evidence={r.evidence_type} mock={r.is_mock} />
                 </Stack>
                 <Typography variant="caption" color="text.secondary" component="div">
-                  {r.metric_profile_id} v{r.metric_profile_version} · {r.dataset.dataset_id} {r.dataset.preprocessing_version} · {r.reference.kind}
+                  {r.metric_profile_id} v{r.metric_profile_version} · <DatasetName id={r.dataset.dataset_id} /> {r.dataset.preprocessing_version} · {message(r.reference.kind)}
                 </Typography>
               </TableCell>
             ))}

@@ -110,6 +110,16 @@ def test_whole_file_errors_report_line_column_and_fix_and_never_create(env, bad,
     assert response.status_code == 409 and not ws.dataset_dir("invalid").exists()
 
 
+def test_the_documented_capture_columns_i_and_q_are_a_header(env):
+    client, ws = env
+    text = "\n".join(["I,Q", *(f"{i / 100},{-i / 100}" for i in range(20))])
+    upload = client.post("/api/v1/datasets/upload", files={"file": ("capture.csv", text.encode(), "text/csv")})
+    assert upload.status_code == 201, upload.text
+    assert upload.json()["validation"]["n_samples"] == 20
+    from opendpd.services.csv_import import _is_header
+    assert not _is_header(["i", "j"]) and not _is_header(["i", "0.5"]) and not _is_header(["Q", "nan"])
+
+
 def test_header_mapping_encoding_split_and_changed_source_guidance(env):
     client, ws = env
     path = ws.imports_dir / "validation.csv"

@@ -53,7 +53,7 @@ function MeasurementTable({ data }: { data: DatasetAnalysis }) {
         <TableBody>{data.measurements.map((m) => (
           <TableRow key={m.name}>
             <TableCell component="th" scope="row">
-              <Tooltip describeChild title={message(m.method)}><Box component="span" tabIndex={0} sx={{ cursor: 'help' }}>{LABELS[m.name] ? t(LABELS[m.name]!) : m.label}</Box></Tooltip>
+              <Tooltip describeChild title={message(m.method)}><Box component="span" tabIndex={0} sx={{ cursor: 'help' }}>{LABELS[m.name] ? t(LABELS[m.name]!) : message(m.label)}</Box></Tooltip>
               <Box component="span" sx={{ color: 'text.secondary', ml: .5, fontSize: 12 }}> {m.unit === 'unknown' || m.unit === 'normalized' ? t('inspection.au') : message(m.unit)}</Box>
             </TableCell>
             <TableCell align="right" sx={{ fontFamily: tokens.typography.monoFamily, color: 'info.main' }}><Reading reading={m.input} /></TableCell>
@@ -81,7 +81,7 @@ export function SignalInspection({ data }: { data: DatasetAnalysis }) {
     marker: { size: 2.5, opacity: .4, symbol: seriesSymbol(i) },
   })), [data.iq, data.constellation, showSymbols, inputLabel, outputLabel, equalizedLabel])
   const amTraces = useMemo<PlotTrace[]>(() => (data.am?.traces ?? []).map((tr) => ({
-    x: data.am!.amp_in, y: amMode === 'am' ? tr.amp_out : tr.phase_deg, name: tr.name, type: 'scatter', mode: 'markers',
+    x: data.am!.amp_in, y: amMode === 'am' ? tr.amp_out : tr.phase_deg, name: message(tr.name), type: 'scatter', mode: 'markers',
     marker: { size: 2.5, opacity: .4, color: colors.chart[1] },
   })), [data.am, amMode, colors])
   const iqLayout = useMemo<PlotLayout>(() => ({ xaxis: { title: { text: 'I' }, constrain: 'domain' }, yaxis: { title: { text: 'Q' }, scaleanchor: 'x', scaleratio: 1 }, margin: { l: 56, r: 16, t: 64, b: 50 }, showlegend: true }), [])

@@ -371,7 +371,7 @@ def cmd_measurements(args) -> int:
 
     from opendpd.schemas import CaptureRef, MeasurementConditions, RunStatus
     from opendpd.services.config import ConfigError
-    from opendpd.services.experiments import create_run, execute_run, load_result
+    from opendpd.services.experiments import create_run, execute_run, load_resolved, load_result
     from opendpd.services.measurements import is_mock_capture, measurement_config, stage_capture
     from opendpd.services.workspace import Workspace, WorkspaceError
 
@@ -391,6 +391,8 @@ def cmd_measurements(args) -> int:
                                     source="mock_adapter" if mock else "manual", playback=args.playback,
                                     profile_id=args.profile, name=args.name)
         record = create_run(ws, config)
+        if not args.mock and load_resolved(ws, record.run_id).measurement.source == "mock_adapter":
+            print("note: the samples are those of a dry run with the mock adapter; the result is marked mock", file=sys.stderr)
     except ConfigError as err:
         for issue in err.issues:
             print(f"error: {issue.field}: {issue.message}" + (f" ({issue.hint})" if issue.hint else ""), file=sys.stderr)

@@ -41,9 +41,11 @@ def _number(value: str, complex_value: bool):
 def _is_header(row):
     # Do not hide a malformed first sample merely because one cell is text.
     # Reserved non-finite numeric spellings must be diagnosed as sample errors.
-    return bool(row) and all(
+    # A lone imaginary unit is a number, but next to a word (I,Q) it is a name.
+    names = {cell.strip().lower() for cell in row}
+    return not names <= {"j", "i"} and all(
         re.fullmatch(r"[^\W\d][\w .()/\-]*", cell.strip(), flags=re.UNICODE)
-        and cell.strip().lower() not in {"nan", "inf", "infinity", "nanj", "infj", "j", "i"}
+        and cell.strip().lower() not in {"nan", "inf", "infinity", "nanj", "infj"}
         for cell in row
     )
 
