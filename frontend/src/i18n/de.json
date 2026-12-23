@@ -1934,5 +1934,9 @@
   "live.speed": "{rate} Batches/s",
   "live.epochTime": "{time} pro Epoche",
   "live.measuring": "Die Restzeit erscheint, sobald einige Batches dieses Laufs gemessen sind.",
-  "form.quickFirst": "Es wurde keine CUDA-GPU gefunden. Das vollständige Training ({full} Epochen) kann hier Stunden dauern. Deshalb ist zuerst „Schneller Probelauf“ ({quick} Epochen) gewählt: Er zeigt, dass der gesamte Ablauf funktioniert, seine Ergebnisse sind aber kein Benchmark. Das vollständige Training ist jederzeit unter den Starteinstellungen wählbar."
+  "form.quickFirst": "Es wurde keine CUDA-GPU gefunden. Das vollständige Training ({full} Epochen) kann hier Stunden dauern. Deshalb ist zuerst „Schneller Probelauf“ ({quick} Epochen) gewählt: Er zeigt, dass der gesamte Ablauf funktioniert, seine Ergebnisse sind aber kein Benchmark. Das vollständige Training ist jederzeit unter den Starteinstellungen wählbar.",
+  "form.loaded": "Die Einstellungen des Laufs {source} sind unten eingetragen. Ändern Sie, was Sie ausprobieren möchten. Einstellungen ohne eigenes Feld, etwa Quantisierung oder ein Warmstart, bleiben erhalten, bis Sie andere Starteinstellungen wählen; das erweiterte JSON zeigt sie.",
+  "form.loaded.discard": "Neu beginnen",
+  "form.loaded.settings": "Einstellungen von {source}",
+  "form.import.edit": "Im Formular bearbeiten"
 }

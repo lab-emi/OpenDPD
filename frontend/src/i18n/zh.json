@@ -1934,5 +1934,9 @@
   "live.speed": "{rate} 批次/秒",
   "live.epochTime": "每个 epoch {time}",
   "live.measuring": "测得若干批次后将显示剩余时间。",
-  "form.quickFirst": "未检测到 CUDA GPU，完整训练（{full} 个 epoch）在此可能需要数小时。因此先选择快速试跑（{quick} 个 epoch）：它用于确认整个流程可以运行，结果不用于基准比较。您可以随时在“起始配置”中选择完整训练。"
+  "form.quickFirst": "未检测到 CUDA GPU，完整训练（{full} 个 epoch）在此可能需要数小时。因此先选择快速试跑（{quick} 个 epoch）：它用于确认整个流程可以运行，结果不用于基准比较。您可以随时在“起始配置”中选择完整训练。",
+  "form.loaded": "运行 {source} 的设置已填入下方表单，可按需修改。此处没有对应字段的设置（例如量化或热启动）会保留，直到您选择其他起始配置；可在“高级 JSON”中查看。",
+  "form.loaded.discard": "从头开始",
+  "form.loaded.settings": "{source} 的设置",
+  "form.import.edit": "在表单中编辑"
 }

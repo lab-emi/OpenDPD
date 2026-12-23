@@ -1934,5 +1934,9 @@
   "live.speed": "{rate} lots/s",
   "live.epochTime": "{time} par époque",
   "live.measuring": "Le temps restant s’affiche après la mesure de quelques lots de cette exécution.",
-  "form.quickFirst": "Aucun GPU CUDA n’a été détecté : l’entraînement complet ({full} époques) peut prendre des heures ici. L’essai rapide ({quick} époques) est donc sélectionné en premier : il montre que tout le processus fonctionne, mais ses résultats ne sont pas un benchmark. Vous pouvez choisir l’entraînement complet dans les réglages de départ à tout moment."
+  "form.quickFirst": "Aucun GPU CUDA n’a été détecté : l’entraînement complet ({full} époques) peut prendre des heures ici. L’essai rapide ({quick} époques) est donc sélectionné en premier : il montre que tout le processus fonctionne, mais ses résultats ne sont pas un benchmark. Vous pouvez choisir l’entraînement complet dans les réglages de départ à tout moment.",
+  "form.loaded": "Les réglages de l’exécution {source} sont repris ci-dessous. Modifiez ce que vous voulez essayer. Les réglages sans champ ici, comme la quantification ou un démarrage à partir de poids enregistrés, sont conservés jusqu’au choix d’autres réglages de départ ; le JSON avancé les affiche.",
+  "form.loaded.discard": "Repartir de zéro",
+  "form.loaded.settings": "Réglages de {source}",
+  "form.import.edit": "Modifier dans le formulaire"
 }

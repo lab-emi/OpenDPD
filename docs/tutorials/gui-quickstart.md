@@ -71,7 +71,7 @@ Quick trial defaults to **10 epochs** and full training to **150 epochs**. Plots
 ## 5. Keep and compare the results
 
 - **Run detail:** inspect metrics, logs, artifacts and the resolved configuration. Reloading the page does not submit another run.
-- **Configuration:** download the JSON or use **Re-run with this configuration**. The same configuration can run through `opendpd run --config`.
+- **Configuration:** download the JSON or use **Re-run with this configuration**, which fills in the experiment form with the settings of that run so that you can change some of them. Settings without a field, such as quantization, are kept. A measured evaluation or a DPD transfer to another dataset has no form and opens as JSON. The same configuration can run through `opendpd run --config`.
 - **Results:** select results to compare metrics, spectra and configuration differences. Incompatible datasets, profiles, references or evidence types are explained and are not ranked together.
 - **Export:** create a share package or a full private package, and generate HTML/Markdown reports. Share packages omit raw PA data and worker logs; full packages include the data. See the [package protocol](../protocols/experiment-packages.md).
 

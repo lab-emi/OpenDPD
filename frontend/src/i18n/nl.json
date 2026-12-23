@@ -1934,5 +1934,9 @@
   "live.speed": "{rate} batches/s",
   "live.epochTime": "{time} per epoch",
   "live.measuring": "De resterende tijd verschijnt zodra enkele batches van deze run gemeten zijn.",
-  "form.quickFirst": "Er is geen CUDA-GPU gevonden, dus volledige training ({full} epochs) kan hier uren duren. Daarom is eerst de snelle proef ({quick} epochs) gekozen: die laat zien dat de hele workflow werkt, maar de resultaten zijn geen benchmark. U kunt op elk moment volledige training kiezen bij Begininstellingen."
+  "form.quickFirst": "Er is geen CUDA-GPU gevonden, dus volledige training ({full} epochs) kan hier uren duren. Daarom is eerst de snelle proef ({quick} epochs) gekozen: die laat zien dat de hele workflow werkt, maar de resultaten zijn geen benchmark. U kunt op elk moment volledige training kiezen bij Begininstellingen.",
+  "form.loaded": "De instellingen van run {source} zijn hieronder ingevuld. Wijzig wat u wilt proberen. Instellingen zonder veld hier, zoals kwantisatie of een warme start, blijven behouden tot u andere begininstellingen kiest; Geavanceerde JSON toont ze.",
+  "form.loaded.discard": "Opnieuw beginnen",
+  "form.loaded.settings": "Instellingen van {source}",
+  "form.import.edit": "In het formulier bewerken"
 }

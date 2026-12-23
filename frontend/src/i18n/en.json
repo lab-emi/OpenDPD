@@ -1934,5 +1934,9 @@
   "live.speed": "{rate} batches/s",
   "live.epochTime": "{time} per epoch",
   "live.measuring": "The remaining time appears once this run has been measured for a few batches.",
-  "form.quickFirst": "No CUDA GPU was detected, so Full training ({full} epochs) may take hours here. Quick trial ({quick} epochs) is selected first: it shows that the whole workflow runs, but its results are not a benchmark. You can choose Full training under Starting settings at any time."
+  "form.quickFirst": "No CUDA GPU was detected, so Full training ({full} epochs) may take hours here. Quick trial ({quick} epochs) is selected first: it shows that the whole workflow runs, but its results are not a benchmark. You can choose Full training under Starting settings at any time.",
+  "form.loaded": "The settings of run {source} are filled in below. Change what you want to try. Settings without a field here, such as quantization or a warm start, are kept until you choose other starting settings; Advanced JSON shows them.",
+  "form.loaded.discard": "Start from scratch",
+  "form.loaded.settings": "Settings of {source}",
+  "form.import.edit": "Edit in the form"
 }

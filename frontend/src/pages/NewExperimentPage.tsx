@@ -18,7 +18,7 @@ import Typography from '@mui/material/Typography'
 import Tabs from '@mui/material/Tabs'
 import Tab from '@mui/material/Tab'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router'
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { versionNames } from '@/api/datasets'
 import { deviceOptions, deviceSpec, executionDevice } from '@/api/devices'
 import { useCapabilities, useDatasets, useMetricProfiles, useModels, useRecipes, useRunConfig, useRuns, useSubmitRun, validateConfig } from '@/api/hooks'
@@ -84,8 +84,38 @@ function coerceParam(spec: ParamSpec, raw: string): number | boolean | string | 
   return Number.isFinite(v) ? v : undefined
 }
 
-/** Builds the ExperimentConfig sent to validate/submit: recipe defaults + user edits. */
-function buildConfig(recipe: RecipeInfo, f: FormState, specs: ParamSpec[]): ExperimentConfigInput {
+/** An existing configuration that the form starts from: a stored run (`?from=<run>`) or an imported file. */
+interface Loaded { config: ExperimentConfigInput; source: string }
+
+const EMPTY: FormState = { recipeId: '', datasetId: '', dataVersion: '', paRunId: '', device: '', seed: '', name: '', epochs: '', batchSize: '', learningRate: '', frameLength: '', frameStride: '', params: {}, profileId: '', sourceRunId: '', variantKey: '', numThreads: '', chunkSamples: '', optimizer: '', loss: '', previewMode: 'epoch', previewBatches: '' }
+
+function formOf(config: ExperimentConfigInput): FormState {
+  const text = (value: unknown) => value === null || value === undefined ? '' : String(value)
+  const { training, execution, evaluation } = config, preview = text(execution?.preview_every_batches)
+  const source = config.task === 'evaluate_pa' ? config.pa_reference : config.task === 'run_dpd' ? config.dpd_reference : null
+  return {
+    ...EMPTY, datasetId: config.dataset.id, dataVersion: text(config.dataset.preprocessing_version), paRunId: config.task === 'evaluate_pa' ? '' : text(config.pa_reference?.run_id),
+    device: deviceSpec(execution), numThreads: text(execution?.num_threads), previewMode: preview ? 'batch' : 'epoch', previewBatches: preview,
+    name: text(config.name), profileId: text(evaluation?.profile_id), chunkSamples: text(evaluation?.chunk_samples), sourceRunId: text(source?.run_id), variantKey: source ? config.model.key : '',
+    seed: text(training?.seed), epochs: text(training?.epochs), batchSize: text(training?.batch_size), learningRate: text(training?.learning_rate), frameLength: text(training?.frame_length),
+    frameStride: text(training?.frame_stride), optimizer: text(training?.optimizer), loss: text(training?.loss),
+    params: Object.fromEntries(Object.entries(config.model.parameters ?? {}).map(([name, value]) => [name, String(value)])),
+  }
+}
+
+/** Whether the form has the fields that decide this run. A measured evaluation, a transfer to another dataset or an unknown model stays JSON. */
+function fitsForm(config: ExperimentConfigInput, models: ModelInfo[], recipes: RecipeInfo[]): boolean {
+  if (!isExperimentTask(config.task) || !models.some((m) => m.key === config.model.key)) return false
+  if (config.task === 'evaluate_pa') return !!config.pa_reference
+  if (config.task === 'run_dpd') return !!config.dpd_reference && !config.dpd_reference.transfer
+  return recipes.some((r) => r.task === config.task)
+}
+
+/** Builds the ExperimentConfig sent to validate/submit: recipe defaults + user edits. Settings of `base` that have no field are passed on. */
+function buildConfig(recipe: RecipeInfo, f: FormState, specs: ParamSpec[], base: ExperimentConfigInput | null): ExperimentConfigInput {
+  const { device: kind, device_index: index, num_threads: _threads, preview_every_batches: _preview, ...execution } = base?.execution ?? {}
+  // A stored configuration names device_index for every device; an unchanged device must not look like an edit.
+  const device = kind && index !== undefined && deviceSpec(base?.execution) === f.device ? { device: kind, device_index: index } : executionDevice(f.device)
   const training = {
     ...recipe.training,
     epochs: num(f.epochs, recipe.training.epochs),
@@ -103,17 +133,18 @@ function buildConfig(recipe: RecipeInfo, f: FormState, specs: ParamSpec[]): Expe
     if (v !== undefined) parameters[spec.name] = v
   }
   const config: ExperimentConfigInput = {
+    ...base,
     task: recipe.task,
-    recipe_id: recipe.recipe_id,
+    recipe_id: base ? base.recipe_id ?? null : recipe.recipe_id,
     name: f.name.trim() || (uploadedName(recipe.model) ? `${uploadedName(recipe.model)} · ${recipe.task === 'train_pa' ? 'PA' : 'DPD'}` : null),
-    dataset: f.dataVersion ? { id: f.datasetId, preprocessing_version: f.dataVersion } : { id: f.datasetId },
+    dataset: { ...(base?.dataset.id === f.datasetId ? base.dataset : {}), id: f.datasetId, ...(f.dataVersion ? { preprocessing_version: f.dataVersion } : {}) },
     model: { key: recipe.model.key, parameters },
     training,
-    execution: { ...executionDevice(f.device), ...(f.numThreads.trim() ? { num_threads: num(f.numThreads, 0) } : {}),
+    execution: { ...execution, ...device, ...(f.numThreads.trim() ? { num_threads: num(f.numThreads, 0) } : {}),
       preview_every_batches: f.previewMode === 'batch' ? num(f.previewBatches, 100) : null },
   }
-  if (recipe.task === 'train_dpd' && f.paRunId) config.pa_reference = { run_id: f.paRunId }
-  if (f.profileId) config.evaluation = { profile_id: f.profileId }
+  if (recipe.task === 'train_dpd' && f.paRunId && f.paRunId !== base?.pa_reference?.run_id) config.pa_reference = { run_id: f.paRunId }
+  if (f.profileId && f.profileId !== base?.evaluation?.profile_id) config.evaluation = { profile_id: f.profileId }
   return config
 }
 
@@ -141,12 +172,20 @@ const FIELD_MAP: Record<string, keyof FormState> = {
 
 export function NewExperimentPage() {
   const [params] = useSearchParams()
-  const requested = params.get('task')
+  const { state, key } = useLocation()
+  const fromRunId = params.get('from') ?? ''
+  const run = useRunConfig(fromRunId, fromRunId !== '')
+  if (fromRunId && run.isPending) return <LoadingState />
+  if (fromRunId && run.isError) return <ErrorState error={run.error} onRetry={() => void run.refetch()} />
+  const file = (state as { loaded?: Loaded } | null)?.loaded
+  const loaded = file ?? (run.data ? { config: importableConfig(run.data), source: run.data.name ? `${run.data.name} (${fromRunId})` : fromRunId } : null)
+  const requested = loaded?.config.task ?? params.get('task')
   const task = isExperimentTask(requested) ? requested : 'train_pa'
-  return <ExperimentForm key={`${task}:${params.get('method') === 'ilc'}`} task={task} />
+  const ilc = task === 'train_dpd' && (loaded ? loaded.config.model.key === 'ilc_dpd' : params.get('method') === 'ilc')
+  return <ExperimentForm key={`${task}:${ilc}:${file ? key : fromRunId}`} task={task} ilcRequested={ilc} loaded={loaded} />
 }
 
-function ExperimentForm({ task }: { task: ExperimentTask }) {
+function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; ilcRequested: boolean; loaded: Loaded | null }) {
   const navigate = useNavigate()
   const { selectDataset, selectPAReference, trackRun } = useStudioWorkflow()
   const recipes = useRecipes()
@@ -157,13 +196,11 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
   const succeeded = useRuns('succeeded')
   const submit = useSubmitRun()
   const [params, setParams] = useSearchParams()
-  const fromRunId = params.get('from') ?? ''
-  const fromRun = useRunConfig(fromRunId, fromRunId !== '')
-  const [importedFile, setImportedFile] = useState<{ config: ExperimentConfigInput; source: string } | null>(null)
+  const [importedFile, setImportedFile] = useState<Loaded | null>(null)
   const [jsonOpen, setJsonOpen] = useState(false)
   const [selectedBackbone, setSelectedBackbone] = useState<BackboneEntry | null>(null)
   const idempotencyKey = useRef(crypto.randomUUID())
-  const [edits, setEdits] = useState<FormState>({ recipeId: '', datasetId: '', dataVersion: '', paRunId: '', device: '', seed: '', name: '', epochs: '', batchSize: '', learningRate: '', frameLength: '', frameStride: '', params: {}, profileId: '', sourceRunId: '', variantKey: '', numThreads: '', chunkSamples: '', optimizer: '', loss: '', previewMode: 'epoch', previewBatches: '' })
+  const [edits, setEdits] = useState<FormState>(() => loaded ? formOf(loaded.config) : EMPTY)
   // The report is stored with the config it validated, so "checking" is derived, not duplicated state.
   const [validated, setValidated] = useState<{ configJson: string; attempt: number; report: ValidationReport | null; error: unknown } | null>(null)
   const [validationAttempt, setValidationAttempt] = useState(0)
@@ -171,13 +208,15 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
   const [confirmed, setConfirmed] = useState<Record<number, string>>({})
 
   const testing = task === 'evaluate_pa' || task === 'run_dpd'
-  const ilcRequested = task === 'train_dpd' && params.get('method') === 'ilc'
   const taskRecipes = (recipes.data ?? []).filter((entry) => entry.task === task
     && (ilcRequested ? entry.model.key === 'ilc_dpd' : entry.model.key !== 'ilc_dpd'))
   const sourceRunId = edits.sourceRunId || params.get('modelRun') || ''
   const source = useRunConfig(sourceRunId, testing && !!sourceRunId)
   const sourceRuns = (succeeded.data ?? []).filter((run) => run.task === (task === 'evaluate_pa' ? 'train_pa' : 'train_dpd'))
   const sourceRun = sourceRuns.find((run) => run.run_id === sourceRunId)
+  // The loaded configuration is the starting point until the user picks a recipe.
+  const loadedHere = loaded && fitsForm(loaded.config, models.data ?? [], taskRecipes) ? loaded : null
+  const base = loadedHere && !edits.recipeId ? loadedHere.config : null
   // Every training starting point comes from the shared service. Testing binds
   // the checkpoint's weights and training settings through that same service.
   const datasetId = edits.datasetId || params.get('dataset') || source.data?.dataset.id || sourceRun?.dataset_id || datasets.data?.[0]?.dataset_id || ''
@@ -199,8 +238,12 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
     const quick = noCuda ? quickOf(entry) : undefined
     return quick && (!paTraining || paTraining.frame_length === quick.training.frame_length) ? quick : entry
   }
-  const form: FormState = { ...edits, paRunId, device: edits.device || defaultDevice, recipeId: edits.recipeId || startWith(taskRecipes[0])?.recipe_id || '', datasetId, dataVersion: versions.includes(requestedVersion) ? requestedVersion : '' }
-  const baseRecipe = taskRecipes.find((r) => r.recipe_id === form.recipeId) ?? null
+  const form: FormState = { ...edits, paRunId, device: edits.device || defaultDevice, recipeId: base ? '' : edits.recipeId || startWith(taskRecipes[0])?.recipe_id || '', datasetId,
+    // A version that is gone from the loaded configuration is an error to show, not a reason to train on other data.
+    dataVersion: versions.includes(requestedVersion) || (loadedHere && datasetId === loadedHere.config.dataset.id) ? requestedVersion : '' }
+  const like = base && (taskRecipes.find((r) => r.recipe_id === base.recipe_id) ?? taskRecipes.find((r) => r.model.key === base.model.key) ?? taskRecipes[0])
+  const baseRecipe: RecipeInfo | null = base ? (like ? { ...like, purpose: like.recipe_id === base.recipe_id ? like.purpose : 'research', model: { ...base.model, parameters: (base.model.parameters ?? {}) as RecipeInfo['model']['parameters'] }, training: { ...like.training, ...base.training } } : null)
+    : taskRecipes.find((r) => r.recipe_id === form.recipeId) ?? null
   const recipe = baseRecipe?.model.key === 'user_template' && selectedBackbone ? { ...baseRecipe, model: selectedBackbone.model } : baseRecipe
 
   const paRuns = (succeeded.data ?? []).filter((r) => r.task === 'train_pa' && r.dataset_id === datasetId
@@ -215,8 +258,8 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
   const fullRecipe = taskRecipes.find(r => quickOf(r)?.recipe_id === recipe?.recipe_id)
   const streaming = model?.execution_semantics === 'streaming_stateful'
   const specs = model?.params.filter(spec => model.key !== 'user_template' || spec.name !== 'definition') ?? []
-  // An imported configuration (file or `?from=<run>`) is derived during render, never copied into form state.
-  const imported = importedFile ?? (fromRunId && fromRun.data ? { config: importableConfig(fromRun.data), source: fromRunId } : null)
+  // A configuration that the form cannot show, and one edited as JSON, runs exactly as written.
+  const imported = importedFile ?? (loaded && !loadedHere ? loaded : null)
   const testConfig: ExperimentConfigInput | null = testing && source.data && sourceRunId && form.datasetId ? {
     task, name: form.name.trim() || null,
     dataset: { id: form.datasetId, ...(form.dataVersion ? { preprocessing_version: form.dataVersion } : {}) },
@@ -225,7 +268,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
     evaluation: { ...(form.profileId ? { profile_id: form.profileId } : {}), ...(streaming && form.chunkSamples.trim() ? { chunk_samples: num(form.chunkSamples, 0) } : {}) },
     ...(task === 'evaluate_pa' ? { pa_reference: { run_id: sourceRunId } } : { dpd_reference: { run_id: sourceRunId }, ...(form.paRunId ? { pa_reference: { run_id: form.paRunId } } : {}) }),
   } : null
-  const config = imported ? { ...imported.config, name: form.name.trim() || imported.config.name || null } : !fromRunId ? (testing ? testConfig : recipe && form.datasetId ? buildConfig(recipe, form, specs) : null) : null
+  const config = imported ? { ...imported.config, name: form.name.trim() || imported.config.name || null } : testing ? testConfig : recipe && form.datasetId ? buildConfig(recipe, form, specs, base) : null
   const displayTask = config?.task ?? task
   const displayTesting = displayTask === 'evaluate_pa' || displayTask === 'run_dpd'
   const displayGroup = taskGroup(displayTask)
@@ -260,8 +303,6 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
     }
   }, [configJson, validationAttempt])
 
-  if (fromRunId && !importedFile && fromRun.isPending) return <LoadingState />
-  if (fromRunId && !importedFile && fromRun.isError) return <ErrorState error={fromRun.error} onRetry={() => void fromRun.refetch()} />
   if (recipes.isPending || datasets.isPending || models.isPending) return <LoadingState />
   if (recipes.isError) return <ErrorState error={recipes.error} onRetry={() => void recipes.refetch()} />
   if (datasets.isError) return <ErrorState error={datasets.error} onRetry={() => void datasets.refetch()} />
@@ -273,10 +314,15 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
   const set = (key: keyof FormState) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, [key]: e.target.value }))
   const setParam = (name: string) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, params: { ...f.params, [name]: e.target.value } }))
   const untested = model && !model.devices_tested.includes(executionDevice(form.device).device ?? 'cpu')
+  const startOver = () => setParams({ task, ...(ilcRequested ? { method: 'ilc' } : {}), ...(dataset ? { dataset: datasetId } : {}) })
   const discardImport = () => {
+    if (!importedFile) return startOver()
     setImportedFile(null)
     setConfirmed({}); setStep(0)
-    if (fromRunId) setParams({ task })
+  }
+  const editInForm = () => {
+    const file: Loaded = { config: { ...importableConfig(report?.resolved ?? config), name: config?.name }, source: imported!.source }
+    navigate('/experiments/new?' + new URLSearchParams({ task: file.config.task }), { state: { loaded: file } })
   }
   const selectStartingPoint = (entry: RecipeInfo) => setEdits((old) => ({ ...old, recipeId: entry.recipe_id, params: {}, epochs: '', batchSize: '', learningRate: '', frameLength: '', frameStride: '', seed: '', optimizer: '', loss: '', previewMode: 'epoch', previewBatches: '' }))
   const purposeLabel = (purpose: string) => t(purpose === 'smoke' ? 'tasks.quick' : purpose === 'research' ? 'tasks.full' : 'tasks.fit')
@@ -345,10 +391,14 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
         </Typography>
       </Stack>
       {modelKey === 'ilc_dpd' && <Alert severity="info"><Typography>{t('ilc.help')}</Typography><Typography variant="body2" sx={{ mt: 1 }}>{t('ilc.defaults')}</Typography></Alert>}
-      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe ? t('form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
+      {loadedHere && !imported && <Alert severity="info" action={<Button color="inherit" size="small" onClick={startOver}>{t('form.loaded.discard')}</Button>} data-testid="loaded-banner">{t('form.loaded', { source: loadedHere.source })}</Alert>}
+      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe && !base ? t('form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
       {jsonOpen && <JsonConfigDialog config={config} onClose={() => setJsonOpen(false)} onApply={(edited, label) => { setImportedFile({ config: edited, source: label }); setJsonOpen(false); setStep(0); setConfirmed({}) }} />}
       {imported && (
-        <Alert severity="info" action={<Button color="inherit" size="small" onClick={discardImport}>{t('form.import.discard')}</Button>} data-testid="imported-banner">
+        <Alert severity="info" action={<>
+          {fitsForm(imported.config, models.data, recipes.data) && <Button color="inherit" size="small" onClick={editInForm}>{t('form.import.edit')}</Button>}
+          <Button color="inherit" size="small" onClick={discardImport}>{t('form.import.discard')}</Button>
+        </>} data-testid="imported-banner">
           {t('form.imported', { source: imported.source })}
           <Typography variant="body2" sx={{ mt: 1 }}>{taskLabel(config!.task)} · {config?.dataset.id} · {config?.model.key}</Typography>
         </Alert>
@@ -360,9 +410,10 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
             <Typography color="text.secondary" sx={{ mb: 2 }}>{t(task === 'evaluate_pa' ? 'tasks.evaluate_pa.help' : 'tasks.run_dpd.help')}</Typography>
             <TextField select fullWidth required label={t('testing.model')} value={sourceRunId} onChange={(event) => {
               setEdits((old) => ({ ...old, sourceRunId: event.target.value, datasetId: '', dataVersion: '', variantKey: '', paRunId: '', chunkSamples: '' }))
-              setParams({ task })
+              if (params.has('modelRun')) setParams({ task })
             }} helperText={sourceRuns.length ? t('testing.model.help') : t('testing.model.none')}>
               {sourceRuns.map((run) => <MenuItem key={run.run_id} value={run.run_id}>{run.name || run.run_id} · {run.model_key}</MenuItem>)}
+              {sourceRunId && !sourceRun && <MenuItem value={sourceRunId}>{sourceRunId}</MenuItem>}
             </TextField>
             {succeeded.isError && <ErrorState error={succeeded.error} onRetry={() => void succeeded.refetch()} />}
             {sourceRunId && source.isPending && <LoadingState />}
@@ -376,6 +427,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
                   {datasetLabel(d)}
                 </MenuItem>
               ))}
+              {form.datasetId && !dataset && <MenuItem value={form.datasetId}>{form.datasetId}</MenuItem>}
             </TextField>
           </Grid>
           {!testing && <>
@@ -393,11 +445,12 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
             <Grid size={{ xs: 12, md: 6 }}>
               <TextField select fullWidth required label={t('tasks.model')} value={recipe?.model.key ?? ''} onChange={(event) => { if (event.target.value === 'user_template') return; const entry = taskRecipes.find((r) => r.model.key === event.target.value && r.purpose === recipe?.purpose) ?? taskRecipes.find((r) => r.model.key === event.target.value); if (entry) { setSelectedBackbone(null); selectStartingPoint(entry) } }} helperText={errorText('recipeId') || t('tasks.model.help')} error={issuesFor('recipeId').length > 0}>
                 {[...new Set(architectureRecipes.filter(entry => entry.model.key !== 'user_template').map((entry) => entry.model.key))].map((key) => <MenuItem key={key} value={key}>{message(models.data.find((entry) => entry.key === key)?.display_name ?? key)}</MenuItem>)}
-                {selectedBackbone && <MenuItem value="user_template">{selectedBackbone.name}</MenuItem>}
+                {(selectedBackbone || recipe?.model.key === 'user_template') && <MenuItem value="user_template">{selectedBackbone?.name ?? uploadedName(recipe?.model) ?? 'user_template'}</MenuItem>}
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}>
-              <TextField select fullWidth label={t('tasks.startingSettings')} value={form.recipeId} onChange={(event) => { const entry = taskRecipes.find((r) => r.recipe_id === event.target.value); if (entry) selectStartingPoint(entry) }} helperText={t('tasks.startingSettings.help')}>
+              <TextField select fullWidth label={t('tasks.startingSettings')} value={form.recipeId} slotProps={loadedHere ? { select: { displayEmpty: true }, inputLabel: { shrink: true } } : undefined} onChange={(event) => { if (!event.target.value) { setSelectedBackbone(null); setEdits((old) => ({ ...formOf(loadedHere!.config), name: old.name })); return } const entry = taskRecipes.find((r) => r.recipe_id === event.target.value); if (entry) selectStartingPoint(entry) }} helperText={t('tasks.startingSettings.help')}>
+                {loadedHere && <MenuItem value="">{t('form.loaded.settings', { source: loadedHere.source })}</MenuItem>}
                 {taskRecipes.filter((entry) => entry.model.key === recipe?.model.key).map((entry) => <MenuItem key={entry.recipe_id} value={entry.recipe_id}>{leastSquares ? message(entry.title) : purposeLabel(entry.purpose)}</MenuItem>)}
               </TextField>
             </Grid>
@@ -409,7 +462,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
               if (point) selectStartingPoint(point)
             }} /></Grid>}
           </>}
-          {versions.length > 1 && (
+          {(versions.length > 1 || (form.dataVersion && !versions.includes(form.dataVersion))) && (
             <Grid size={{ xs: 12, md: 6 }}>
               <TextField select fullWidth label={t('form.dataVersion')} value={form.dataVersion || 'raw-v1'} onChange={(e) => setEdits((f) => ({ ...f, dataVersion: e.target.value }))} error={issuesFor('dataVersion').length > 0} helperText={errorText('dataVersion') || ' '}>
                 {versions.map((v) => (
@@ -417,6 +470,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
                     {v}
                   </MenuItem>
                 ))}
+                {form.dataVersion && !versions.includes(form.dataVersion) && <MenuItem value={form.dataVersion}>{form.dataVersion}</MenuItem>}
               </TextField>
             </Grid>
           )}
@@ -429,6 +483,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
                     {r.name || r.run_id}
                   </MenuItem>
                 ))}
+                {form.paRunId && !paRuns.some((r) => r.run_id === form.paRunId) && <MenuItem value={form.paRunId}>{form.paRunId}</MenuItem>}
               </TextField>
               {task === 'train_dpd' && paRuns.length === 0 && <Button component={RouterLink} to={`/experiments/new?task=train_pa&dataset=${encodeURIComponent(form.datasetId)}`}>{taskLabel('train_pa')}</Button>}
             </Grid>
@@ -448,6 +503,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
                   {!d.detected ? ` (${t('settings.devices.notDetected')})` : ''}
                 </MenuItem>
               ))}
+              {!devices.some((d) => d.value === form.device) && <MenuItem value={form.device}>{form.device} ({t('settings.devices.notDetected')})</MenuItem>}
             </TextField>
           </Grid>
           {!testing && !leastSquares && <Grid size={{ xs: 6, md: 4 }}>
@@ -531,6 +587,7 @@ function ExperimentForm({ task }: { task: ExperimentTask }) {
                     {p.frozen ? ` · ${t('results.detail.frozen')}` : ''}
                   </MenuItem>
                 ))}
+                {form.profileId && !offeredProfiles(metricProfiles.data).some((p) => p.profile_id === form.profileId) && <MenuItem value={form.profileId}>{profileLabel(form.profileId)}</MenuItem>}
               </TextField>
             </Grid>
             <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth type="number" label={t('tasks.threads')} value={form.numThreads} onChange={set('numThreads')} helperText={errorText('numThreads') || t('tasks.threads.help')} error={issuesFor('numThreads').length > 0} /></Grid>
