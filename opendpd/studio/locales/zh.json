@@ -838,5 +838,7 @@
   "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.": "泄漏约定：邻道与主信道之比，负 dBc；正的抑制约定等于 -ACLR_R，不另外报告。",
   "SYNTHETIC Studio research fixture: three normalized drive settings and independent random realizations. No RF measurement, dBm, power efficiency, hardware cost or standard EVM evidence.": "合成的 Studio 研究示例：三个归一化驱动水平，随机实现相互独立。不含射频实测、dBm、功率效率、硬件成本或标准 EVM 证据。",
   "Output RMS power with DPD relative to the same PA surrogate without DPD: {change} dB": "使用 DPD 时的输出 RMS 功率相对于同一 PA 代理模型不使用 DPD 时：{change} dB",
-  "output RMS power with DPD is {change} dB relative to the same PA surrogate without DPD; part of any improvement over the no-DPD baseline may be power back-off rather than linearization": "使用 DPD 后的输出 RMS 功率相对于同一 PA 代理模型不使用 DPD 时为 {change} dB；相对于无 DPD 基线的改善可能有一部分来自功率回退，而非线性化"
+  "output RMS power with DPD is {change} dB relative to the same PA surrogate without DPD; part of any improvement over the no-DPD baseline may be power back-off rather than linearization": "使用 DPD 后的输出 RMS 功率相对于同一 PA 代理模型不使用 DPD 时为 {change} dB；相对于无 DPD 基线的改善可能有一部分来自功率回退，而非线性化",
+  "the checkpoint of run '{run}' is missing: {path}": "实验 '{run}' 的检查点文件缺失：{path}",
+  "restore the file or train the model again": "请恢复该文件，或重新训练模型"
 }

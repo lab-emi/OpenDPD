@@ -838,5 +838,7 @@
   "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.": "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.",
   "SYNTHETIC Studio research fixture: three normalized drive settings and independent random realizations. No RF measurement, dBm, power efficiency, hardware cost or standard EVM evidence.": "合成の Studio 研究用サンプル：正規化した 3 段階の駆動レベルと独立な乱数実現。RF 測定、dBm、電力効率、ハードウェアコスト、標準 EVM の証拠は含みません。",
   "Output RMS power with DPD relative to the same PA surrogate without DPD: {change} dB": "同じ PA 代理モデルの DPD なしに対する DPD ありの出力 RMS 電力：{change} dB",
-  "output RMS power with DPD is {change} dB relative to the same PA surrogate without DPD; part of any improvement over the no-DPD baseline may be power back-off rather than linearization": "DPD ありの出力 RMS 電力は、同じ PA 代理モデルの DPD なしに対して {change} dB です。DPD なしベースラインに対する改善の一部は、線形化ではなく電力バックオフによる可能性があります"
+  "output RMS power with DPD is {change} dB relative to the same PA surrogate without DPD; part of any improvement over the no-DPD baseline may be power back-off rather than linearization": "DPD ありの出力 RMS 電力は、同じ PA 代理モデルの DPD なしに対して {change} dB です。DPD なしベースラインに対する改善の一部は、線形化ではなく電力バックオフによる可能性があります",
+  "the checkpoint of run '{run}' is missing: {path}": "実行 '{run}' のチェックポイントが見つかりません: {path}",
+  "restore the file or train the model again": "ファイルを復元するか、モデルを再学習してください"
 }
