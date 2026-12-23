@@ -86,7 +86,7 @@ export function WorkflowProgress() {
     </svg>
   }
   return <>
-    <Paper variant="outlined" sx={{ px: 1.5, py: .5, mb: 2, borderRadius: 2, position: 'sticky', top: 64, zIndex: 5 }} data-testid="studio-workflow">
+    <Paper variant="outlined" sx={{ px: 1.5, py: .5, mb: 2, borderRadius: 2, position: 'sticky', top: 64, zIndex: 5 }} data-testid="studio-workflow" data-sticky-header>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
         <AccountTreeIcon sx={{ color: 'primary.main', fontSize: 19, display: { xs: 'none', md: 'block' } }} />
         <Box sx={{ flex: 1, minWidth: 0, overflow: 'hidden', display: { xs: 'none', md: 'block' } }}>{diagram(false)}</Box>

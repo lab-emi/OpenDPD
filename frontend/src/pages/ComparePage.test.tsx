@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { vi } from 'vitest'
 import comparisonMock from '@mocks/comparison_report_mock.json'
 import paResult from '@mocks/result_pa_modeling_mock.json'
+import runMock from '@mocks/run_running.json'
 import resolvedMock from '@mocks/resolved_train_pa_smoke.json'
 import type { EvaluationResult } from '@/api/types'
 import { mockApi, renderWithProviders } from '@/test/utils'
@@ -43,6 +44,26 @@ test('incompatible results are shown side by side with the reasons and nothing i
   expect(screen.getByRole('link', { name: 'Download CSV' })).toHaveAttribute('href', expect.stringContaining('format=csv'))
   await screen.findByRole('figure', { name: 'PA Output · PSD' })
   await screen.findByRole('table', { name: 'Configuration differences' })
+})
+
+test('runs are shown by their name with the id beside it, as in the list of runs', async () => {
+  mockApi({
+    'GET /api/v1/results/compare': () => comparisonMock.data,
+    'GET /api/v1/runs': () => [{ ...runMock.data, run_id: 'run-pa-0001', name: 'pa short', status: 'succeeded' }, { ...runMock.data, run_id: 'run-dpd-0001', name: null, status: 'succeeded' }],
+    'GET /api/v1/artifacts/run-pa-0001/plot-spectrum': () => spectrum('PA model output'),
+    'GET /api/v1/artifacts/run-dpd-0001/plot-spectrum': () => spectrum('with DPD'),
+    'GET /api/v1/runs/run-pa-0001/config': () => resolvedMock.data,
+    'GET /api/v1/runs/run-dpd-0001/config': () => ({ ...resolvedMock.data, task: 'train_dpd' }),
+  })
+  renderWithProviders(<ComparePage />, { route: '/results/compare?runs=run-pa-0001&runs=run-dpd-0001', path: '/results/compare' })
+  const table = await screen.findByRole('table', { name: 'Compare results' })
+  const link = await within(table).findByRole('link', { name: 'pa short' })
+  expect(link).toHaveAttribute('href', '/results/run-pa-0001')
+  expect(within(link.closest('th')!).getByText('run-pa-0001')).toBeVisible()
+  expect(within(table).getByRole('link', { name: 'run-dpd-0001' })).toBeVisible()
+  expect(screen.getByRole('combobox', { name: 'Reference result' })).toHaveTextContent('pa short · run-pa-0001')
+  expect(await screen.findByText(/R1 = pa short · run-pa-0001 · R2 = run-dpd-0001/)).toBeVisible()
+  expect(within(await screen.findByRole('table', { name: 'Configuration differences' })).getByRole('columnheader', { name: 'pa short · run-pa-0001' })).toBeVisible()
 })
 
 test('comparable results mark the best value per metric', async () => {

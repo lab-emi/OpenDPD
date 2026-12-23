@@ -22,6 +22,12 @@ export const useArenaSubmissions = () => useQuery({
   queryKey: ['arena', 'submissions'], queryFn: getQuery<ArenaSubmission[]>('/arena/submissions'),
   refetchInterval: query => query.state.data?.some(row => active(row.status)) ? 2500 : false,
 })
+/** Queued and running evaluations of this workspace, for the top bar; it shares the list above and asks less often. */
+export const useActiveArena = () => useQuery({
+  queryKey: ['arena', 'submissions'], queryFn: getQuery<ArenaSubmission[]>('/arena/submissions'),
+  select: rows => rows.filter(row => active(row.status)).length,
+  refetchInterval: query => query.state.data?.some(row => active(row.status)) ? 10_000 : false,
+})
 export function useSubmitArena() {
   const qc = useQueryClient()
   return useMutation({ mutationFn: (request: ArenaSubmissionRequest) => api.post<ArenaSubmission>('/arena/submissions', request),

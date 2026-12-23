@@ -8,8 +8,10 @@ import historyMock from '@mocks/history_points_mock.json'
 import datasetMock from '@mocks/dataset_builtin.json'
 import { vi } from 'vitest'
 import type { RunEvent, RunView } from '@/api/types'
+import { t } from '@/i18n'
 import { installFakeEventSource, mockApi, renderWithProviders } from '@/test/utils'
 import { RunDetailPage } from './RunDetailPage'
+import { SessionGate } from './SessionGate'
 
 vi.mock('plotly.js-basic-dist-min', () => ({ default: { react: vi.fn(() => Promise.resolve()), purge: vi.fn() } }))
 
@@ -64,6 +66,32 @@ test('lost stream shows the disconnected state with a refresh action', async () 
   expect(screen.getByRole('button', { name: 'Refresh now' })).toBeInTheDocument()
 })
 
+test('after Studio was stopped the page does not say that the run keeps going, and a restarted Studio asks for a session', async () => {
+  const ES = installFakeEventSource()
+  let studio: 'on' | 'stopped' | 'restarted' = 'on'
+  const answer = (value: unknown) => () => {
+    if (studio === 'stopped') throw new TypeError('Failed to fetch')
+    return studio === 'restarted' ? { status: 401, body: { error: { code: 'unauthorized', message: 'no valid local session', details: [], hint: null } } } : value
+  }
+  mockApi({ ...routes(running), [`GET /api/v1/runs/${running.run_id}`]: answer(running), [`GET /api/v1/runs/${running.run_id}/live`]: answer({}), 'GET /api/v1/session': () => ({ authenticated: true, version: 'test', csrf_token: 'test-csrf' }),
+    'POST /api/v1/session/bootstrap': () => ({ status: 401, body: { error: { code: 'bad_bootstrap_token', message: 'the bootstrap token is not valid for this server', details: [], hint: null } } }) })
+  renderWithProviders(<SessionGate><RunDetailPage /></SessionGate>, { route: `/runs/${running.run_id}`, path: '/runs/:runId' })
+  await waitFor(() => expect(ES.instances.length).toBe(1))
+  const status = () => document.querySelector('[data-status="running"]')
+  expect(status()).toHaveTextContent(/^Running$/)
+  studio = 'stopped'
+  act(() => ES.instances[0]!.fail())
+  expect(await screen.findByText(/If Studio was stopped, this run has ended/)).toBeVisible()
+  await waitFor(() => expect(status()).toHaveTextContent('Last known: Running'))
+  expect(screen.queryByText(/keeps going/)).not.toBeInTheDocument()
+  studio = 'restarted'
+  await userEvent.click(screen.getByRole('button', { name: 'Refresh now' }))
+  expect(await screen.findByRole('heading', { name: 'Session required' })).toBeVisible()
+  await userEvent.type(screen.getByLabelText(t('session.token.label')), 'wrong')
+  await userEvent.click(screen.getByRole('button', { name: t('session.token.submit') }))
+  expect(await screen.findByText(t('session.token.invalid'))).toBeVisible()
+})
+
 test('failed run shows stage, hint and the retry action; cancel is not offered', async () => {
   installFakeEventSource()
   mockApi(routes(failed))
@@ -74,6 +102,21 @@ test('failed run shows stage, hint and the retry action; cancel is not offered',
   if (failed.error!.hint) expect(screen.getByText(failed.error!.hint)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Retry as new run' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Cancel run' })).not.toBeInTheDocument()
+})
+
+test('the scoring of a dry-run capture is marked as MOCK, belongs to the DPD step and shows no training progress', async () => {
+  installFakeEventSource()
+  const scored: RunView = { ...running, status: 'succeeded', task: 'evaluate_measured', is_mock: true, result_id: running.run_id, finished_at: running.started_at }
+  mockApi(routes(scored, { [`GET /api/v1/runs/${scored.run_id}/live`]: () => ({ policy: {}, geometry: null,
+    preview: { revision: 1, source: 'final_test', samples: 4096, metrics: { ACLR_AVG: -44.5, NMSE: -31.25 }, units: { ACLR_AVG: 'dBc', NMSE: 'dB' }, plots: {}, updated_at: '2026-12-20T11:00:00Z' } }) }))
+  renderWithProviders(<RunDetailPage />, { route: `/runs/${scored.run_id}`, path: '/runs/:runId' })
+  expect(await screen.findByText('-44.50')).toBeVisible()
+  expect(screen.getAllByText('MOCK · DPD · measured')).toHaveLength(2)
+  expect(screen.getByRole('link', { name: /DPD Model/ })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: /PA Model/ })).not.toHaveAttribute('aria-current')
+  expect(screen.queryByText('Live experiment')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Waiting for the worker/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/evaluated through the trained PA model/)).not.toBeInTheDocument()
 })
 
 test('cancel asks for confirmation and then posts once', async () => {

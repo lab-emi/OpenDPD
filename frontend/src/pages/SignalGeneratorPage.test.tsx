@@ -131,6 +131,8 @@ test('opening another family card drops the untouched default, and Generate wait
   expect(screen.queryByTestId('selected-preset-' + nrDefault)).not.toBeInTheDocument()
   expect(generate).toBeDisabled()
   expect(generate).toHaveAccessibleDescription('Select at least one Wi-Fi 6 signal below to generate it.')
+  expect(screen.getByText(/Synthetic engineering stimuli with NR \/ WLAN numerology/)).toBeVisible()
+  expect(screen.queryByText(/3GPP TS 38\.141-1 test-model definition/)).not.toBeInTheDocument()
   // Going back restores the default; leaving it again and choosing a preset generates that preset alone.
   await userEvent.click(screen.getByRole('button', { name: /01 ·.*5G NR/ }))
   expect(screen.getByTestId('selected-preset-' + nrDefault)).toBeVisible()

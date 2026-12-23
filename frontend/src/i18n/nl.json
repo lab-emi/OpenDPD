@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Piek |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "gesimuleerd",
-  "results.detail.chain.export": "u downloaden",
+  "results.detail.chain.export": "{file} downloaden",
   "results.detail.baselines": "Basislijnen met dezelfde referentie",
   "results.detail.baselines.help": "Elke kolom wordt beoordeeld ten opzichte van hetzelfde lineaire doel reference_gain · x, met hetzelfde profiel en geldige bereik. Niets wordt afzonderlijk genormaliseerd, zodat vermogensverschillen zichtbaar blijven.",
   "results.detail.baselines.dpd": "Met DPD (dit resultaat)",
@@ -1987,5 +1987,14 @@
   "param.peak_factor": "Pieklimiet",
   "param.backtracking_steps": "Stapverkleiningen per iteratie",
   "param.min_improvement_db": "Minimale verbetering (dB)",
-  "param.fit_samples": "Samples voor de fit"
+  "param.fit_samples": "Samples voor de fit",
+  "form.quickFirst.mps": "Eerst is de snelle proef ({quick} epochs) gekozen: die laat zien dat de hele workflow werkt, maar de resultaten zijn geen benchmark. U kunt op elk moment volledige training ({full} epochs) kiezen bij Begininstellingen. Die duurt langer, maar kan de Apple-GPU van deze Mac gebruiken; de pagina van de uitvoering toont de resterende tijd.",
+  "form.paMatch": "Deze DPD-uitvoering moet dezelfde waarden hebben als het PA-model ({values}). Neem deze waarden over of train een PA-model met de waarden van dit formulier.",
+  "form.paMatch.apply": "Waarden van het PA-model overnemen",
+  "form.paMatch.field": "Het PA-model is getraind met {value}.",
+  "form.paRun.choose": "Kies een PA-model om verder te gaan. DPD-training vereist een geslaagde PA-uitvoering op dezelfde dataset.",
+  "topbar.arena": "{count} Arena-evaluatie",
+  "state.disconnected.local": "Studio antwoordt niet; opnieuw verbinden… Laatste update {time}. Een uitvoering gaat alleen door zolang Studio draait. Als Studio is gestopt, is ook deze uitvoering beëindigd: start Studio opnieuw en open de URL die wordt weergegeven.",
+  "status.lastKnown": "Laatst bekend: {status}",
+  "topbar.unreachable": "Studio antwoordt niet"
 }

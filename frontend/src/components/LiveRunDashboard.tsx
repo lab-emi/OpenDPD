@@ -14,6 +14,8 @@ import { remaining } from '@/api/timing'
 import type { RunView } from '@/api/types'
 import { isTerminal } from '@/api/types'
 import { formatDuration, formatNumber, formatTime, message, phaseLabel, t } from '@/i18n'
+import { RunEvidence } from './EvidenceBadge'
+import { taskGroup } from './ExperimentTasks'
 import { OutputWaveforms, type OutputWaveform } from './OutputWaveforms'
 import { SpectrumPanels } from './SpectrumPanels'
 import type { SpectrumData } from './ResultCharts'
@@ -47,7 +49,8 @@ export function LiveRunDashboard({ run, stream, metrics }: { run: RunView; strea
   const spec = preview?.plots.spectrum, time = preview?.plots.time
   const spectra = useMemo(() => (spec?.traces ?? []).map((trace) => ({ ...trace, psdDb: trace.psd_db })), [spec])
   const series = useMemo(() => time?.traces ?? [], [time])
-  const dpd = run.task === 'train_dpd' || run.task === 'run_dpd'
+  const measured = run.task === 'evaluate_measured'
+  const dpd = taskGroup(run.task) === 'dpd'
   const training = run.task === 'train_pa' || run.task === 'train_dpd'
   const totalEpochs = run.progress_total_epochs ?? stream.progress?.total ?? progress?.total_epochs ?? 0
   const completedEpochs = Math.min(totalEpochs, Math.max(run.progress_epoch ?? 0, stream.progress ? stream.progress.epoch + 1 : 0))
@@ -68,7 +71,8 @@ export function LiveRunDashboard({ run, stream, metrics }: { run: RunView; strea
   const fs = actual?.sample_rate_hz ?? geometry?.sample_rate_hz
   const rate = fs ? `${Number((fs / 1e6).toPrecision(6))} MSa/s` : t('live.unknownRate')
   return <Stack spacing={2} data-testid="live-dashboard">
-    <Paper sx={{ p: 2.5 }}>
+    {/* scoring captures has no data loader, batches or epochs to follow */}
+    {!measured && <Paper sx={{ p: 2.5 }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="h2">{t('live.title')}</Typography>
         <Chip size="small" variant="outlined" label={progress?.phase ? phaseLabel(progress.phase) : active ? t('live.preparing') : message(run.status)} />
@@ -93,8 +97,8 @@ export function LiveRunDashboard({ run, stream, metrics }: { run: RunView; strea
       </Box>}
       {training && <ModelDownloadButton run={run} />}
       {training && snapshot?.policy && <Typography variant="caption" color={snapshot.policy.mode === 'batch' ? 'error.main' : 'text.secondary'} component="p" sx={{ mt: 1.5 }}>{snapshot.policy.mode === 'epoch' ? t('live.cadence.epoch') : snapshot.policy.mode === 'batch' ? t('live.cadence.batch', { batches: snapshot.policy.every_batches ?? 100 }) : t('live.cadence', { batches: snapshot.policy.min_batches ?? 25, seconds: (preview?.interval_seconds ?? snapshot.policy.min_seconds ?? 2).toFixed(1) })}</Typography>}
-    </Paper>
-    {dpd && <Alert severity="info">{t('live.surrogate')}</Alert>}
+    </Paper>}
+    {dpd && !measured && <Alert severity="info">{t('live.surrogate')}</Alert>}
     <Grid container spacing={2}>
       {names.filter((name) => final && preview?.metrics[name] !== undefined).map((name) => <Grid size={{ xs: 6, md: dpd ? 3 : 6 }} key={name}>
         <Paper sx={{ p: 2 }}><Typography variant="body2" color="text.secondary">{name}</Typography><Typography sx={{ fontSize: 28, fontWeight: 650, mt: .5, fontVariantNumeric: 'tabular-nums' }}>{preview!.metrics[name]!.toFixed(2)} <Box component="span" sx={{ fontSize: 13 }}>{preview?.units?.[name]}</Box></Typography><Typography variant="caption" color="text.secondary">{t(final ? 'live.final' : 'live.probe')}</Typography></Paper>
@@ -102,7 +106,7 @@ export function LiveRunDashboard({ run, stream, metrics }: { run: RunView; strea
     </Grid>
     {training && metrics.some((point) => point.values[dpd ? 'ACLR_AVG' : 'NMSE'] !== undefined) && <Paper sx={{ p: 2 }}><MetricHistoryChart points={metrics} metric={dpd ? 'ACLR_AVG' : 'NMSE'} height={285} /></Paper>}
     <Paper sx={{ p: { xs: 1.25, sm: 2.5 } }}>
-      <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 1 }}><Typography variant="h2">{t('live.signals')}</Typography>{preview && <Typography variant="caption" color="text.secondary">{formatTime(preview.updated_at)}</Typography>}</Stack>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', mb: 1 }}><Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><Typography variant="h2">{t('live.signals')}</Typography>{run.is_mock && <RunEvidence run={run} />}</Stack>{preview && <Typography variant="caption" color="text.secondary">{formatTime(preview.updated_at)}</Typography>}</Stack>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{preview ? t(final ? 'live.finalHelp' : 'live.probeHelp', { samples: preview.samples, source: phaseLabel(preview.source === 'validation_probe' ? 'validation' : 'test') }) : t('live.waitingSignals')}</Typography>
       {preview?.metric_profile && <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}><code>{preview.metric_profile}</code></Typography>}
       {snapshot?.preview_error && <Alert severity="warning">{message(snapshot.preview_error)}</Alert>}

@@ -25,7 +25,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { useMemo, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router'
-import { artifactUrl, WEB_MODE } from '@/api/client'
+import { ApiError, artifactUrl, WEB_MODE } from '@/api/client'
 import { useRunStream } from '@/api/events'
 import { useCancelRun, useCustomDatasetImports, useModels, useRetryRun, useRun, useRunArtifacts, useRunConfig, useRunHistory, useRunLineage, useRuns, useSubmitRun } from '@/api/hooks'
 import { isTerminal, type LineageLink, type LineageRelation, type RunView } from '@/api/types'
@@ -37,6 +37,7 @@ import { MetricHistoryChart } from '@/components/MetricHistoryChart'
 import { LiveRunDashboard } from '@/components/LiveRunDashboard'
 import { ExperimentTasks, taskLabel } from '@/components/ExperimentTasks'
 import { RunTimeline } from '@/components/RunTimeline'
+import { RunEvidence } from '@/components/EvidenceBadge'
 import { StatusChip } from '@/components/StatusChip'
 import { useRunWorkflow } from '@/workflow/StudioWorkflow'
 import { DisconnectedState, EmptyState, ErrorState, LoadingState } from '@/components/StateBlock'
@@ -89,6 +90,7 @@ export function RunDetailPage() {
   if (!run.data) return <ErrorState error={run.error} onRetry={() => void run.refetch()} />
   const r = run.data
   const disconnected = run.isError || stream.connection === 'disconnected'
+  const unreachable = active && run.isError && !(run.error instanceof ApiError)
   const nextStep = NEXT_STEP[r.status]
 
   return (
@@ -97,7 +99,8 @@ export function RunDetailPage() {
         <Typography variant="h1" sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>
           {r.name || r.run_id}
         </Typography>
-        <StatusChip status={r.status} stale={r.heartbeat_stale} size="medium" />
+        <StatusChip status={r.status} stale={r.heartbeat_stale} unreachable={unreachable} size="medium" />
+        {(r.result_id || r.is_mock) && <RunEvidence run={r} />}
         {active && <Chip size="small" variant="outlined" label={stream.connection === 'live' ? t('run.live') : stream.connection === 'ended' ? t('run.ended') : t('run.connecting')} data-testid="stream-state" />}
         <Stack direction="row" spacing={1} useFlexGap sx={{ ml: { sm: 'auto' }, width: { xs: '100%', sm: 'auto' }, flexWrap: 'wrap' }}>
           <Button size="small" onClick={stream.reconnect}>{t('run.reconnect')}</Button>

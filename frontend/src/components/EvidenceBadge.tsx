@@ -1,6 +1,6 @@
 import Chip from '@mui/material/Chip'
 import Tooltip from '@mui/material/Tooltip'
-import type { EvidenceType } from '@/api/types'
+import type { EvidenceType, RunView } from '@/api/types'
 import { t } from '@/i18n'
 import { useStudioColors } from '@/theme'
 
@@ -28,4 +28,9 @@ export function EvidenceBadge({ evidence, mock = false }: { evidence: EvidenceTy
       />
     </Tooltip>
   )
+}
+
+/** The badge of the result that a run produces. */
+export function RunEvidence({ run }: { run: RunView }) {
+  return <EvidenceBadge evidence={run.task === 'train_pa' || run.task === 'evaluate_pa' ? 'pa_modeling' : run.task === 'evaluate_measured' ? 'dpd_measured' : 'dpd_surrogate'} mock={run.is_mock} />
 }

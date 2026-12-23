@@ -10,12 +10,13 @@ const run = { ...(runningMock.data as unknown as RunView), task: 'run_dpd', stat
 const capture = () => new File(['I,Q\n0.1,0.2\n'], 'with.csv', { type: 'text/csv' })
 
 /** `recognised` is the source that the service finds for the uploaded samples. */
-async function open(recognised: 'manual' | 'mock_adapter') {
+async function open(recognised: 'manual' | 'mock_adapter', refusals: Parameters<typeof mockApi>[0] = {}) {
   const api = mockApi({
     [`GET /api/v1/datasets/${run.dataset_id}`]: () => datasetMock.data,
     'POST /api/v1/datasets/upload': () => ({ status: 201, body: { root_id: 'imports', path: 'uploads/a.csv', size_bytes: 12 } }),
     'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: { measurement: { source: recognised } } }),
     'POST /api/v1/runs': () => ({ status: 201, body: { ...run, run_id: 'run-new', task: 'evaluate_measured' } }),
+    ...refusals,
   })
   renderWithProviders(<MeasurementDialog run={run} onClose={() => {}} />)
   await waitFor(() => expect(screen.getByLabelText(/Capture sample rate/)).not.toHaveValue(null))
@@ -57,4 +58,18 @@ test('a capture of a PA is submitted at once, and the user can declare a dry run
   await userEvent.click(await screen.findByRole('option', { name: /mock adapter/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Score and mark as MOCK' }))
   await waitFor(() => expect(sources()).toEqual(['manual', 'mock_adapter']))
+})
+
+test.each([
+  ['a refused file', 'POST /api/v1/datasets/upload', { code: 'csv_rejected', message: 'The file is not text.', details: [], hint: null }, 'The file is not text.'],
+  ['a refused capture', 'POST /api/v1/runs', { code: 'invalid_config', message: 'configuration invalid', details: [{ field: 'measurement', message: 'The capture is too short.' }], hint: 'fix the listed fields' }, 'The capture is too short.'],
+])('%s is brought into view with its reason', async (_, route, error, reason) => {
+  const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight + 400 } as DOMRect)
+  await open('manual', { [route]: () => ({ status: 422, body: { error } }) })
+  scroll.mockClear()
+  await userEvent.click(screen.getByRole('button', { name: 'Align and score' }))
+  const text = await screen.findByText(new RegExp(reason))
+  expect(scroll).toHaveBeenCalledTimes(1)
+  expect(text.closest('[tabindex="-1"]')).toHaveFocus()
 })

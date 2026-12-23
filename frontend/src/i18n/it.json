@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Picco |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "simulato",
-  "results.detail.chain.export": "Scarica u",
+  "results.detail.chain.export": "Scarica {file}",
   "results.detail.baselines": "Riferimenti di base con lo stesso riferimento",
   "results.detail.baselines.help": "Ogni colonna è valutata rispetto allo stesso obiettivo lineare reference_gain · x, con lo stesso profilo e intervallo valido. Non viene applicata alcuna normalizzazione separata, quindi le differenze di potenza restano visibili.",
   "results.detail.baselines.dpd": "Con DPD (questo risultato)",
@@ -1987,5 +1987,14 @@
   "param.peak_factor": "Limite di picco",
   "param.backtracking_steps": "Dimezzamenti del passo per iterazione",
   "param.min_improvement_db": "Miglioramento minimo (dB)",
-  "param.fit_samples": "Campioni per l’adattamento"
+  "param.fit_samples": "Campioni per l’adattamento",
+  "form.quickFirst.mps": "È selezionata prima la prova rapida ({quick} epoche): mostra che l’intero flusso funziona, ma i risultati non sono un benchmark. Puoi scegliere l’addestramento completo ({full} epoche) nelle impostazioni iniziali in qualsiasi momento. Dura di più, ma può usare la GPU Apple di questo Mac; la pagina dell’esecuzione mostra il tempo rimanente.",
+  "form.paMatch": "Questa esecuzione DPD deve avere gli stessi valori del suo modello PA ({values}). Usa questi valori oppure addestra un modello PA con i valori di questo modulo.",
+  "form.paMatch.apply": "Usa i valori del modello PA",
+  "form.paMatch.field": "Il modello PA è stato addestrato con {value}.",
+  "form.paRun.choose": "Scegli un modello PA per continuare. L’addestramento DPD richiede un’esecuzione PA completata sullo stesso dataset.",
+  "topbar.arena": "{count} valutazione Arena",
+  "state.disconnected.local": "Studio non risponde; riconnessione… Ultimo aggiornamento {time}. Un’esecuzione prosegue solo finché Studio è attivo. Se Studio è stato arrestato, anche questa esecuzione è terminata: riavvia Studio e apri l’URL mostrato.",
+  "status.lastKnown": "Ultimo stato noto: {status}",
+  "topbar.unreachable": "Studio non risponde"
 }

@@ -11,11 +11,11 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { api } from '@/api/client'
+import { api, ApiError } from '@/api/client'
 import { useDataset, useSubmitRun } from '@/api/hooks'
 import type { ExperimentConfigInput, RunView, ValidationReport } from '@/api/types'
 import type { components } from '@/api/schema'
-import { t } from '@/i18n'
+import { message, t } from '@/i18n'
 import { Reveal } from '@/components/Reveal'
 import { ErrorState } from '@/components/StateBlock'
 
@@ -232,9 +232,9 @@ export function MeasurementDialog({ run, onClose }: { run: RunView; onClose: () 
               <TextField fullWidth multiline minRows={2} label={t('run.measure.notes')} value={form.notes} onChange={set('notes')} />
             </Grid>
           </Grid>
-          {uploadError != null && <ErrorState error={uploadError} />}
+          <Reveal on={uploadError}>{uploadError != null && <ErrorState error={uploadError} />}</Reveal>
           <Reveal on={mock}>{mock && <Alert severity="warning">{t('run.measure.mockFound')}</Alert>}</Reveal>
-          {submit.isError && <ErrorState error={submit.error} />}
+          <Reveal on={submit.error}>{submit.isError && <ErrorState error={submit.error} lines={submit.error instanceof ApiError ? submit.error.details.map((d) => message(d.message)) : undefined} />}</Reveal>
         </Stack>
       </DialogContent>
       <DialogActions>

@@ -95,6 +95,6 @@ def job_counts(store):
 
 
 def local_status(app):
-    running, queued = job_counts(app.state.store)
+    (running, queued), (evaluating, waiting) = job_counts(app.state.store), app.state.arena.counts()
     return ServerStatus(mode='local', sampled_at=datetime.now(timezone.utc), workspaces=1,
-                        running_jobs=running, queued_jobs=queued, api=app.state.resources.snapshot())
+                        running_jobs=running + evaluating, queued_jobs=queued + waiting, api=app.state.resources.snapshot())

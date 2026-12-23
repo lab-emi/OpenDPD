@@ -18,10 +18,14 @@ export function Reveal({ on, children, ...props }: { on: unknown } & Omit<BoxPro
     const element = ref.current
     if (!on || !element) return
     element.focus({ preventScroll: true })
+    // the workflow strip of the signal and model pages stays below the top bar and covers its own height more
+    const strip = element.closest('[role="dialog"]') ? null : document.querySelector<HTMLElement>('[data-sticky-header]')
+    const covered = TOP + (strip?.offsetHeight ?? 0)
+    element.style.scrollMarginTop = `${covered}px`
     const { top } = element.getBoundingClientRect()
-    if (top < TOP || top > window.innerHeight * .6) {
+    if (top < covered || top > window.innerHeight * .6) {
       element.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     }
   }, [on])
-  return <Box {...props} ref={ref} tabIndex={-1} hidden={!children} sx={{ scrollMarginTop: TOP, outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 4, borderRadius: 1 }, '&[hidden]': { display: 'none' }, ...props.sx }}>{children}</Box>
+  return <Box {...props} ref={ref} tabIndex={-1} hidden={!children} sx={{ outline: 'none', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 4, borderRadius: 1 }, '&[hidden]': { display: 'none' }, ...props.sx }}>{children}</Box>
 }

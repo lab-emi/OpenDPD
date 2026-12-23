@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Spitze |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "simuliert",
-  "results.detail.chain.export": "u herunterladen",
+  "results.detail.chain.export": "{file} herunterladen",
   "results.detail.baselines": "Basislinien unter derselben Referenz",
   "results.detail.baselines.help": "Jede Spalte wird gegen dasselbe lineare Ziel reference_gain · x bewertet, mit demselben Profil und demselben gültigen Bereich. Nichts wird separat normalisiert, sodass Leistungsunterschiede sichtbar bleiben.",
   "results.detail.baselines.dpd": "Mit DPD (dieses Ergebnis)",
@@ -1987,5 +1987,14 @@
   "param.peak_factor": "Spitzenbegrenzung",
   "param.backtracking_steps": "Schritthalbierungen je Iteration",
   "param.min_improvement_db": "Mindestverbesserung (dB)",
-  "param.fit_samples": "Abtastwerte für die Anpassung"
+  "param.fit_samples": "Abtastwerte für die Anpassung",
+  "form.quickFirst.mps": "Zuerst ist „Schneller Probelauf“ ({quick} Epochen) gewählt: Er zeigt, dass der gesamte Ablauf funktioniert, seine Ergebnisse sind aber kein Benchmark. Das vollständige Training ({full} Epochen) ist jederzeit unter den Starteinstellungen wählbar. Es dauert länger, kann aber die Apple-GPU dieses Macs nutzen; die Seite des Laufs zeigt die Restzeit.",
+  "form.paMatch": "Dieser DPD-Lauf muss dieselben Werte wie sein PA-Modell haben ({values}). Übernehmen Sie diese Werte oder trainieren Sie ein PA-Modell mit den Werten dieses Formulars.",
+  "form.paMatch.apply": "Werte des PA-Modells übernehmen",
+  "form.paMatch.field": "Das PA-Modell wurde mit {value} trainiert.",
+  "form.paRun.choose": "Wählen Sie ein PA-Modell, um fortzufahren. Das DPD-Training benötigt einen erfolgreichen PA-Lauf auf demselben Datensatz.",
+  "topbar.arena": "{count} Arena-Auswertung",
+  "state.disconnected.local": "Studio antwortet nicht; Verbindung wird wiederhergestellt… Letzte Aktualisierung {time}. Ein Lauf wird nur fortgesetzt, solange Studio läuft. Wurde Studio beendet, ist auch dieser Lauf beendet: Starten Sie Studio erneut und öffnen Sie die ausgegebene URL.",
+  "status.lastKnown": "Zuletzt bekannt: {status}",
+  "topbar.unreachable": "Studio antwortet nicht"
 }

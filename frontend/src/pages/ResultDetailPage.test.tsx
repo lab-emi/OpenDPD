@@ -234,6 +234,8 @@ test('a measured result shows the attestation, the declared conditions, every ca
   const chain = screen.getByRole('region', { name: 'Signal chain' })
   expect(within(chain).queryByText('simulated')).not.toBeInTheDocument()
   expect(within(chain).getByText(/mock instrument adapter/)).toBeInTheDocument()
+  const files = within(chain).getAllByRole('link').map(link => link.textContent)
+  expect(files).toEqual(['Download played-signal', 'Download capture-with-dpd'])
   expect(screen.getByRole('region', { name: 'Baselines under the same reference' })).toHaveTextContent('Measured PA without DPD')
 })
 

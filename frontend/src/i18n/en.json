@@ -336,7 +336,7 @@
   "results.detail.chain.peak": "Peak |·|",
   "results.detail.chain.rms": "RMS",
   "results.detail.chain.simulated": "simulated",
-  "results.detail.chain.export": "Download u",
+  "results.detail.chain.export": "Download {file}",
   "results.detail.baselines": "Baselines under the same reference",
   "results.detail.baselines.help": "Every column is scored against the same linear target reference_gain · x, with the same profile and valid range. Nothing is normalised separately, so power differences stay visible.",
   "results.detail.baselines.dpd": "With DPD (this result)",
@@ -1987,5 +1987,14 @@
   "param.peak_factor": "Peak limit",
   "param.backtracking_steps": "Step halvings per iteration",
   "param.min_improvement_db": "Minimum improvement (dB)",
-  "param.fit_samples": "Fitting samples"
+  "param.fit_samples": "Fitting samples",
+  "form.quickFirst.mps": "Quick trial ({quick} epochs) is selected first: it shows that the whole workflow runs, but its results are not a benchmark. You can choose Full training ({full} epochs) under Starting settings at any time. It takes longer, but it can use the Apple GPU of this Mac; the run page shows the time left.",
+  "form.paMatch": "This DPD run must have the same values as its PA model ({values}). Use these values, or train a PA model with the values of this form.",
+  "form.paMatch.apply": "Use the values of the PA model",
+  "form.paMatch.field": "The PA model was trained with {value}.",
+  "form.paRun.choose": "Choose a PA model to continue. DPD training needs a succeeded PA run on the same dataset.",
+  "topbar.arena": "{count} Arena evaluation",
+  "state.disconnected.local": "Studio does not answer; reconnecting… Last update {time}. A run continues only while Studio is running. If Studio was stopped, this run has ended: start Studio again and open the URL that it prints.",
+  "status.lastKnown": "Last known: {status}",
+  "topbar.unreachable": "Studio does not answer"
 }

@@ -12,7 +12,7 @@ export const EXPERIMENT_TASKS = ['train_pa', 'evaluate_pa', 'train_dpd', 'run_dp
 export type ExperimentTask = (typeof EXPERIMENT_TASKS)[number]
 export const isExperimentTask = (value: string | null): value is ExperimentTask => EXPERIMENT_TASKS.includes(value as ExperimentTask)
 export const taskLabel = (task: string) => isExperimentTask(task) || task === 'evaluate_measured' ? t(`tasks.${task}`) : task.replaceAll('_', ' ')
-export const taskGroup = (task: string) => task === 'train_dpd' || task === 'run_dpd' ? 'dpd' : 'pa'
+export const taskGroup = (task: string) => task === 'train_dpd' || task === 'run_dpd' || task === 'evaluate_measured' ? 'dpd' : 'pa'
 
 export function ExperimentTasks({ active, dataset, version, compact = false }: { active?: string; dataset?: string; version?: string; compact?: boolean }) {
   const colors = useStudioColors()

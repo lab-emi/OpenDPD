@@ -155,7 +155,7 @@ function SignalChain({ result }: { result: EvaluationResult }) {
                     <>
                       {' '}
                       <DownloadLink href={artifactUrl(result.run_id, s.artifact_id)} download>
-                        {t('results.detail.chain.export')}
+                        {t('results.detail.chain.export', { file: s.artifact_id })}
                       </DownloadLink>
                     </>
                   )}

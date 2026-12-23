@@ -164,9 +164,15 @@ const templates = Object.keys(enMessages).filter((key) => /\{\w+\}/.test(key)).s
 })
 const uiText = new Map(Object.entries(en).map(([key, value]) => [value as string, key as MessageKey]))
 
-/** Presentation only: translate registered application prose, preserving unknown source text and numbers. */
-export function message(value: string | null | undefined): string {
-  if (!value) return ''
+/** pydantic prefixes the text of a ValueError raised in a validator ("Value error, Carrier 1: …"); the user does not need the class name. */
+const PYDANTIC_PREFIX = /^\s*(?:Value|Assertion) error, /
+
+export const plainMessage = (text: string) => text.replace(PYDANTIC_PREFIX, '').trim()
+
+/** Presentation only: translate registered application prose, preserving unknown source text and numbers. A {detail} is a message of its own. */
+export function message(source: string | null | undefined): string {
+  if (!source) return ''
+  const value = source.replace(PYDANTIC_PREFIX, '')
   const text = value.trim()
   if (text.length > 1024) return value
   const table = messages[current] ?? enMessages as Messages
@@ -176,7 +182,7 @@ export function message(value: string | null | undefined): string {
   for (const template of templates) {
     const match = template.pattern.exec(text)
     if (!match) continue
-    const vars = Object.fromEntries(template.names.map((name, i) => [name, match[i + 1]!]))
+    const vars = Object.fromEntries(template.names.map((name, i) => [name, name === 'detail' ? message(match[i + 1]) : match[i + 1]!]))
     return (table[template.key] ?? template.key).replace(/\{(\w+)\}/g, (_, name: string) => vars[name] ?? `{${name}}`)
   }
   // Inspection methods join a version identifier, a formula/finding and notes.

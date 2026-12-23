@@ -297,7 +297,7 @@ function Generator({ presets, catalog, catalogProblem, saved }: { presets: Gener
         {family === 'nr' && catalogProblem && <Alert severity="warning" data-testid="nrtm-catalog-problem" role="status" action={<Button color="inherit" size="small" disabled={catalogProblem.fetching} onClick={catalogProblem.retry}>{t('state.error.retry')}</Button>}>{t('nrtm.catalogUnavailable')}</Alert>}
         <PresetMatrix key={family} presets={presets.filter(p => p.family === family)} selected={selected} disabled={working} toggle={toggle} />
       </>}
-      <Typography variant="caption" color="text.secondary">{t(config.nr_test_model ? 'nrtm.scopeHelp' : 'generator.scopeHelp')}</Typography>
+      <Typography variant="caption" color="text.secondary">{t((configs[activeId] ? tmConfig : family === 'nr' && !!catalog) ? 'nrtm.scopeHelp' : 'generator.scopeHelp')}</Typography>
       <Stack direction="row" useFlexGap role="group" sx={{ gap: .75, flexWrap: 'wrap' }} aria-label={t('generator.selectedPresets')}>
         {selected.map(id => <Chip key={id} label={labelOf(id)} color={activeId === id ? 'primary' : 'default'} variant={activeId === id ? 'filled' : 'outlined'} onClick={() => activate(id)} onDelete={() => remove(id)} data-testid={'selected-preset-' + id}
           {...(tm.causes[id] ? { icon: <WarningAmberIcon titleAccess={t(`nrtm.draftChip.${tm.causes[id].cause}`)} />, title: t(`nrtm.draftChip.${tm.causes[id].cause}`), 'data-draft': 'true', 'data-cause': tm.causes[id].cause } : {})}

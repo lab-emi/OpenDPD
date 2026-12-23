@@ -160,6 +160,25 @@ test('without CUDA the quick trial comes first, says why, and full training is o
   await waitFor(() => expect(calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body).toMatchObject({ config: { recipe_id: 'pa-gru-research-v1', training: { epochs: 150 } } }))
 })
 
+test('on a Mac full training is not said to take hours while the Apple GPU is chosen', async () => {
+  const mps = { device: 'mps', detected: true, count: 1, tested_models: ['gru'], recommended_models: ['gru'] }
+  mockApi({
+    'GET /api/v1/recipes': () => [fullRecipe, recipe],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => ({ ...caps, devices: [caps.devices[0]!, mps] }),
+    'GET /api/v1/runs': () => [],
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new', path: '/experiments/new' })
+  expect(await screen.findByText(/^Quick trial \(3 epochs\) is selected first.*Full training \(150 epochs\).*Apple GPU.*time left/)).toBeVisible()
+  expect(screen.queryByText(/hours/)).not.toBeInTheDocument()
+  await continueStep()
+  await userEvent.click(screen.getByRole('combobox', { name: 'Device' }))
+  await userEvent.click(screen.getByRole('option', { name: 'cpu' }))
+  expect(screen.getByText(/may take hours here/)).toBeVisible()
+})
+
 test('with CUDA full training stays first', async () => {
   mockApi({
     'GET /api/v1/recipes': () => [fullRecipe, recipe],
@@ -190,6 +209,39 @@ test.each([[50, 'Quick trial'], [200, 'Full training']])('without CUDA a DPD sta
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent(expected))
   await screen.findByText('Configuration is valid')
   expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent(expected)
+})
+
+test('full DPD training on a quick-trial PA says what differs and takes the values of the PA model in one click', async () => {
+  const [full, quick] = [fullRecipe, recipe].map((r) => ({ ...r, task: 'train_dpd', recipe_id: r.recipe_id.replace('pa-', 'dpd-') }))
+  const { calls } = mockApi({
+    'GET /api/v1/recipes': () => [full, quick],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => caps,
+    'GET /api/v1/runs': () => [{ ...runQueued.data, run_id: 'pa-ready', name: 'Ready PA', task: 'train_pa', status: 'succeeded', dataset_id: datasetMock.data.dataset_id }],
+    'GET /api/v1/runs/pa-ready/config': () => ({ task: 'train_pa', model: recipe.model, dataset: { id: datasetMock.data.dataset_id }, training: recipe.training, execution: { device: 'cpu' } }),
+    'POST /api/v1/experiments/validate': (_url, init) => {
+      const { seed, frame_length } = (JSON.parse(String(init.body)) as { config: { training: { seed: number; frame_length: number } } }).config.training
+      const ok = seed === 0 && frame_length === 50
+      return { ok, warnings: [], resolved: null, errors: ok ? [] : [{ field: 'training', message: 'the legacy checkpoint convention requires the DPD run to use the same seed and frame_length as its PA surrogate (PA: seed=0, frame_length=50)',
+        hint: "set training.seed=0 and training.frame_length=50, or train a PA surrogate with this run's seed and frame_length" }] }
+    },
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new?task=train_dpd&paRun=pa-ready', path: '/experiments/new' })
+  await screen.findByText('Configuration is valid')
+  await userEvent.click(screen.getByRole('combobox', { name: 'Starting settings' }))
+  await userEvent.click(screen.getByRole('option', { name: 'Full training' }))
+  await screen.findByTestId('pa-values')
+  await continueStep()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  expect(screen.getByTestId('pa-values')).toHaveTextContent('must have the same values as its PA model (Seed: 0 · Frame length: 50)')
+  expect(screen.getByLabelText('Frame length')).toHaveAccessibleDescription('The PA model was trained with 50.')
+  expect(screen.getByLabelText('Seed')).toBeValid()
+  expect(screen.queryByText(/training\.seed|frame_length/)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Use the values of the PA model' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+  expect(screen.queryByTestId('pa-values')).not.toBeInTheDocument()
+  expect(calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body).toMatchObject({ config: { recipe_id: 'dpd-gru-research-v1', training: { epochs: 150, seed: 0, frame_length: 50 } } })
 })
 
 const multiGpuCaps = { ...caps, devices: [caps.devices[0]!, {
@@ -669,10 +721,18 @@ test('DPD training requires a PA model and only offers DPD starting settings', a
     'GET /api/v1/datasets': () => [datasetMock.data],
     'GET /api/v1/system/capabilities': () => caps,
     'GET /api/v1/runs': () => [{ ...runQueued.data, run_id: 'pa-ready', name: 'Ready PA', task: 'train_pa', status: 'succeeded', dataset_id: datasetMock.data.dataset_id }],
-    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+    'POST /api/v1/experiments/validate': (_url, init) => {
+      const { config } = JSON.parse(String(init.body)) as { config: { pa_reference?: object } }
+      const message = config.pa_reference ? null : 'Value error, train_dpd requires pa_reference (a compatible PA surrogate run)'
+      return { ok: !message, errors: message ? [{ field: 'config', message, hint: null }] : [], warnings: [], resolved: null }
+    },
   })
   renderWithProviders(<NewExperimentPage />, { route: '/experiments/new?task=train_dpd' })
-  await screen.findByText('Configuration is valid')
+  await waitFor(() => expect(calls.some((call) => call.path === '/api/v1/experiments/validate')).toBe(true))
+  await waitFor(() => expect(screen.queryByText('Checking configuration…')).not.toBeInTheDocument())
+  expect(screen.getByRole('combobox', { name: /^Trained PA model/ })).toHaveAccessibleDescription(/^Choose a PA model to continue/)
+  expect(screen.queryByText('Fix the following before submitting')).not.toBeInTheDocument()
+  expect(screen.queryByText(/pa_reference/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
   await userEvent.click(screen.getByRole('combobox', { name: /^Trained PA model/ }))
   await userEvent.click(screen.getByRole('option', { name: 'Ready PA' }))

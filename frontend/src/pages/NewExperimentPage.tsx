@@ -248,7 +248,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
   // user chooses one; later refetches must never overwrite that explicit choice.
   const devices = deviceOptions(caps.data?.devices ?? [{ device: 'cpu', detected: true, count: 1, tested_models: [], instances: [] }])
   const paRunId = edits.paRunId || params.get('paRun') || ''
-  // Full training takes hours on a CPU, so without CUDA the quick trial of the same model comes first; the user can choose either. A DPD run must
+  // Full training can take hours on a CPU, so without CUDA the quick trial of the same model comes first; the user can choose either. A DPD run must
   // have the frame length of its PA run, so a PA model from full training keeps full training here.
   const paTraining = useRunConfig(paRunId, task === 'train_dpd' && !!paRunId).data?.training
   const noCuda = !!caps.data && !devices.some(d => d.device === 'cuda' && d.detected)
@@ -272,8 +272,9 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
   const leastSquares = model?.training_method === 'least_squares'
   const polynomialPA = (task === 'train_pa' || task === 'evaluate_pa') && leastSquares
   const paModel = task === 'run_dpd' ? source.data?.pa_reference?.model?.key : paRuns.find(r => r.run_id === paRunId)?.model_key
+  const recommended = recommendedDevice(devices, [modelKey, paModel])
   if (polynomialPA) form.device = 'cpu'
-  else form.device ||= recommendedDevice(devices, [modelKey, paModel])
+  else form.device ||= recommended
   const architectureRecipes = task === 'train_pa' ? taskRecipes.filter(r =>
     (models.data?.find(m => m.key === r.model.key)?.training_method === 'least_squares') === !!leastSquares) : taskRecipes
   const fullRecipe = taskRecipes.find(r => quickOf(r)?.recipe_id === recipe?.recipe_id)
@@ -331,6 +332,14 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
 
   const issuesFor = (key: keyof FormState): ConfigIssue[] => (report?.errors ?? []).filter((e) => FIELD_MAP[e.field] === key)
   const errorText = (key: keyof FormState) => issuesFor(key).map((e) => (e.hint ? `${message(e.message)} (${message(e.hint)})` : message(e.message))).join(' ')
+  // The service refuses a DPD run whose seed or frame length differs from its PA run, in the words of the configuration; the form says it in its own.
+  const paValues: Partial<Record<keyof FormState, number>> | null = !imported && task === 'train_dpd' && paTraining?.frame_length !== undefined && report?.errors.some((e) => e.field === 'training')
+    ? { ...(config?.pa_reference?.seed_policy === 'fixed_surrogate' ? {} : { seed: paTraining.seed ?? 0 }), frameLength: paTraining.frame_length } : null
+  const paDiffers = (key: keyof FormState) => paValues?.[key] !== undefined && paValues[key] !== (key === 'seed' ? config?.training?.seed : config?.training?.frame_length)
+  const paText = (key: keyof FormState) => paDiffers(key) ? t('form.paMatch.field', { value: paValues![key]! }) : ''
+  // Until a PA model is chosen, the field asks for it; the missing reference is no error of the user yet.
+  const needsPA = !imported && task === 'train_dpd' && !form.paRunId
+  const errors = (report?.errors ?? []).filter((e) => !(paValues && e.field === 'training') && !(needsPA && e.field === 'config' && e.message.includes('requires pa_reference')))
   const paramIssues = (name: string) => (report?.errors ?? []).filter((e) => e.field === `model.parameters.${name}`)
   const set = (key: keyof FormState) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, [key]: e.target.value }))
   const setParam = (name: string) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, params: { ...f.params, [name]: e.target.value } }))
@@ -411,9 +420,13 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
           {checking ? t('form.validating') : report?.ok ? t('form.valid') : ''}
         </Typography>
       </Stack>
+      {paValues && <Alert severity="error" data-testid="pa-values">
+        <Typography variant="body2">{t('form.paMatch', { values: Object.entries(paValues).map(([key, value]) => `${t(FIELD_LABEL[key as keyof FormState]!)}: ${value}`).join(' · ') })}</Typography>
+        <Button color="inherit" variant="outlined" size="small" sx={{ mt: 1 }} onClick={() => setEdits((old) => ({ ...old, ...Object.fromEntries(Object.entries(paValues).map(([key, value]) => [key, String(value)])) }))}>{t('form.paMatch.apply')}</Button>
+      </Alert>}
       {modelKey === 'ilc_dpd' && <Alert severity="info"><Typography>{t('ilc.help')}</Typography><Typography variant="body2" sx={{ mt: 1 }}>{t('ilc.defaults')}</Typography></Alert>}
       {loadedHere && !imported && <Alert severity="info" action={<Button color="inherit" size="small" onClick={startOver}>{t('form.loaded.discard')}</Button>} data-testid="loaded-banner">{t('form.loaded', { source: loadedHere.source })}</Alert>}
-      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe && !base ? t('form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
+      {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe && !base ? t(recommended === 'mps' && form.device === 'mps' ? 'form.quickFirst.mps' : 'form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
       {jsonOpen && <JsonConfigDialog config={config} onClose={() => setJsonOpen(false)} onApply={(edited, label) => { setImportedFile({ config: edited, source: label }); setJsonOpen(false); setStep(0); setConfirmed({}) }} />}
       {imported && (
         <Alert severity="info" action={<>
@@ -497,7 +510,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
           )}
           {(task === 'train_dpd' || task === 'run_dpd') && (
             <Grid size={{ xs: 12, md: 6 }}>
-              <TextField select fullWidth required={task === 'train_dpd'} label={t(task === 'run_dpd' ? 'testing.surrogate' : 'form.paRun')} value={form.paRunId} onChange={set('paRunId')} slotProps={task === 'run_dpd' ? { select: { displayEmpty: true }, inputLabel: { shrink: true } } : undefined} error={issuesFor('paRunId').length > 0} helperText={errorText('paRunId') || (task === 'run_dpd' ? t('testing.surrogate.help') : paRuns.length === 0 ? t('form.paRun.none') : t('form.paRun.help'))}>
+              <TextField select fullWidth required={task === 'train_dpd'} label={t(task === 'run_dpd' ? 'testing.surrogate' : 'form.paRun')} value={form.paRunId} onChange={set('paRunId')} slotProps={task === 'run_dpd' ? { select: { displayEmpty: true }, inputLabel: { shrink: true } } : undefined} error={issuesFor('paRunId').length > 0} helperText={errorText('paRunId') || (task === 'run_dpd' ? t('testing.surrogate.help') : paRuns.length === 0 ? t('form.paRun.none') : t(needsPA ? 'form.paRun.choose' : 'form.paRun.help'))}>
                 {task === 'run_dpd' && <MenuItem value="">{t('testing.trainingSurrogate')}</MenuItem>}
                 {paRuns.map((r) => (
                   <MenuItem key={r.run_id} value={r.run_id}>
@@ -528,7 +541,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
             </TextField>
           </Grid>
           {!testing && !leastSquares && <Grid size={{ xs: 6, md: 4 }}>
-            <TextField fullWidth type="number" label={t('form.seed')} value={form.seed} onChange={set('seed')} placeholder={String(recipe?.training.seed ?? 0)} slotProps={{ inputLabel: { shrink: true } }} error={issuesFor('seed').length > 0} helperText={errorText('seed') || ' '} />
+            <TextField fullWidth type="number" label={t('form.seed')} value={form.seed} onChange={set('seed')} placeholder={String(recipe?.training.seed ?? 0)} slotProps={{ inputLabel: { shrink: true } }} error={issuesFor('seed').length > 0 || paDiffers('seed')} helperText={errorText('seed') || paText('seed') || ' '} />
           </Grid>}
           </>}
           <Grid size={{ xs: 12, md: testing || leastSquares || imported ? 6 : 4 }}>
@@ -548,7 +561,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
               ] as const
             ).map(([key, label, placeholder]) => (
               <Grid key={key} size={{ xs: 6, md: 4 }}>
-                <TextField fullWidth type="number" label={t(label)} value={form[key]} onChange={set(key)} placeholder={placeholder === undefined ? '' : String(placeholder)} error={issuesFor(key).length > 0} helperText={errorText(key) || ' '} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: key === 'learningRate' ? 'any' : 1 } }} />
+                <TextField fullWidth type="number" label={t(label)} value={form[key]} onChange={set(key)} placeholder={placeholder === undefined ? '' : String(placeholder)} error={issuesFor(key).length > 0 || paDiffers(key)} helperText={errorText(key) || paText(key) || ' '} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: key === 'learningRate' ? 'any' : 1 } }} />
               </Grid>
             ))}
             {!leastSquares && <>
@@ -649,11 +662,11 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
         setValidated(null)
         setValidationAttempt((attempt) => attempt + 1)
       }} />}
-      {report && !report.ok && (
+      {errors.length > 0 && (
         <Alert severity="error" role="alert">
           <AlertTitle>{t('form.errors')}</AlertTitle>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {report.errors.map((e, i) => (
+            {errors.map((e, i) => (
               <li key={`${e.field}-${i}`}>
                 <IssueField field={e.field} />: {message(e.message)}
                 {e.hint ? ` — ${message(e.hint)}` : ''}
