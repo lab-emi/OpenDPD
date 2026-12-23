@@ -74,6 +74,8 @@ Quick trial defaults to **10 epochs** and full training to **150 epochs**. Plots
 
 The best checkpoint of the finished epochs is kept, including the epoch that had just been computed. **Download checkpoint** on the run's Overview saves it, and the Artifacts tab lists it as `checkpoint-best` with the epoch logs. The file is a PyTorch `state_dict` inside `runs/<run id>/save/` in the workspace. A cancelled run has no test result, and Studio does not offer it as the PA model of a DPD run or as a starting point for training: use **Re-run with this configuration** for that. A run cancelled during its first epoch has no checkpoint.
 
+Stopping Studio while a run is active ends that run in the same way; its status is then **interrupted**.
+
 ## 5. Keep and compare the results
 
 - **Run detail:** inspect metrics, logs, artifacts and the resolved configuration. Reloading the page does not submit another run.
@@ -101,7 +103,7 @@ Select a light, dark or system theme in **Settings**. The layout adapts to the w
 | `--window` | Require a native window and report why it cannot start. |
 | `--no-browser` | Print the local session URL for a headless or SSH session. |
 
-A second launch for the same active workspace opens the existing instance. Close Studio or press Ctrl+C to stop the launcher; active workers trigger a confirmation before shutdown.
+A second launch for the same active workspace opens the existing instance. Close Studio or press Ctrl+C to stop the launcher; closing the window asks for confirmation while a run is active, Ctrl+C does not. Workers are stopped in both cases, also when a run page is still open in a browser.
 
 The native window uses the operating system's web view. Run `opendpd doctor` for backend diagnostics; on Linux a WebKit2GTK installation may need `python3-gi gir1.2-webkit2-4.1`, or use the Qt backend installed by default on Linux. Consult the [support matrix](../releases/support-matrix.md) for verified platforms.
 

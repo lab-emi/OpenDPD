@@ -6,6 +6,11 @@ separately in docs/baseline/.
 """
 
 import json
+import os
+import re
+import signal
+import subprocess
+import sys
 import time
 from urllib.parse import urlsplit
 
@@ -88,5 +93,59 @@ def test_window_shutdown_drains_live_events_and_stops_worker_before_unlocking(tm
         if stream is not None:
             stream.__exit__(None, None, None)
         client.close()
+        if worker and is_same_process(worker["pid"], worker["create_time"]):
+            kill_tree(worker["pid"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a console Ctrl+C cannot be sent to one child process on Windows")
+@pytest.mark.parametrize("interrupts", [1, 2])
+def test_ctrl_c_with_an_open_run_page_stops_studio_and_its_worker(tmp_path, interrupts):
+    workspace = tmp_path / "workspace"
+    log = tmp_path / "studio.log"
+    environment = dict(os.environ, PYTHONUNBUFFERED="1")
+    with log.open("w") as output:
+        studio = subprocess.Popen([sys.executable, "-m", "opendpd.commands", "gui", "--workspace", str(workspace),
+                                   "--no-browser"], stdout=output, stderr=subprocess.STDOUT, env=environment)
+    worker = None
+
+    def wait(check, timeout=40):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if value := check():
+                return value
+            time.sleep(0.05)
+        pytest.fail("condition not met in time:\n" + log.read_text())
+
+    try:
+        with httpx.Client(follow_redirects=True, timeout=10) as client:
+            url = wait(lambda: re.search(r"http://\S+/bootstrap\?token=\S+", log.read_text())).group()
+            parts = urlsplit(url)
+            api = f"{parts.scheme}://{parts.netloc}/api/v1"
+            client.get(url)
+            client.headers[CSRF_HEADER] = client.get(api + "/session").json()["csrf_token"]
+            client.post(api + "/datasets/import-builtin", json={"name": "DPA_200MHz"})
+            config = instantiate("pa-gru-smoke-v1", "dpa-200mhz")
+            config = config.model_copy(update={"training": config.training.model_copy(update={"epochs": 3000})})
+            run_id = client.post(api + "/runs", json={"config": json.loads(config.model_dump_json())}).json()["run_id"]
+            record = wait(lambda: (r := client.get(f"{api}/runs/{run_id}").json()).get("progress_epoch") and r)
+            worker = record["worker"]
+            with client.stream("GET", f"{api}/runs/{run_id}/events") as events:
+                lines = events.iter_lines()          # referenced until the end: a dropped iterator closes the stream
+                assert next(lines).startswith("id:")
+                requested = time.monotonic()
+                for _ in range(interrupts):
+                    studio.send_signal(signal.SIGINT)
+                    time.sleep(0.3)
+                assert studio.wait(timeout=20) == 0, log.read_text()
+                assert time.monotonic() - requested < 15
+        assert not is_same_process(worker["pid"], worker["create_time"])
+        record = json.loads((workspace / "runs" / run_id / "run.json").read_text())
+        assert record["status"] == "interrupted" and "shut down" in record["status_reason"]
+        assert not (workspace / LOCK_FILE).exists()
+        assert "Traceback" not in log.read_text() and "Cancel " not in log.read_text()
+    finally:
+        if studio.poll() is None:
+            studio.kill()
+            studio.wait(timeout=10)
         if worker and is_same_process(worker["pid"], worker["create_time"]):
             kill_tree(worker["pid"])

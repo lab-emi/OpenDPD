@@ -843,8 +843,9 @@ async def events_stream(run_id: str, request: Request, after: int = Query(0, ge=
     async def generate():
         nonlocal cursor
         idle = 0.0
+        stopping = getattr(request.app.state, "stopping", lambda: False)    # set by the server that owns the app
         while True:
-            if await request.is_disconnected():
+            if stopping() or await request.is_disconnected():
                 return
             events = await asyncio.to_thread(store.events_after, run_id, cursor, 500)
             for e in events:
