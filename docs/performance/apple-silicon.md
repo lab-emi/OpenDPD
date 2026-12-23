@@ -24,11 +24,36 @@ They replace `forward` on a built network (`opendpd/runtime/device_adapters.py`)
 
 **Accuracy.** Outputs and all gradients agree with a double-precision CPU reference to a relative error of at most 2e-6 for the shapes in `tests/unit/test_metal_rnn.py`; the single-precision CPU implementation reaches 2e-7 to 5e-6 on the same cases. One training epoch on the GPU and on the CPU, from the same seed, gives the same validation NMSE to 0.001 dB (`tests/test_device_pipeline.py`). The results are not bit-identical, and over many epochs the training trajectories drift apart, as they do between any two devices. Published benchmarks and the DPD Arena keep the device that their protocol names.
 
+A DeltaGRU with thresholds can differ more, because a rounding error may decide whether a change exceeds the threshold. On 256 random sequences of 2,560 samples, a `deltagru` on the CPU differed from the double-precision reference by up to 4e-3 in four sequences. The Metal kernel stayed within 2e-7 in all of them.
+
 **Repeatability.** Two runs with the same seed on the same Mac are bit-identical, also under `--re_level hard`.
 
 ## Measurements
 
-The figures of this section are added with the final measurement.
+Measured on 2026-12-23 on an M6 (12 CPU cores, 32 GB) with macOS 27.3, Python 3.12 and PyTorch 2.16.0. Every number is the fastest of several runs; other programs kept the load average between 3.5 and 8. The CPU used two threads. One to twelve threads changed its times by about 15 % at most.
+
+**Training half of one epoch**: `DPA_200MHz`, frames of 200 samples with stride 16, batch size 16, through the normal training pipeline.
+
+| Model | OpenDPD 2.4.3 on MPS | CPU | MPS now | Against 2.4.3 on MPS | Against the CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PA `tres_gru`, 27 units | 3.24 s | 0.61 s | 0.076 s | 43× | 8× |
+| DPD `tres_gru`, 15 units | 5.62 s | 1.26 s | 0.104 s | 54× | 12× |
+| DPD `tres_deltagru`, 15 units | 6.40 s | 2.14 s | 0.108 s | 59× | 20× |
+
+**Inference on segments of 2,560 samples**, 15 units, with the transfer in both directions.
+
+| Model | 15 segments: CPU | MPS | Ratio | 64 segments: CPU | MPS | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `gru` | 13.4 ms | 1.3 ms | 11× | 32.9 ms | 1.6 ms | 21× |
+| `tres_gru` | 13.8 ms | 1.5 ms | 9× | 29.3 ms | 2.1 ms | 14× |
+| `tres_deltagru` | 64.3 ms | 1.6 ms | 40× | 89.9 ms | 2.3 ms | 40× |
+| `deltagru` | 65.4 ms | 1.6 ms | 42× | 90.6 ms | 2.1 ms | 43× |
+| `tcn` | 3.5 ms | 0.6 ms | 6× | 14.0 ms | 1.8 ms | 8× |
+| `lstm` | 20.3 ms | 10.5 ms | 2× | 43.8 ms | 13.2 ms | 3× |
+
+`lstm` uses PyTorch's own Metal kernel, not one of OpenDPD's.
+
+**One sequence of 98,304 samples** leaves nothing to compute in parallel, yet the GPU is still faster: 37 ms against 240 ms for `gru`, 46 ms against 1.97 s for `tres_deltagru`, 203 ms against 221 ms for `lstm`.
 
 Run the comparison on your own machine:
 
