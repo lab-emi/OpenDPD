@@ -332,6 +332,12 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
 
   const issuesFor = (key: keyof FormState): ConfigIssue[] => (report?.errors ?? []).filter((e) => FIELD_MAP[e.field] === key)
   const errorText = (key: keyof FormState) => issuesFor(key).map((e) => (e.hint ? `${message(e.message)} (${message(e.hint)})` : message(e.message))).join(' ')
+  // The service refuses a DPD run whose seed or frame length differs from its PA run, in the words of the configuration; the form says it in its own.
+  const paValues: Partial<Record<keyof FormState, number>> | null = !imported && task === 'train_dpd' && paTraining?.frame_length !== undefined && report?.errors.some((e) => e.field === 'training')
+    ? { ...(config?.pa_reference?.seed_policy === 'fixed_surrogate' ? {} : { seed: paTraining.seed ?? 0 }), frameLength: paTraining.frame_length } : null
+  const paDiffers = (key: keyof FormState) => paValues?.[key] !== undefined && paValues[key] !== (key === 'seed' ? config?.training?.seed : config?.training?.frame_length)
+  const paText = (key: keyof FormState) => paDiffers(key) ? t('form.paMatch.field', { value: paValues![key]! }) : ''
+  const errors = (report?.errors ?? []).filter((e) => !(paValues && e.field === 'training'))
   const paramIssues = (name: string) => (report?.errors ?? []).filter((e) => e.field === `model.parameters.${name}`)
   const set = (key: keyof FormState) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, [key]: e.target.value }))
   const setParam = (name: string) => (e: { target: { value: string } }) => setEdits((f) => ({ ...f, params: { ...f.params, [name]: e.target.value } }))
@@ -412,6 +418,9 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
           {checking ? t('form.validating') : report?.ok ? t('form.valid') : ''}
         </Typography>
       </Stack>
+      {paValues && <Alert severity="error" data-testid="pa-values" action={<Button color="inherit" size="small" sx={{ flexShrink: 0 }} onClick={() => setEdits((old) => ({ ...old, ...Object.fromEntries(Object.entries(paValues).map(([key, value]) => [key, String(value)])) }))}>{t('form.paMatch.apply')}</Button>}>
+        {t('form.paMatch', { values: Object.entries(paValues).map(([key, value]) => `${t(FIELD_LABEL[key as keyof FormState]!)}: ${value}`).join(' · ') })}
+      </Alert>}
       {modelKey === 'ilc_dpd' && <Alert severity="info"><Typography>{t('ilc.help')}</Typography><Typography variant="body2" sx={{ mt: 1 }}>{t('ilc.defaults')}</Typography></Alert>}
       {loadedHere && !imported && <Alert severity="info" action={<Button color="inherit" size="small" onClick={startOver}>{t('form.loaded.discard')}</Button>} data-testid="loaded-banner">{t('form.loaded', { source: loadedHere.source })}</Alert>}
       {recipe?.purpose === 'smoke' && !imported && <Alert severity="info">{noCuda && fullRecipe && !base ? t(recommended === 'mps' && form.device === 'mps' ? 'form.quickFirst.mps' : 'form.quickFirst', { full: fullRecipe.training.epochs, quick: recipe.training.epochs }) : t('form.smokeBanner')}</Alert>}
@@ -529,7 +538,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
             </TextField>
           </Grid>
           {!testing && !leastSquares && <Grid size={{ xs: 6, md: 4 }}>
-            <TextField fullWidth type="number" label={t('form.seed')} value={form.seed} onChange={set('seed')} placeholder={String(recipe?.training.seed ?? 0)} slotProps={{ inputLabel: { shrink: true } }} error={issuesFor('seed').length > 0} helperText={errorText('seed') || ' '} />
+            <TextField fullWidth type="number" label={t('form.seed')} value={form.seed} onChange={set('seed')} placeholder={String(recipe?.training.seed ?? 0)} slotProps={{ inputLabel: { shrink: true } }} error={issuesFor('seed').length > 0 || paDiffers('seed')} helperText={errorText('seed') || paText('seed') || ' '} />
           </Grid>}
           </>}
           <Grid size={{ xs: 12, md: testing || leastSquares || imported ? 6 : 4 }}>
@@ -549,7 +558,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
               ] as const
             ).map(([key, label, placeholder]) => (
               <Grid key={key} size={{ xs: 6, md: 4 }}>
-                <TextField fullWidth type="number" label={t(label)} value={form[key]} onChange={set(key)} placeholder={placeholder === undefined ? '' : String(placeholder)} error={issuesFor(key).length > 0} helperText={errorText(key) || ' '} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: key === 'learningRate' ? 'any' : 1 } }} />
+                <TextField fullWidth type="number" label={t(label)} value={form[key]} onChange={set(key)} placeholder={placeholder === undefined ? '' : String(placeholder)} error={issuesFor(key).length > 0 || paDiffers(key)} helperText={errorText(key) || paText(key) || ' '} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: key === 'learningRate' ? 'any' : 1 } }} />
               </Grid>
             ))}
             {!leastSquares && <>
@@ -650,11 +659,11 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
         setValidated(null)
         setValidationAttempt((attempt) => attempt + 1)
       }} />}
-      {report && !report.ok && (
+      {errors.length > 0 && (
         <Alert severity="error" role="alert">
           <AlertTitle>{t('form.errors')}</AlertTitle>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {report.errors.map((e, i) => (
+            {errors.map((e, i) => (
               <li key={`${e.field}-${i}`}>
                 <IssueField field={e.field} />: {message(e.message)}
                 {e.hint ? ` — ${message(e.hint)}` : ''}

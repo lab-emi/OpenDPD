@@ -211,6 +211,39 @@ test.each([[50, 'Quick trial'], [200, 'Full training']])('without CUDA a DPD sta
   expect(screen.getByRole('combobox', { name: 'Starting settings' })).toHaveTextContent(expected)
 })
 
+test('full DPD training on a quick-trial PA says what differs and takes the values of the PA model in one click', async () => {
+  const [full, quick] = [fullRecipe, recipe].map((r) => ({ ...r, task: 'train_dpd', recipe_id: r.recipe_id.replace('pa-', 'dpd-') }))
+  const { calls } = mockApi({
+    'GET /api/v1/recipes': () => [full, quick],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/models': () => [model],
+    'GET /api/v1/system/capabilities': () => caps,
+    'GET /api/v1/runs': () => [{ ...runQueued.data, run_id: 'pa-ready', name: 'Ready PA', task: 'train_pa', status: 'succeeded', dataset_id: datasetMock.data.dataset_id }],
+    'GET /api/v1/runs/pa-ready/config': () => ({ task: 'train_pa', model: recipe.model, dataset: { id: datasetMock.data.dataset_id }, training: recipe.training, execution: { device: 'cpu' } }),
+    'POST /api/v1/experiments/validate': (_url, init) => {
+      const { seed, frame_length } = (JSON.parse(String(init.body)) as { config: { training: { seed: number; frame_length: number } } }).config.training
+      const ok = seed === 0 && frame_length === 50
+      return { ok, warnings: [], resolved: null, errors: ok ? [] : [{ field: 'training', message: 'the legacy checkpoint convention requires the DPD run to use the same seed and frame_length as its PA surrogate (PA: seed=0, frame_length=50)',
+        hint: "set training.seed=0 and training.frame_length=50, or train a PA surrogate with this run's seed and frame_length" }] }
+    },
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new?task=train_dpd&paRun=pa-ready', path: '/experiments/new' })
+  await screen.findByText('Configuration is valid')
+  await userEvent.click(screen.getByRole('combobox', { name: 'Starting settings' }))
+  await userEvent.click(screen.getByRole('option', { name: 'Full training' }))
+  await screen.findByTestId('pa-values')
+  await continueStep()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+  expect(screen.getByTestId('pa-values')).toHaveTextContent('must have the same values as its PA model (Seed: 0 · Frame length: 50)')
+  expect(screen.getByLabelText('Frame length')).toHaveAccessibleDescription('The PA model was trained with 50.')
+  expect(screen.getByLabelText('Seed')).toBeValid()
+  expect(screen.queryByText(/training\.seed|frame_length/)).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Use the values of the PA model' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+  expect(screen.queryByTestId('pa-values')).not.toBeInTheDocument()
+  expect(calls.filter((c) => c.path === '/api/v1/experiments/validate').at(-1)?.body).toMatchObject({ config: { recipe_id: 'dpd-gru-research-v1', training: { epochs: 150, seed: 0, frame_length: 50 } } })
+})
+
 const multiGpuCaps = { ...caps, devices: [caps.devices[0]!, {
   device: 'cuda', detected: true, count: 3, tested_models: ['gru'],
   instances: [{ index: 0, name: 'RTX 4090' }, { index: 1, name: 'RTX 3090' }, { index: 2, name: 'RTX 4090' }],

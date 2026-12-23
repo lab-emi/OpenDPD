@@ -1988,5 +1988,8 @@
   "param.backtracking_steps": "반복당 단계 절반 축소 횟수",
   "param.min_improvement_db": "최소 개선량(dB)",
   "param.fit_samples": "적합 샘플 수",
-  "form.quickFirst.mps": "빠른 시험 실행({quick} 에포크)을 먼저 선택했습니다. 전체 과정이 동작하는지 확인하는 용도이며 결과는 벤치마크가 아닙니다. 전체 학습({full} 에포크)은 시작 설정에서 언제든지 선택할 수 있습니다. 시간이 더 걸리지만 이 Mac의 Apple GPU를 사용할 수 있으며, 실행 페이지에 남은 시간이 표시됩니다."
+  "form.quickFirst.mps": "빠른 시험 실행({quick} 에포크)을 먼저 선택했습니다. 전체 과정이 동작하는지 확인하는 용도이며 결과는 벤치마크가 아닙니다. 전체 학습({full} 에포크)은 시작 설정에서 언제든지 선택할 수 있습니다. 시간이 더 걸리지만 이 Mac의 Apple GPU를 사용할 수 있으며, 실행 페이지에 남은 시간이 표시됩니다.",
+  "form.paMatch": "이 DPD 실행은 해당 PA 모델과 같은 값({values})을 사용해야 합니다. 이 값을 사용하거나 이 양식의 값으로 PA 모델을 학습하세요.",
+  "form.paMatch.apply": "PA 모델의 값 사용",
+  "form.paMatch.field": "PA 모델은 {value}(으)로 학습되었습니다."
 }

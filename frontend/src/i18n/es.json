@@ -1988,5 +1988,8 @@
   "param.backtracking_steps": "Reducciones de paso por iteración",
   "param.min_improvement_db": "Mejora mínima (dB)",
   "param.fit_samples": "Muestras para el ajuste",
-  "form.quickFirst.mps": "Primero se selecciona la prueba rápida ({quick} épocas): muestra que todo el flujo funciona, pero sus resultados no son un benchmark. Puede elegir el entrenamiento completo ({full} épocas) en los ajustes iniciales en cualquier momento. Tarda más, pero puede usar la GPU de Apple de este Mac; la página de la ejecución muestra el tiempo restante."
+  "form.quickFirst.mps": "Primero se selecciona la prueba rápida ({quick} épocas): muestra que todo el flujo funciona, pero sus resultados no son un benchmark. Puede elegir el entrenamiento completo ({full} épocas) en los ajustes iniciales en cualquier momento. Tarda más, pero puede usar la GPU de Apple de este Mac; la página de la ejecución muestra el tiempo restante.",
+  "form.paMatch": "Esta ejecución de DPD debe tener los mismos valores que su modelo PA ({values}). Use estos valores o entrene un modelo PA con los valores de este formulario.",
+  "form.paMatch.apply": "Usar los valores del modelo PA",
+  "form.paMatch.field": "El modelo PA se entrenó con {value}."
 }
