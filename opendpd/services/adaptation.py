@@ -65,7 +65,8 @@ BUILTIN_CARDS: Dict[str, ConditionSet] = {
 
 
 def seal_card(card: ConditionSet) -> ConditionSet:
-    return card.model_copy(update={"card_sha256": card.compute_sha256()})
+    """A valid seal is kept: it is the identity the card was published under."""
+    return card if card.intact else card.model_copy(update={"card_sha256": card.compute_sha256()})
 
 
 def builtin_card(card_id: str) -> ConditionSet:
@@ -76,7 +77,7 @@ def builtin_card(card_id: str) -> ConditionSet:
 
 def load_card(path: Path) -> ConditionSet:
     card = ConditionSet.model_validate(read_json(Path(path)))
-    if card.card_sha256 is not None and card.card_sha256 != card.compute_sha256():
+    if card.card_sha256 is not None and not card.intact:
         raise WorkspaceError(f"{path}: the card was edited after it was sealed (card_sha256 does not match)")
     return seal_card(card)
 
@@ -138,7 +139,7 @@ def write_plan(plan: AdaptationPlan, path: Path) -> None:
 
 def load_plan(path: Path) -> AdaptationPlan:
     plan = AdaptationPlan.model_validate(read_json(Path(path)))
-    if plan.plan_sha256 is None or plan.plan_sha256 != plan.compute_sha256():
+    if not plan.intact:
         raise WorkspaceError(f"{path}: the plan was edited after it was registered (plan_sha256 does not match)")
     return plan
 

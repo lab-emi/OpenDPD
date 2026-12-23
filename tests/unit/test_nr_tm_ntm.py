@@ -7,9 +7,6 @@ N_ID values and the L/R tables are written out independently of the code under t
 """
 import functools
 import math
-import os
-import subprocess
-import sys
 import time
 
 import numpy as np
@@ -24,19 +21,7 @@ from opendpd.core.waveforms.nr_tm.plan import make_plan, validate_recipe
 from opendpd.core.waveforms.nr_tm.synth import baseband
 from opendpd.core.waveforms.nr_tm.tables import MODEL_BY_ID
 from opendpd.schemas.nr_test_model import NrTestModelConfig, NrTmCarrier, NrTmNbIot
-
-def peak_rss_mb(snippet: str) -> float:
-    """Peak resident size of a fresh interpreter that runs ``snippet``.
-
-    ``ru_maxrss`` of the pytest process is the maximum over every earlier test of the session (torch, training, ...), so it cannot
-    measure the memory one synthesis needs; a child process starts from nothing.
-    """
-    code = "import resource\n" + snippet + "\nprint(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)"
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(path for path in sys.path if path)}
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=300)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return int(done.stdout.split()[-1]) / 1024                       # ru_maxrss is in kB on Linux
-
+from tests.fixtures.memory import peak_rss_mb
 
 # TS 38.104 table 5.3.2-1 (15 kHz) and the positions of research/nbiot_ntm.md 5.2: BW (MHz) -> N_RB, L_NB-IoT, R_NB-IoT
 NRB = {3: 15, 5: 25, 10: 52, 15: 79, 20: 106, 25: 133, 30: 160, 35: 188, 40: 216, 45: 242, 50: 270}

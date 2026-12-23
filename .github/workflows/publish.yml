@@ -106,7 +106,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -I scripts/maintain_dependencies.py --check --sha "$GITHUB_SHA"
 
+      # An artifact can be missing from the listing for a moment after its upload: a failed download is tried once more.
       - name: Download distribution artifacts
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python-package-distributions
+          path: dist/
+      - name: Wait before the second download
+        if: steps.download.outcome == 'failure'
+        run: rm -rf dist/ && sleep 45
+      - name: Download distribution artifacts (second attempt)
+        if: steps.download.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: python-package-distributions

@@ -95,7 +95,7 @@ def write_plan(plan: BenchmarkPlan, path: Path) -> None:
 
 def load_plan(path: Path) -> BenchmarkPlan:
     plan = BenchmarkPlan.model_validate(read_json(Path(path)))
-    if plan.plan_sha256 is None or plan.plan_sha256 != plan.compute_sha256():
+    if not plan.intact:
         raise WorkspaceError(f"plan {path} was edited after registration (its content does not match plan_sha256); "
                              "register a new plan instead of changing one")
     return plan

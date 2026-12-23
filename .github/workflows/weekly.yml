@@ -69,7 +69,8 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: benchmark-v1-cpu-regression-report
+          # Two Python versions run on ubuntu-latest, and an artifact name is taken once per workflow run.
+          name: benchmark-v1-cpu-regression-report-py${{ matrix.python-version }}
           path: |
             /tmp/bench-report.json
             /tmp/bench-report.md
@@ -83,7 +84,9 @@ jobs:
           opendpd gui --no-browser --workspace /tmp/live-ws --port 8765 > /tmp/live-gui.log 2>&1 &
           printf '%s\n' "$!" > /tmp/live-gui.pid
           for i in $(seq 1 60); do curl -fs http://127.0.0.1:8765/readyz >/dev/null && break; sleep 1; done
-          export OPENDPD_LIVE_URL="$(python -c "import json; print(json.load(open('/tmp/live-ws/.studio.lock'))['url'])")"
+          # The lock file holds the address but no sign-in link; every test mints its own through it.
+          export OPENDPD_LIVE_LOCK=/tmp/live-ws/.studio.lock
+          export OPENDPD_LIVE_URL="$(python -c "import json; print(json.load(open('$OPENDPD_LIVE_LOCK'))['url'])")"
           cd frontend && npx playwright install --with-deps chromium firefox webkit
           npx playwright test e2e/live.spec.ts --project=chromium-1366 --project=firefox-1366 --project=webkit-1366
       # The launcher log contains a bootstrap URL. Keep it off public CI logs.
@@ -92,4 +95,31 @@ jobs:
         run: |
           if [ -f /tmp/live-gui.pid ]; then
             kill "$(cat /tmp/live-gui.pid)" 2>/dev/null || true
+          fi
+
+  report-failure:
+    name: Report a failed scheduled run
+    needs: extended
+    # Only the schedule of this repository, once per run. A job that timed out counts; a run cancelled by hand does not.
+    if: >-
+      github.event_name == 'schedule' && github.repository == 'lab-emi/OpenDPD' && github.run_attempt == 1
+      && !cancelled() && needs.extended.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue, or comment on the one that is still open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Weekly tests are failing
+        run: |
+          body="The scheduled Weekly run failed at commit $GITHUB_SHA: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          reported="$(gh api --paginate "repos/$GH_REPO/issues?state=open&per_page=100" --jq \
+            '.[] | select(.title == env.TITLE and .user.login == "github-actions[bot]" and (.pull_request | not)) | .number')"
+          if [ -n "$reported" ]; then
+            gh issue comment "${reported%%$'\n'*}" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"$'\n\nLater failures are added as comments. Close this issue once the cause is fixed.'
           fi
