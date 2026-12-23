@@ -143,6 +143,61 @@ in the experiment configuration. Raw data remain unchanged and preprocessing
 versions record their fitted range. See the [Dataset Doctor and split
 protocol](../protocols/dataset-doctor.md) for the exact rules.
 
+## Look after runs and datasets
+
+```bash
+opendpd runs list --workspace ./my-workspace                      # newest first; --status failed, --search gru, --limit 20
+opendpd runs show <run_id> --workspace ./my-workspace             # status, metrics, files, the runs it uses and is used by
+opendpd runs delete <run_id> --workspace ./my-workspace
+opendpd datasets edit mine --name "Bench PA, 30 dBm" --origin measured --fs 983.04e6 --workspace ./my-workspace
+opendpd datasets edit mine --unset nperseg --notes "" --workspace ./my-workspace
+opendpd datasets delete mine --workspace ./my-workspace
+```
+
+`datasets edit` changes the same metadata as the Studio dialog and only the values you give; `--unset` marks a
+signal value as unknown again and an empty `--notes` clears the notes. Samples and hashes stay as they are.
+
+A deletion cannot be undone. The command first says which directories go, with their size and content, and which
+records and exported packages stay. On a terminal it then asks; in a script add `--yes`, without it nothing is
+deleted and the exit code is 2. A run goes with its whole directory and its entry in Studio's run list, a dataset with
+all its versions, and the file you imported stays where it is. These are refused:
+
+- a run that is queued or running;
+- a run whose model or output another run uses, for example the PA surrogate of a DPD run. Delete those runs first; a
+  retry does not depend on the run it repeats;
+- a dataset that a run used, or one capture of a set made by the PA library (delete the set).
+
+## Command overview
+
+`opendpd --help` lists the commands, `opendpd <command> --help` their options, `opendpd --version` the version.
+
+| Command | Purpose |
+|---|---|
+| `gui`, `doctor` | open Studio; check the environment and a workspace |
+| `models`, `recipes`, `profiles` | what can be trained, the reference recipes, the metric profiles |
+| `datasets` | `import-builtin`, `import`, `list`, `analyze`, `doctor`, `preprocess`, `edit`, `delete`, `add-root` |
+| `validate`, `run` | check a configuration; run an experiment |
+| `runs` | `list`, `show`, `delete` |
+| `evaluate`, `apply`, `stream`, `report` | score a run again, export `u = DPD(x)`, score the streaming variant, write a report |
+| `export-model`, `deploy`, `export`, `import`, `figures` | packages of a model, a deployment, an experiment or a figure |
+| `waveforms`, `measurements`, `instruments` | reference waveforms and [measured DPD](measured-dpd.md) |
+| `benchmark`, `adaptation`, `leaderboard` | sealed plans and reports, [adaptation](adaptation-benchmark.md), [submissions](leaderboard-submission.md) |
+
+Commands with `--json` print one JSON document on standard output and everything else on standard error.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | done |
+| 1 | the run failed, a check found problems, or you declined a question |
+| 2 | the request cannot be carried out: wrong option, configuration, file or workspace |
+| 130 | stopped with Ctrl+C |
+
+With exit code 2 the reason and the next step are on one line that starts with `error:`, or one line per field of a
+refused configuration. For a wrong option it follows the usage text. A Python traceback instead means a defect in OpenDPD; please
+[report it](https://github.com/lab-emi/OpenDPD/issues) with the traceback and `opendpd --version`. Commands that work on
+existing data do not create a workspace: only `datasets import-builtin`, `datasets import`, `datasets add-root`,
+`waveforms pa-standard load`, `import` and `gui` do.
+
 ## Compatibility
 
 `python main.py ...` and `opendpd-cli` are unchanged. The `provenance.json`

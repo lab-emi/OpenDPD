@@ -49,15 +49,19 @@ def cmd_recipes(args) -> int:
     return 0
 
 
+SIGNAL_FIELDS = {"fs": "sample_rate_hz", "bandwidth": "bandwidth_hz", "bw-sub-ch": "sub_channel_bandwidth_hz",
+                 "n-sub-ch": "n_sub_ch", "nperseg": "nperseg", "units": "amplitude_units"}
+
+
+def _signal_options(args) -> dict:
+    given = {field: getattr(args, option.replace("-", "_")) for option, field in SIGNAL_FIELDS.items()}
+    return {field: value for field, value in given.items() if value is not None}
+
+
 def _signal_from_args(args):
     from opendpd.schemas import SignalSpec
 
-    fields = {"sample_rate_hz": args.fs, "bandwidth_hz": args.bandwidth, "n_sub_ch": args.n_sub_ch,
-              "nperseg": args.nperseg, "sub_channel_bandwidth_hz": args.bw_sub_ch}
-    spec = {k: v for k, v in fields.items() if v is not None}
-    if args.units:
-        spec["amplitude_units"] = args.units
-    return SignalSpec(**spec)
+    return SignalSpec(**_signal_options(args))
 
 
 def _print_report(report) -> None:
@@ -74,6 +78,12 @@ def _ints(text: str) -> List[int]:
         return [int(part) for part in text.split(",")]
     except ValueError:
         raise argparse.ArgumentTypeError(f"takes whole numbers separated by commas, such as 0,1,2; got {text!r}") from None
+
+
+def _count(text: str) -> int:
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"takes a whole number from 1; got {text!r}")
+    return int(text)
 
 
 def _finite(text: str) -> float:
@@ -114,6 +124,11 @@ def _pairs(flag: str, values, kind=str) -> dict:
 def cmd_datasets(args) -> int:
     from opendpd.services.workspace import Workspace
 
+    if args.datasets_command == "edit":
+        return _edit_dataset(args)
+    if args.datasets_command == "delete":
+        from opendpd.services.removal import dataset_removal, delete_dataset
+        return _delete(args, dataset_removal, delete_dataset)
     creates = args.datasets_command in ("import-builtin", "import", "add-root")
     ws = (Workspace.open_or_create if creates else Workspace.open)(Path(args.workspace))
     if args.datasets_command == "import-builtin":
@@ -248,6 +263,128 @@ def _recommended_device(args, config) -> str:
         load_run(ws, config.pa_reference.run_id)         # says so when there is no such run
         models.append(load_resolved(ws, config.pa_reference.run_id).model.key)
     return recommended_device(models)
+
+
+def _edit_dataset(args) -> int:
+    """The fields of Studio's metadata dialog. What is not given stays as it is."""
+    from opendpd.schemas import SignalSpec
+    from opendpd.schemas.api import ManifestUpdate
+    from opendpd.services.datasets import update_manifest
+    from opendpd.services.workspace import Workspace
+
+    ws = Workspace.open(Path(args.workspace))
+    before = ws.get_dataset(args.id)
+    signal = _signal_options(args)
+    both = [name for name in args.unset or [] if SIGNAL_FIELDS[name] in signal]
+    if both:
+        raise ValueError(f"--{both[0]} and --unset {both[0]} contradict each other")
+    signal.update({SIGNAL_FIELDS[name]: None for name in args.unset or []})
+    if args.name is not None and not args.name.strip():
+        raise ValueError("--name cannot be empty")
+    if not signal and args.name is None and args.origin is None and args.notes is None:
+        raise ValueError("nothing to change; give at least one of --name, --origin, --notes, --unset or a signal option such as --fs")
+    update = ManifestUpdate(display_name=args.name, origin=args.origin, notes=args.notes,
+                            signal=SignalSpec(**{**before.signal.model_dump(), **signal}) if signal else None)
+    manifest = update_manifest(ws, args.id, signal=update.signal, display_name=update.display_name, origin=update.origin,
+                               notes=update.notes)
+    if args.json:
+        _print_json(manifest.model_dump(mode="json"))
+        return 0
+    old, new = ({**m.signal.model_dump(), "name": m.display_name, "origin": m.origin.value, "notes": m.notes} for m in (before, manifest))
+    changed = [f"  {key}: {old[key]!r} -> {new[key]!r}" for key in new if old[key] != new[key]]
+    print("\n".join([f"changed '{args.id}':", *changed] if changed else [f"'{args.id}' already has these values"]))
+    missing = manifest.missing_metadata()
+    if missing:
+        print("metadata still missing for evaluation: " + ", ".join(missing))
+    return 0
+
+
+def _delete(args, plan, delete) -> int:
+    """Say what goes, ask on a terminal (elsewhere --yes is the answer), delete."""
+    from opendpd.services.workspace import Workspace
+
+    ws = Workspace.open(Path(args.workspace))
+    removal = plan(ws, args.id)
+    text = sys.stderr if args.json else sys.stdout
+    print(f"{'deleting' if args.yes else 'this deletes'} {removal.kind} '{removal.id}' from {ws.root}:", file=text)
+    for d in removal.directories:
+        print(f"  {d.path}: {d.files} files, {d.size_bytes / 1e6:.1f} MB ({', '.join(d.contents)})", file=text)
+    if removal.index_events:
+        print(f"  its entry in Studio's run list with {removal.index_events} events", file=text)
+    if removal.kind == "dataset":
+        print("the file it was imported from is not touched", file=text)
+    for record in removal.kept_records:
+        print(f"{record} stays", file=text)
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise ValueError("nothing was deleted: there is no terminal to ask for confirmation on; add --yes to delete without a question")
+        print("this cannot be undone. Delete? [y/N] ", end="", file=text, flush=True)
+        if sys.stdin.readline().strip().lower() not in ("y", "yes"):
+            print("nothing was deleted", file=text)
+            return 1
+    removal = delete(ws, args.id)
+    if args.json:
+        _print_json(removal.model_dump(mode="json"))
+    else:
+        print(f"deleted {removal.kind} '{removal.id}'")
+    return 0
+
+
+def cmd_runs(args) -> int:
+    from opendpd.services.experiments import lineage, load_artifacts, load_result, load_run
+    from opendpd.services.workspace import Workspace, WorkspaceError
+
+    if args.runs_command == "delete":
+        from opendpd.services.removal import delete_run, run_removal
+        return _delete(args, run_removal, delete_run)
+    ws = Workspace.open(Path(args.workspace))
+    if args.runs_command == "show":
+        record, artifacts, result = load_run(ws, args.id), load_artifacts(ws, args.id), load_result(ws, args.id)
+        graph = lineage(ws, args.id)
+        if args.json:
+            _print_json({"run": record.model_dump(mode="json"), "artifacts": artifacts.model_dump(mode="json") if artifacts else None,
+                         "result": result.model_dump(mode="json") if result else None, "lineage": graph.model_dump(mode="json")})
+            return 0
+        print(f"{record.run_id}  {record.status.value}" + (f"  {record.name}" if record.name else ""))
+        print(f"  {record.task.value}  model {record.model_key or '-'}  dataset {record.dataset_id or '-'}  device {record.device or '-'}")
+        print(f"  created {_when(record.created_at)}  finished {_when(record.finished_at)}")
+        if record.error is not None:
+            print(f"  error: {record.error.code}: {record.error.message}")
+        elif record.status_reason:
+            print(f"  reason: {record.status_reason}")
+        if result is not None:
+            _print_result(result)
+        for artifact in artifacts.artifacts if artifacts else []:
+            print(f"  file: {artifact.kind.value:<12} {artifact.file.path}")
+        for word, links in (("uses", graph.parents), ("used by", graph.children)):
+            for link in links:
+                print(f"  {word}: {link.run_id} ({link.relation.value})")
+        print(f"  folder: {ws.run_dir(args.id)}")
+        return 0
+    records = []
+    for run_id in ws.list_run_ids():
+        try:
+            records.append(load_run(ws, run_id))
+        except (OSError, ValueError, WorkspaceError):        # one damaged run does not hide the others
+            print(f"warning: {ws.run_dir(run_id) / 'run.json'} cannot be read; the run is left out", file=sys.stderr)
+    needle = (args.search or "").lower()
+    records = [r for r in records if (args.status is None or r.status.value == args.status)
+               and any(needle in (text or "").lower() for text in (r.run_id, r.name, r.dataset_id, r.model_key, r.task.value))]
+    records.sort(key=lambda r: (r.created_at, r.run_id), reverse=True)
+    records = records[:args.limit]
+    if args.json:
+        _print_json([r.model_dump(mode="json") for r in records])
+    elif not records:
+        print("no runs match" if args.status or args.search else "no runs yet; start one with: opendpd run --recipe pa-gru-smoke-v1 --dataset ...")
+    else:
+        for r in records:
+            print(f"{r.run_id:<28} {r.status.value:<11} {r.task.value:<17} {r.model_key or '-':<14} {r.dataset_id or '-':<20} "
+                  f"{_when(r.created_at)}  {r.name or ''}".rstrip())
+    return 0
+
+
+def _when(moment) -> str:
+    return moment.astimezone().strftime("%Y-%m-%d %H:%M") if moment else "-"
 
 
 def cmd_validate(args) -> int:
@@ -1065,6 +1202,34 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=_new_file, default=None)
     p.set_defaults(func=cmd_report)
 
+    p = sub.add_parser("runs", help="list, show and delete the runs of a workspace")
+    rn = p.add_subparsers(dest="runs_command", required=True)
+    q = rn.add_parser("list", help="list the runs, newest first")
+    q.add_argument("--workspace", required=True)
+    q.add_argument("--status", default=None,
+                   choices=["queued", "running", "succeeded", "failed", "cancel_requested", "cancelled", "interrupted"])
+    q.add_argument("--search", default=None, metavar="TEXT", help="part of the id, name, dataset, model or task")
+    q.add_argument("--limit", type=_count, default=None, metavar="N", help="at most N runs")
+    q.add_argument("--json", action="store_true")
+    q = rn.add_parser("show", help="show a run: status, metrics, files, and the runs it uses or that use it")
+    q.add_argument("id", metavar="run_id")
+    q.add_argument("--workspace", required=True)
+    q.add_argument("--json", action="store_true")
+    q = rn.add_parser("delete", help="delete a run with its files; refused while it is active or another run needs it")
+    q.add_argument("id", metavar="run_id")
+    q.add_argument("--workspace", required=True)
+    q.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    q.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_runs)
+
+    def signal_options(q) -> None:
+        q.add_argument("--fs", type=float, default=None, help="sample rate in Hz")
+        q.add_argument("--bandwidth", type=float, default=None, help="main channel bandwidth in Hz")
+        q.add_argument("--bw-sub-ch", dest="bw_sub_ch", type=float, default=None)
+        q.add_argument("--n-sub-ch", dest="n_sub_ch", type=int, default=None)
+        q.add_argument("--nperseg", type=int, default=None)
+        q.add_argument("--units", choices=["normalized", "volts", "unknown"], default=None)
+
     p = sub.add_parser("datasets", help="manage workspace datasets")
     ds = p.add_subparsers(dest="datasets_command", required=True)
     q = ds.add_parser("import-builtin", help="register a packaged dataset in the workspace")
@@ -1081,12 +1246,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--name", default=None, help="display name")
     q.add_argument("--map", action="append", metavar="LOGICAL=COLUMN",
                    help="column mapping, e.g. --map I_in=tx_i (logical: I_in, Q_in, I_out, Q_out; npz: input, output)")
-    q.add_argument("--fs", type=float, default=None, help="sample rate in Hz")
-    q.add_argument("--bandwidth", type=float, default=None, help="main channel bandwidth in Hz")
-    q.add_argument("--bw-sub-ch", dest="bw_sub_ch", type=float, default=None)
-    q.add_argument("--n-sub-ch", dest="n_sub_ch", type=int, default=None)
-    q.add_argument("--nperseg", type=int, default=None)
-    q.add_argument("--units", choices=["normalized", "volts", "unknown"], default=None)
+    signal_options(q)
     q.add_argument("--waveform", default=None, metavar="PACKAGE",
                    help="bind the input column to a reference-waveform package (waveform.json or its directory); "
                         "refused when the input does not correlate with the waveform")
@@ -1120,6 +1280,21 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--remove-outliers", dest="remove_outliers", action="store_true")
     q.add_argument("--normalize", action="store_true", help="scale by the input peak of the training split")
     q.add_argument("--preview", action="store_true")
+    q.add_argument("--json", action="store_true")
+    q = ds.add_parser("edit", help="change the metadata of a dataset (samples and hashes stay as they are)")
+    q.add_argument("id")
+    q.add_argument("--workspace", required=True)
+    q.add_argument("--name", default=None, help="display name")
+    q.add_argument("--origin", choices=["measured", "synthetic", "unknown"], default=None)
+    q.add_argument("--notes", default=None, help="free text; an empty text clears it")
+    signal_options(q)
+    q.add_argument("--unset", action="append", choices=[name for name in SIGNAL_FIELDS if name != "units"],
+                   help="mark a signal value as unknown again; repeat for several")
+    q.add_argument("--json", action="store_true")
+    q = ds.add_parser("delete", help="delete a dataset with all its versions; refused while a run uses it")
+    q.add_argument("id")
+    q.add_argument("--workspace", required=True)
+    q.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     q.add_argument("--json", action="store_true")
     q = ds.add_parser("add-root", help="authorise a directory for imports")
     q.add_argument("name")

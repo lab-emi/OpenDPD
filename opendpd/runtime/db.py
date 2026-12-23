@@ -113,6 +113,22 @@ class RunStore:
         with self._lock:
             return self._conn.execute("SELECT COUNT(*) FROM runs" + where, params).fetchone()[0]
 
+    def count_events(self, run_id: str) -> int:
+        with self._lock:
+            return self._conn.execute("SELECT COUNT(*) FROM events WHERE run_id=?", (run_id,)).fetchone()[0]
+
+    def delete_run(self, run_id: str) -> None:
+        """Forget a run and its events."""
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                self._conn.execute("DELETE FROM events WHERE run_id=?", (run_id,))
+                self._conn.execute("DELETE FROM runs WHERE run_id=?", (run_id,))
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+
     def find_idempotent(self, key: str) -> Optional[RunRecord]:
         with self._lock:
             row = self._conn.execute("SELECT record FROM runs WHERE idempotency_key=?", (key,)).fetchone()

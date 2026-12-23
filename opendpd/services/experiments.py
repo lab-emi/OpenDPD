@@ -1095,43 +1095,47 @@ def training_history(ws: Workspace, run_id: str) -> List[HistoryPoint]:
 
 # --- lineage --------------------------------------------------------------------------
 
+def links_of(ws: Workspace, records: Dict[str, RunRecord], rid: str, *, strict: bool = False) -> List[LineageLink]:
+    """What this run used. A configuration that cannot be read counts as no links, unless ``strict`` raises for it."""
+    record = records[rid]
+    out: List[LineageLink] = []
+    if record.parent_run_id:
+        out.append(_link(records, record.parent_run_id, LineageRelation.retry_of))
+    try:
+        resolved = load_resolved(ws, rid)
+    except (OSError, ValidationError):
+        if strict:
+            raise
+        return out
+    if resolved.initialization is not None:
+        out.append(_link(records, resolved.initialization.run_id, LineageRelation.initialised_from,
+                         resolved.initialization.checkpoint_sha256))
+    if resolved.quantization and resolved.quantization.enabled and resolved.quantization.pretrained_run_id:
+        out.append(_link(records, resolved.quantization.pretrained_run_id, LineageRelation.initialised_from,
+                         resolved.quantization.pretrained_checkpoint_sha256))
+    if resolved.dpd_reference is not None:
+        out.append(_link(records, resolved.dpd_reference.run_id, LineageRelation.dpd_model,
+                         resolved.dpd_reference.checkpoint_sha256))
+    if resolved.pa_reference is not None:
+        relation = LineageRelation.pa_model if record.task == TaskType.evaluate_pa else LineageRelation.pa_surrogate
+        out.append(_link(records, resolved.pa_reference.run_id, relation, resolved.pa_reference.checkpoint_sha256))
+    if resolved.measurement is not None:
+        out.append(_link(records, resolved.measurement.apply_run_id, LineageRelation.measured_playback))
+    return out
+
+
 def lineage(ws: Workspace, run_id: str) -> RunLineage:
     """Parents (what this run used) and children (what used it), read from resolved configurations."""
     records = {r.run_id: r for r in list_runs(ws)}
     if run_id not in records:
         raise RunNotFound(f"run '{run_id}' does not exist in {ws.root}")
 
-    def links_of(rid: str) -> List[LineageLink]:
-        record = records[rid]
-        out: List[LineageLink] = []
-        if record.parent_run_id:
-            out.append(_link(records, record.parent_run_id, LineageRelation.retry_of))
-        try:
-            resolved = load_resolved(ws, rid)
-        except (OSError, ValidationError):
-            return out
-        if resolved.initialization is not None:
-            out.append(_link(records, resolved.initialization.run_id, LineageRelation.initialised_from,
-                             resolved.initialization.checkpoint_sha256))
-        if resolved.quantization and resolved.quantization.enabled and resolved.quantization.pretrained_run_id:
-            out.append(_link(records, resolved.quantization.pretrained_run_id, LineageRelation.initialised_from,
-                             resolved.quantization.pretrained_checkpoint_sha256))
-        if resolved.dpd_reference is not None:
-            out.append(_link(records, resolved.dpd_reference.run_id, LineageRelation.dpd_model,
-                             resolved.dpd_reference.checkpoint_sha256))
-        if resolved.pa_reference is not None:
-            relation = LineageRelation.pa_model if record.task == TaskType.evaluate_pa else LineageRelation.pa_surrogate
-            out.append(_link(records, resolved.pa_reference.run_id, relation, resolved.pa_reference.checkpoint_sha256))
-        if resolved.measurement is not None:
-            out.append(_link(records, resolved.measurement.apply_run_id, LineageRelation.measured_playback))
-        return out
-
-    parents = links_of(run_id)
+    parents = links_of(ws, records, run_id)
     children: List[LineageLink] = []
     for other in sorted(records):
         if other == run_id:
             continue
-        for link in links_of(other):
+        for link in links_of(ws, records, other):
             if link.run_id == run_id:
                 children.append(_link(records, other, link.relation, link.checkpoint_sha256))
     return RunLineage(run_id=run_id, parents=parents, children=children)

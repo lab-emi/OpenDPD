@@ -77,7 +77,7 @@ def refusal(capsys, *argv, workspace=None) -> str:
     (["run", "--recipe", "dpd-gru-smoke-v1", "--dataset", "dpa-200mhz", "--pa-run", "run-nope", "--device", "auto"],
      "run 'run-nope' does not exist"),
     (["run", "--config", "config.json", "--idempotency-key", "k" * 300], "--idempotency-key: String should have at most 256"),
-    (["evaluate", "run-nope"], "run 'run-nope' does not exist"),
+    (["evaluate", "run-nope"], "`opendpd runs list --workspace "),
     (["import", "text.zip"], "text.zip is not an OpenDPD experiment package"),
     (["import", "missing.zip"], "missing.zip does not exist"),
     (["datasets", "import", "测量数据.csv"], "(command line: --id my-capture)"),
@@ -123,6 +123,11 @@ def test_a_workspace_that_does_not_exist_is_not_created(files, capsys, argv):
     assert "not a workspace" in line and "`opendpd datasets import-builtin DPA_200MHz --workspace nowhere` starts a new one" in line
     assert not (files / "nowhere").exists()
     assert "--workspace takes a directory" in refusal(capsys, *argv, workspace="text.txt")
+
+
+def test_a_default_workspace_that_is_a_file_is_refused(files, monkeypatch, capsys):
+    monkeypatch.setenv("OPENDPD_WORKSPACE", "text.txt")
+    assert "not a workspace" in refusal(capsys, "gui", "--no-browser")
 
 
 @pytest.mark.parametrize("argv", [["evaluate"], ["deploy"], ["export-model"], ["stream"],

@@ -90,15 +90,18 @@ def _validation(err, notes: str) -> str:
 
 
 def _next_step(err: Exception, args) -> Optional[str]:
-    from opendpd.services.workspace import DatasetNotFound, NotAWorkspace
+    from opendpd.services.workspace import DatasetNotFound, NotAWorkspace, RunNotFound
 
-    where = f"--workspace {getattr(args, 'workspace', None)}"
+    given = getattr(args, "workspace", None)
+    where = f"--workspace {given}" if given else ""
+    if isinstance(err, RunNotFound):
+        return f"`opendpd runs list {where}` shows the runs"
     if isinstance(err, DatasetNotFound):
         return f"`opendpd datasets list {where}` shows the datasets"
     if isinstance(err, NotAWorkspace):
-        if Path(getattr(args, "workspace", None) or ".").exists() and not Path(args.workspace).is_dir():
+        if given and Path(given).is_file():
             return "--workspace takes a directory"
-        return f"check --workspace; `opendpd datasets import-builtin DPA_200MHz {where}` starts a new one"
+        return f"check --workspace; `opendpd datasets import-builtin DPA_200MHz {where}` starts a new one" if given else None
     return getattr(err, "hint", None)
 
 
