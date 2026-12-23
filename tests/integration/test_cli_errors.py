@@ -145,6 +145,31 @@ def test_a_workspace_that_does_not_exist_is_not_created(files, capsys, argv):
     assert "--workspace takes a directory" in refusal(capsys, *argv, workspace="text.txt")
 
 
+@pytest.mark.parametrize("capture, message", [
+    ("bad.npy", "cannot be read as a capture"),
+    ("text.zip.npz", "cannot be read as a capture: File is not a zip file"),
+    ("good.csv --columns a,b", "no I/Q columns ('a', 'b')"),
+])
+def test_a_capture_that_cannot_be_read_makes_no_failed_run(trained, files, capsys, capture, message):
+    ws, run_id = trained
+    (files / "text.zip").rename(files / "text.zip.npz")
+    (files / "conditions.json").write_text('{"pa": "x", "capture_chain": "y", "sample_rate_hz": 800000000.0, "drive": "d", "calibration": "none", "measured_at": "2026-12-01T00:00:00+00:00", "operator": "me"}')
+    line = refusal(capsys, "measurements", "import", "--apply-run", run_id, "--with-dpd", *capture.split(), "--conditions", "conditions.json",
+                   workspace=ws.root)
+    assert message in line and ws.list_run_ids() == [run_id]
+
+
+def test_a_configuration_nested_too_deeply_is_no_defect(files, capsys):
+    (files / "deep.json").write_text("[" * 200_000)
+    assert "not valid JSON in deep.json: nested too deeply" in refusal(capsys, "validate", "--config", "deep.json")
+
+
+def test_a_target_threshold_needs_its_metric(trained, files, capsys):
+    line = refusal(capsys, "adaptation", "plan", "apa-200mhz-batches-v1", "--pa-recipe", "pa-gru-smoke-v1", "--target-threshold", "-30",
+                   "--out", "p.json", workspace=trained[0].root)
+    assert "--target-metric is required with --target-threshold" in line
+
+
 @pytest.mark.parametrize("argv", [["import", "missing.zip"], ["import", "text.zip", "--inspect"], ["datasets", "import", "missing.csv"],
                                   ["datasets", "add-root", "lab", "missing"]])
 def test_a_refused_import_starts_no_workspace(files, capsys, argv):

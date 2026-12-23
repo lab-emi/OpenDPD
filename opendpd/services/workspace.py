@@ -194,6 +194,10 @@ def read_json(path: Path) -> Any:
     except ValueError as err:                    # not JSON, or not UTF-8; neither names the file
         err.add_note(f"in {path}")
         raise
+    except RecursionError:
+        err = json.JSONDecodeError("nested too deeply", "", 0)
+        err.add_note(f"in {path}")
+        raise err from None
 
 
 def read_model(path: Path, model):

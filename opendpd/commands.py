@@ -547,7 +547,7 @@ def cmd_measurements(args) -> int:
 
     from opendpd.schemas import CaptureRef, MeasurementConditions, RunStatus
     from opendpd.services.experiments import create_run, execute_run, load_result
-    from opendpd.services.measurements import is_mock_capture, measurement_config, stage_capture
+    from opendpd.services.measurements import is_mock_capture, measurement_config, read_capture, stage_capture
     from opendpd.services.workspace import Workspace, read_model
 
     ws = Workspace.open(Path(args.workspace))
@@ -557,6 +557,8 @@ def cmd_measurements(args) -> int:
                           declared_output_power_dbm=args.power_with)
     without_dpd = CaptureRef(path=stage_capture(ws, Path(args.without_dpd)), columns=columns,
                              declared_output_power_dbm=args.power_without) if args.without_dpd else None
+    for ref in filter(None, (with_dpd, without_dpd)):
+        read_capture(ws.imports_dir / ref.path, columns)             # refused here, not by a failed run
     mock = args.mock
     if not mock and any(is_mock_capture(Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
         mock = True
@@ -998,6 +1000,8 @@ def cmd_adaptation(args) -> int:
     if args.adaptation_command == "plan":
         ws = Workspace.open(Path(args.workspace))
         target = None
+        if args.target_threshold is not None and not args.target_metric:
+            raise WorkspaceError("--target-metric is required with --target-threshold")
         if args.target_metric:
             if args.target_threshold is None:
                 raise WorkspaceError("--target-threshold is required with --target-metric")

@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import math
 import shutil
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -73,6 +74,13 @@ def _as_complex(arr: np.ndarray, name: str) -> np.ndarray:
 
 def read_capture(path: Path, columns: Optional[Tuple[str, str]] = None) -> np.ndarray:
     """Complex samples of a capture file: CSV (I/Q columns), .npy ((n, 2) or complex) or .npz (I/Q keys)."""
+    try:
+        return _read_capture(path, columns)
+    except (ValueError, EOFError, zipfile.BadZipFile) as err:
+        raise MeasurementError(f"{path.name} cannot be read as a capture: {err}") from err
+
+
+def _read_capture(path: Path, columns: Optional[Tuple[str, str]]) -> np.ndarray:
     suffix = path.suffix.lower()
     if suffix == ".csv":
         import pandas as pd
