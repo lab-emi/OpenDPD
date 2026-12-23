@@ -159,6 +159,19 @@ def test_nan_reaches_every_later_output(kind):
     assert torch.isfinite(out[0, :5]).all() and torch.isnan(out[0, 5:]).all()
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("kind", ["gru", "tres", "delta"])
+def test_a_corrupt_sample_shows_where_it_shows_on_the_cpu(kind, value):
+    """An infinite input saturates the gates of a GRU for one step, but stays in the accumulators of a DeltaGRU."""
+    reference = layer_of(kind)
+    fused = adapt(copy.deepcopy(reference).to("mps"), "mps")
+    x = torch.randn(2, 12, 6)
+    x[0, 5, 2] = value
+    data = [x], [torch.randn(2, 12, 8)]
+    for a, e in zip(run(fused, *data, torch.float32, "mps"), run(reference, *data, torch.float32, "cpu")):
+        assert torch.equal(a.isfinite().cpu(), e.isfinite())
+
+
 def test_frozen_weights_and_plain_inputs_get_no_gradient():
     net = adapt(torch.nn.GRU(6, 8, batch_first=True).to("mps"), "mps")
     x = torch.randn(2, 30, 6, device="mps")

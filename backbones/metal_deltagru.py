@@ -39,7 +39,7 @@ kernel void deltagru_forward(device float* out, device float* xs, device float* 
       const float v = x[k];
       const bool pass = passes(v, xk, threshold.x);
       zero.x += !pass || v == xk;
-      if (pass) xk = v;
+      if (pass) xk = isinf(xk) ? NAN : v;       // the eager accumulators hold an infinity that no change can remove
       xh[k] = xk;
       if (KEEP) { xs[k] = xk; xs += I; }
     }
