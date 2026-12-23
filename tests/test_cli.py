@@ -4,8 +4,10 @@ import os
 import subprocess
 import sys
 
-from arguments import get_arguments
-from conftest import MAIN_PY, REPO_ROOT
+import pytest
+
+from arguments import GMP_FIXED, get_arguments
+from conftest import MAIN_PY, REPO_ROOT, SMOKE_DATASET
 
 
 def run(cmd, **kwargs):
@@ -62,3 +64,59 @@ def test_training_defaults_match_opendpdv2_recipe(monkeypatch):
     assert args.lr_end == 5e-5
     assert args.decay_factor == 0.5
     assert args.patience == 5
+
+
+# A tiny budget, so that an option which is wrongly accepted fails the test quickly
+TRAIN = ["--step", "train_pa", "--accelerator", "cpu", "--n_epochs", "1", "--frame_stride", "512"]
+TRAIN_SMOKE = [*TRAIN, "--dataset_name", SMOKE_DATASET]
+
+
+@pytest.mark.parametrize("argv, message", [
+    (TRAIN, "pass --dataset_name or --dataset_path"),
+    ([*TRAIN, "--dataset_name", "NoSuchDataset"], "spec.json not found for dataset: NoSuchDataset"),
+    ([*TRAIN, "--dataset_path", "bare.csv"], "opendpd.create_dataset"),
+    ([*TRAIN, "--dataset_path", "missing"], "not a dataset folder"),
+    ([*TRAIN_SMOKE, "--accelerator", "cuda"], "--accelerator cuda is not available on this machine; available: cpu"),
+    ([*TRAIN_SMOKE, "--eval_val", "0"], "validation metric"),
+    ([*TRAIN_SMOKE, "--opt_type", "adabound"], 'pip install "opendpd[adabound]"'),
+    ([*TRAIN_SMOKE, "--PA_backbone", "gmp", "--K", "7"], "fixed at degree 5 and memory length 11"),
+    ([*TRAIN_SMOKE, "--PA_backbone", "gmp", "--gmp_memory_length", "4"], "fixed at degree 5 and memory length 11"),
+    (["--step", "train_dpd", *TRAIN_SMOKE[2:], "--DPD_backbone", "gmp", "--K", "7"], "fixed at degree 5"),
+    (["--step", "train_dpd", *TRAIN_SMOKE[2:]], "no checkpoint at save"),
+])
+def test_user_errors_are_one_line_and_leave_no_results(tmp_path, monkeypatch, capsys, argv, message):
+    import arguments
+    import main
+    import torch
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "bare.csv").write_text("I_in,Q_in,I_out,Q_out\n0,0,0,0\n")
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(arguments, "find_spec", lambda name: None)      # adabound may be installed here
+    monkeypatch.setattr(sys, "argv", ["main.py", *argv])
+    with pytest.raises(SystemExit) as stop:
+        main.main()
+    assert stop.value.code == 2
+    error = capsys.readouterr().err.strip()
+    assert error.startswith("error: ") and "\n" not in error and message in error
+    assert not [p for p in tmp_path.rglob("*") if p.is_file() and p.name != "bare.csv"]
+    if "no checkpoint" not in message:
+        assert [p.name for p in tmp_path.iterdir()] == ["bare.csv"]     # no empty save/ or log/ either
+
+
+def test_gmp_accepts_only_what_the_backbone_builds(monkeypatch):
+    """Recipes that spell out the defaults keep working, and other backbones ignore the two options."""
+    from backbones.gmp import GMP
+
+    network = GMP()
+    assert GMP_FIXED == {"K": network.degree, "gmp_memory_length": network.memory_length}
+    for argv in (["--PA_backbone", "gmp", "--K", "5", "--gmp_memory_length", "11"], ["--PA_backbone", "gru", "--K", "7"]):
+        monkeypatch.setattr(sys, "argv", ["main.py", *TRAIN_SMOKE, *argv])
+        get_arguments()
+
+
+@pytest.mark.parametrize("option", [["--filename", "x"], ["--use_segments"], ["--q_pretrain"]])
+def test_unused_options_are_accepted_with_a_deprecation_note(monkeypatch, option):
+    monkeypatch.setattr(sys, "argv", ["main.py", *TRAIN_SMOKE, *option])
+    with pytest.warns(FutureWarning, match=f"{option[0]} has no effect"):
+        get_arguments()

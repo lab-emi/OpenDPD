@@ -12,7 +12,7 @@ import torch.nn as nn
 from typing import Any, Callable
 from torch import optim
 from torch.utils.data import DataLoader
-from arguments import get_arguments
+from arguments import MissingFileError, UsageError, check_arguments, get_arguments
 from modules.paths import (
     create_folder,
     gen_log_stat,
@@ -61,6 +61,9 @@ class Project:
         ###########################################################################################################
         #  Model ID, Paths of folders and log files and Logger
         ###########################################################################################################
+        # Refuse an unusable device before anything is written
+        self.resolve_device()
+
         # Create Folders
         dir_paths = gen_dir_paths(self.args)
         self.path_dir_save, self.path_dir_log_hist, self.path_dir_log_best = dir_paths
@@ -141,24 +144,21 @@ class Project:
         spec = {}
         if hasattr(self, 'dataset_path') and self.dataset_path:
             # Custom dataset path
-            dataset_path = os.path.abspath(self.dataset_path)
+            dataset_path = os.path.abspath(os.path.expanduser(self.dataset_path))
             self.dataset_path = dataset_path
-            if os.path.isfile(dataset_path) and dataset_path.endswith('.csv'):
-                # Single CSV file - create minimal spec
-                spec = {
-                    'dataset_format': 'single_csv',
-                    'split_ratios': {
-                        'train': 0.6,
-                        'val': 0.2,
-                        'test': 0.2
-                    },
-                    'nperseg': 2560  # Default value
-                }
-                path_spec = None
+            if os.path.isfile(dataset_path) and dataset_path.lower().endswith('.csv'):
+                # A bare CSV has no sample rate or channel plan, so no metric can be computed
+                raise UsageError(f"{dataset_path} is a single CSV without a sample rate or channel bandwidth; "
+                                 "create a dataset folder from it with opendpd.create_dataset(..., "
+                                 "input_signal_fs=..., bw_main_ch=...) and pass that folder")
             elif os.path.isdir(dataset_path):
                 path_spec = os.path.join(dataset_path, 'spec.json')
+                if not self.dataset_name:
+                    self.add_arg('dataset_name', os.path.basename(dataset_path))
             else:
-                raise ValueError(f"Invalid dataset path: {self.dataset_path}")
+                raise UsageError(f"Invalid dataset path, not a dataset folder: {self.dataset_path}")
+        elif not self.dataset_name:
+            raise UsageError("no dataset given: pass --dataset_name or --dataset_path")
         else:
             # Standard dataset name
             path_spec = os.path.join(base_dir, 'datasets', self.dataset_name, 'spec.json')
@@ -168,10 +168,10 @@ class Project:
             with open(path_spec) as config_file:
                 spec = json.load(config_file)
         elif path_spec and hasattr(self, 'dataset_path') and self.dataset_path:
-            raise FileNotFoundError(f"spec.json not found in dataset path: {self.dataset_path}")
+            raise MissingFileError(f"spec.json not found in dataset path: {self.dataset_path}")
         elif path_spec:
-            # No spec file and no dataset_path - this shouldn't happen
-            raise FileNotFoundError(f"spec.json not found for dataset: {self.dataset_name}")
+            raise MissingFileError(f"spec.json not found for dataset: {self.dataset_name}; "
+                                   f"for a dataset outside {os.path.join(base_dir, 'datasets')} pass --dataset_path")
         
         if spec:
             from opendpd.schemas.legacy_spec import validate_spec
@@ -183,24 +183,32 @@ class Project:
         setattr(self.args, key, value)
         self.hparams[key] = value
 
+    def resolve_device(self):
+        """The requested device; raises when this machine does not have it."""
+        n_gpus = torch.cuda.device_count() if torch.cuda.is_available() else 0
+        present = {'cpu': True, 'cuda': n_gpus > 0, 'mps': torch.backends.mps.is_available()}
+        available = [name for name, usable in present.items() if usable]
+        if self.accelerator not in available:
+            raise UsageError(f"--accelerator {self.accelerator} is not available on this machine; "
+                             f"available: {', '.join(available)}")
+        if self.accelerator != 'cuda':
+            return torch.device(self.accelerator)
+        if not 0 <= self.devices < n_gpus:
+            raise UsageError(f"--devices {self.devices} does not exist; this machine has {n_gpus} CUDA device(s)")
+        return torch.device("cuda:" + str(self.devices))
+
     def set_device(self):
-        # Find Available GPUs
-        if self.accelerator == 'cuda' and torch.cuda.is_available():
+        device = self.resolve_device()
+        if device.type == 'cuda':
             idx_gpu = self.devices
             name_gpu = torch.cuda.get_device_name(idx_gpu)
-            device = torch.device("cuda:" + str(idx_gpu))
             torch.cuda.set_device(device)
             print("::: Available GPUs: %s" % (torch.cuda.device_count()))
             print("::: Using GPU %s:   %s" % (idx_gpu, name_gpu))
             print("--------------------------------------------------------------------")
-        elif self.accelerator == 'mps' and torch.backends.mps.is_available():
-            device = torch.device("mps")
-        elif self.accelerator == 'cpu':
-            device = torch.device("cpu")
+        elif device.type == 'cpu':
             print("::: Available GPUs: None")
             print("--------------------------------------------------------------------")
-        else:
-            raise ValueError(f"The select device {self.accelerator} is not supported.")
         self.add_arg("device", device)
         return device
 
@@ -290,7 +298,7 @@ class Project:
                 eps=1e-8,
             )
         elif self.opt_type == 'adabound':
-            import adabound  # Run pip install adabound (https://github.com/Luolc/AdaBound)
+            import adabound  # pip install "opendpd[adabound]" (https://github.com/Luolc/AdaBound)
             optimizer = adabound.AdaBound(trainable_params, lr=self.lr, final_lr=0.1)
         elif self.opt_type == 'adadelta':
             optimizer = optim.Adadelta(trainable_params, lr=self.lr)
@@ -376,6 +384,14 @@ class Project:
               input_data_test=None, pa_only_data=None, metadata=None,
               full_input_iq=None, full_output_iq=None,
               full_pa_only_c=None) -> None:
+        # Refuse here what would otherwise fail after a whole epoch
+        check_arguments(self.args)
+        missing = [name for name in ('input_signal_fs', 'bw_main_ch', 'n_sub_ch', 'nperseg')
+                   if not hasattr(self.args, name)]
+        if missing:
+            raise UsageError(f"spec.json of dataset '{self.dataset_name}' lacks {', '.join(missing)}; "
+                             "the validation metrics need them")
+
         # Timer
         start_time = time.time()
 

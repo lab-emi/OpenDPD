@@ -3,17 +3,17 @@ __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl, a.li-2@tudelft.nl"
 
 import os
+import sys
 
 # Prevent duplicate OpenMP runtime initialization on macOS (libomp vs. Apple's libomp)
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
 from steps import train_pa, train_dpd, run_dpd
 from steps import plot as plot_step
+from arguments import UsageError
 from project import Project
 
-def main():
-    proj = Project()
-
+def run_step(proj):
     # PA Modeling
     if proj.step == 'train_pa':
         print("####################################################################################################")
@@ -43,6 +43,14 @@ def main():
         plot_step.main(proj)
     else:
         raise ValueError(f"The step '{proj.step}' is not supported.")
+
+
+def main():
+    try:
+        run_step(Project())
+    except UsageError as error:
+        print(f"error: {error}", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == '__main__':

@@ -39,7 +39,8 @@ def train_pa(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder (e.g., 'DPA_200MHz')
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         PA_backbone: Type of neural network backbone ('gru', 'lstm', 'dgru', 'deltagru', etc.)
         PA_hidden_size: Hidden size of the PA model
         n_epochs: Number of training epochs
@@ -117,7 +118,8 @@ def train_dpd(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         DPD_backbone: Type of DPD neural network backbone
         DPD_hidden_size: Hidden size of the DPD model
         PA_backbone: Type of PA backbone (must match the pre-trained PA model)
@@ -184,6 +186,8 @@ def run_dpd(
     DPD_hidden_size: int = 15,
     accelerator: str = 'cpu',
     plot: bool = False,
+    PA_backbone: str = 'gru',
+    PA_hidden_size: int = 23,
     **kwargs: Any
 ) -> Dict[str, Any]:
     """
@@ -191,12 +195,15 @@ def run_dpd(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         DPD_backbone: Type of DPD backbone (must match trained model)
         DPD_hidden_size: Hidden size of DPD model (must match trained model)
         accelerator: Device to use ('cpu', 'cuda', or 'mps')
         plot: Enable plot generation
-        **kwargs: Additional arguments
+        PA_backbone: Type of PA backbone the DPD was trained with
+        PA_hidden_size: Hidden size of the PA model the DPD was trained with
+        **kwargs: Additional arguments; `frame_length`, `seed`, `thx` and `thh` must also match the trained model
 
     Returns:
         Dictionary containing output paths and results
@@ -212,6 +219,8 @@ def run_dpd(
         'dataset_path': dataset_path,
         'DPD_backbone': DPD_backbone,
         'DPD_hidden_size': DPD_hidden_size,
+        'PA_backbone': PA_backbone,
+        'PA_hidden_size': PA_hidden_size,
         'accelerator': accelerator,
         'plot': plot,
         **kwargs,
@@ -275,7 +284,7 @@ def plot_dpd(
 
     return {
         'status': 'completed',
-        'plot_dir': f'plots/{dataset_name}/compare/',
+        'plot_dir': f'plots/{proj.dataset_name}/compare/',
     }
 
 
@@ -455,14 +464,15 @@ class OpenDPDTrainer:
     Advanced trainer class for OpenDPD with more control over the training process.
     
     This class provides a more object-oriented interface for advanced users who need
-    fine-grained control over the training process.
+    fine-grained control over the training process. Options given here apply to every step; options given
+    to one step apply to that step only, so repeat a non-default model in the steps that use it.
     
     Examples:
         >>> import opendpd
         >>> trainer = opendpd.OpenDPDTrainer(dataset_name='DPA_200MHz')
         >>> trainer.train_pa(n_epochs=50)
         >>> trainer.train_dpd(n_epochs=50)
-        >>> trainer.evaluate()
+        >>> trainer.run()
     """
     
     def __init__(self, dataset_name: Optional[str] = None, dataset_path: Optional[str] = None, **kwargs: Any):
@@ -471,7 +481,7 @@ class OpenDPDTrainer:
         
         Args:
             dataset_name: Name of the dataset
-            dataset_path: Path to custom dataset
+            dataset_path: Folder made by `create_dataset`, used when no dataset_name is given
             **kwargs: Additional configuration parameters
         """
         self.dataset_name = dataset_name

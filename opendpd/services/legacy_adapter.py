@@ -23,7 +23,7 @@ from opendpd.services.workspace import WorkspaceError
 
 def namespace_from_kwargs(step: str, options: dict) -> argparse.Namespace:
     """Validate public API options through parser actions without modifying process arguments."""
-    from arguments import build_parser
+    from arguments import build_parser, parse_arguments
     parser = build_parser()
     actions = {a.dest: a for a in parser._actions}
     tokens = ['--step', step]
@@ -43,7 +43,7 @@ def namespace_from_kwargs(step: str, options: dict) -> argparse.Namespace:
         else:
             tokens.extend([action.option_strings[0], str(value)])
     try:
-        return parser.parse_args(tokens)
+        return parse_arguments(parser, tokens)
     except SystemExit as exc:
         raise ValueError('Invalid training options') from exc
 

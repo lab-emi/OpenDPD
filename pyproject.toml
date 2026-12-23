@@ -60,6 +60,8 @@ dependencies = [
 # Compatibility aliases: Studio and the native window now install by default.
 gui = []
 desktop = []
+# Only for --opt_type adabound of the original training pipeline.
+adabound = ["adabound>=0.0.5"]
 dev = [
     "pytest>=6.0",
     "pytest-cov>=2.0",

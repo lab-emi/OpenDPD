@@ -47,15 +47,18 @@ def needs_full_seq_constellation(dataset_name):
     return dataset_name in _FULL_SEQ_CONSTELLATION_DATASETS
 
 
-def load_full_dataset_iq(dataset_name):
+def load_full_dataset_iq(dataset_name, dataset_path=None):
     """Load all splits combined for full-sequence constellation plotting.
+
+    A custom ``dataset_path`` takes precedence over the built-in name.
 
     Returns:
         full_input: np.ndarray of shape [N, 2] (I, Q)
         full_output: np.ndarray of shape [N, 2] (I, Q)
     """
     from modules.data_collector import load_dataset
-    X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(dataset_name)
+    source = {'dataset_path': dataset_path} if dataset_path else {'dataset_name': dataset_name}
+    X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(**source)
     full_input = np.concatenate([X_train, X_val, X_test], axis=0)
     full_output = np.concatenate([y_train, y_val, y_test], axis=0)
     return full_input, full_output

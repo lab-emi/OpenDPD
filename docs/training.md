@@ -24,11 +24,23 @@ python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu
 python main.py --dataset_name DPA_200MHz --step plot --accelerator cpu
 ```
 
-For an installed core package, substitute `opendpd-cli` for `python main.py`. Use `--accelerator cuda` or `--accelerator mps` only with a working backend on your machine. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
+For an installed core package, substitute `opendpd-cli` for `python main.py`. Use `--accelerator cuda` or `--accelerator mps` only with a working backend on your machine; a device that is not available is refused before any folder is created. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
 
 The original pipeline writes checkpoints under `save/`, logs under `log/` and predistorted I/Q CSVs under `dpd_out/`. The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
 
 When changing a model, keep the PA checkpoint, dataset, seed and framing settings consistent between stages. Studio and `opendpd run` validate these references for you. Query `opendpd models` for the current registry and `opendpd recipes` for preset experiments; the [model guide](tutorials/adding-a-model.md) explains how backbones are registered.
+
+### Your own data and option limits
+
+`--dataset_path FOLDER` trains on a dataset outside the package. The folder needs a `spec.json`; results are stored under the folder name unless you also pass `--dataset_name`. A single CSV has no sample rate or channel plan and is refused: turn it into a folder first with [`opendpd.create_dataset`](api.md), including `input_signal_fs` and `bw_main_ch`.
+
+Some options are checked before training starts, and the command stops with one line and exit code 2:
+
+- The `gmp` backbone is fixed at degree 5 and memory length 11. Other values of `--K` and `--gmp_memory_length` are refused. The [least-squares GMP baseline](#classical-baselines) has configurable orders.
+- `--eval_val 0` cannot be used for training, because the validation metric selects the checkpoint and drives the learning-rate schedule.
+- `--opt_type adabound` needs an extra package: `pip install "opendpd[adabound]"`.
+
+`--filename`, `--use_segments` and `--q_pretrain` have no effect. They still parse, with a deprecation warning, and will be removed in the next release.
 
 ## Classical baselines
 
