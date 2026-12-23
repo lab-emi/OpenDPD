@@ -101,10 +101,14 @@ that generated pages are current and their local links resolve.
 ## Install from this checkout
 
 Desktop MATLAB R2026a is verified; R2024b is a candidate minimum that has not
-yet been validated. Python 3.11 is used by the R2026a CI jobs. Check
-the [MathWorks Python compatibility table](https://www.mathworks.com/support/requirements/python-compatibility.html)
-for your release. Base MATLAB is sufficient for the synthetic example;
-the Python environment supplies PyTorch and OpenDPD's dependencies.
+yet been validated. OpenDPD needs Python 3.11 or newer, and MATLAB supports only the
+versions MathWorks lists for its release: 3.11–3.14 for R2026b, 3.11–3.13 for
+R2026a and 3.11–3.12 for R2024b to R2025b (December 2026; see the
+[MathWorks Python compatibility table](https://www.mathworks.com/support/requirements/python-compatibility.html)).
+Python 3.15 is in none of them; `opendpd.fit` can use it, because it starts Python
+as a separate process. The R2026a CI jobs use Python 3.11. Base MATLAB is
+sufficient for the synthetic example; the Python environment supplies PyTorch and
+OpenDPD's dependencies.
 
 In a terminal, from the repository root:
 

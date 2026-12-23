@@ -45,3 +45,8 @@ def test_exported_simulator_asks_for_versions_the_package_supports():
     assert f'requires-python = "{PROJECT["requires-python"]}"' in header
     for name, bound in re.findall(r'"(\w+)>=([\d.]+)"', header):
         assert any(re.fullmatch(rf"{name}>={re.escape(bound)}(\.0)*", item) for item in PROJECT["dependencies"]), name
+
+
+def test_install_commands_name_this_release():
+    for path in ("README.md", "docs/install.md"):
+        assert set(re.findall(r'"opendpd==([\d.]+)"', text(path))) == {PROJECT["version"]}, path
