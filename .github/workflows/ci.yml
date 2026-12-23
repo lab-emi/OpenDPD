@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     env:
       MPLBACKEND: Agg
       TQDM_DISABLE: "1"
@@ -106,6 +106,32 @@ jobs:
 
       - name: API contract is committed (docs/contracts/openapi.json)
         run: python scripts/export_openapi.py --check
+
+  # The lower bounds in pyproject.toml are a promise only if something installs them.
+  lowest-versions:
+    name: Lowest declared versions (Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MPLBACKEND: Agg
+      TQDM_DISABLE: "1"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+      - name: Install the lowest version of every direct dependency
+        run: |
+          uv venv --python 3.11
+          uv pip install --python .venv --resolution lowest-direct --torch-backend=cpu -e ".[dev]"
+          uv pip list --python .venv
+      - name: Unit tests, legacy pipeline, command line and HTTP API
+        run: >
+          uv run --no-project --python .venv python -m pytest -q -m "not extended"
+          tests/*.py tests/unit tests/integration/test_cli_run.py tests/integration/test_studio_api.py
 
   desktop-install:
     name: Default install (${{ matrix.os }})

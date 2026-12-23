@@ -17,6 +17,7 @@ from pathlib import Path
 
 from opendpd.core.backbone_template import (MAX_SOURCE_BYTES, TemplateError, canonical_definition,
     scan_source, source_sha256, validate_definition)
+from opendpd.core.json_limits import loads_limited
 from opendpd.schemas.benchmark import canonical_sha256
 from opendpd.schemas.common import FileRef, utcnow
 from opendpd.schemas.experiment import ModelSpec
@@ -325,7 +326,7 @@ class BackboneController(PublicationController):
                     if len(content) != item["size"]:
                         raise ValueError("file size mismatch")
                     files[filename] = content
-                if json.loads(files["manifest.json"]) != package_manifest(files["backbone.py"]):
+                if loads_limited(files["manifest.json"]) != package_manifest(files["backbone.py"]):
                     raise ValueError("source hash mismatch")
                 entry = entry_from_source(files["backbone.py"], origin="community", commit=commit)
                 if name.split("_")[-1] != entry.source_sha256[:16]:
@@ -337,7 +338,7 @@ class BackboneController(PublicationController):
             with self.lock:
                 write_json_atomic(self.root / "community.json", result)
             return result
-        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        except (OSError, ValueError, KeyError, TypeError):
             # Atomic all-or-nothing refresh: keep last usable catalog on outage,
             # incompatible format or an invalid upstream entry.
             return self.catalog().model_copy(update={"warning": "Could not verify the community catalog from GitHub main. The previous catalog is still available; try Refresh later."})
@@ -353,4 +354,4 @@ def public_github_json(path):
         body = response.read(256 * 1024 + 1)
     if len(body) > 256 * 1024:
         raise ValueError("GitHub response exceeds catalog limit")
-    return json.loads(body)
+    return loads_limited(body)

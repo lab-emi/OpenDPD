@@ -21,7 +21,8 @@ from dependency_policy import dependabot_pr
 WORKFLOWS = {
     "ci.yml": {"Lint (critical errors)", "Build & check distribution", "Release dependency readiness",
                "Frontend (types, lint, unit, build, browser journeys)",
-               *{f"Tests (Python {v})" for v in ("3.10", "3.11", "3.12", "3.13")},
+               "Lowest declared versions (Python 3.11)",
+               *{f"Tests (Python {v})" for v in ("3.11", "3.12", "3.13", "3.14", "3.15")},
                *{f"Default install ({os})" for os in ("ubuntu-latest", "macos-latest", "windows-latest")}},
     "docs.yml": {"Build site"},
     "dependency-audit.yml": {"audit"},

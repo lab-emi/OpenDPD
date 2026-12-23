@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from opendpd import __version__
+from opendpd.core.json_limits import loads_limited
 from opendpd.schemas import (
     ArtifactKind,
     ArtifactManifest,
@@ -342,7 +343,7 @@ def inspect_package(path: Path) -> PackageManifest:
         if zf.getinfo(MANIFEST_NAME).file_size > MAX_MANIFEST_BYTES:
             raise PackageError("manifest_invalid", f"{MANIFEST_NAME} is larger than {MAX_MANIFEST_BYTES} bytes")
         try:
-            raw = json.loads(zf.read(MANIFEST_NAME))
+            raw = loads_limited(zf.read(MANIFEST_NAME))
         except ValueError as err:
             raise PackageError("manifest_invalid", f"{MANIFEST_NAME} is not valid JSON: {err}") from None
         version = raw.get("package_version") if isinstance(raw, dict) else None
@@ -380,7 +381,7 @@ def _json_member(zf, name):
         raise PackageError("missing_file", f"package member '{name}' is missing")
     if zf.getinfo(name).file_size > MAX_MANIFEST_BYTES:
         raise PackageError("manifest_invalid", "package metadata exceeds size limit")
-    return json.loads(zf.read(name))
+    return loads_limited(zf.read(name))
 
 
 def _validate_metadata(zf, manifest):

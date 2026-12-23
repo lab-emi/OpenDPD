@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,7 @@ name = "opendpd"
 version = "2.4.3"
 description = "An end-to-end learning framework for modeling power amplifiers and digital pre-distortion"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0 AND MIT"
 license-files = ["LICENSE", "opendpd/core/waveforms/pa_standard_assets/LICENSE.txt"]
 authors = [
@@ -22,33 +22,36 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
     "torch>=2.13.0",
     "numpy>=2.0.0",
-    "scipy>=1.10.0",
+    "scipy>=1.13.0",
     "threadpoolctl>=3.1",  # Arena pins BLAS and PyTorch inference to one CPU thread.
-    "pandas>=1.3.0",
-    "matplotlib>=3.4.0",
+    "pandas>=2.2.2",
+    "matplotlib>=3.9.0",
     # Pillow is imported directly for the v2.1 GIF-animation feature
     # (utils/plotting.py). matplotlib pulls it in transitively, but we
     # depend on it explicitly since we import PIL ourselves.
-    "pillow>=12.3.0",
+    "pillow>=13.0.0",
     "tqdm>=4.66.3",
-    "rich>=10.0.0",
+    "rich>=12.0.0",
     # Versioned data contracts (opendpd/schemas) shared by CLI, API and GUI.
     # See docs/architecture/adr/0001-studio-technical-stack.md.
-    "pydantic>=2.5,<3",
+    # Before 2.12 pydantic ignores exclude_if, which gives some configurations another
+    # config_sha256 (tests/unit/test_config_identity.py).
+    "pydantic>=2.12,<3",
     "fastapi>=0.141.1",
     "starlette>=1.3.1",
     "h11>=0.16.0",
     "uvicorn>=0.27",
-    "psutil>=5.9",
+    "psutil>=5.9.4",
     "python-multipart>=0.0.31",
     # Native macOS/Windows bindings are selected by pywebview's platform markers.
     "pywebview>=6.2,<7; sys_platform != 'linux'",
@@ -63,16 +66,16 @@ desktop = []
 # Only for --opt_type adabound of the original training pipeline.
 adabound = ["adabound>=0.0.5"]
 dev = [
-    "pytest>=6.0",
-    "pytest-cov>=2.0",
-    "black>=21.0",
-    "flake8>=3.9",
+    "pytest>=8.0",
+    "pytest-cov>=4.0",
+    "black>=24.1",
+    "flake8>=6.0",
     # Packaging tools used to build and validate the distribution locally
     # (the same commands run in CI and the publish workflow).
     "build>=1.0",
-    "twine>=4.0",
+    "twine>=6.1",
     # HTTP client used by the API tests (FastAPI TestClient).
-    "httpx>=0.27",
+    "httpx2>=2.0",
 ]
 
 [project.urls]

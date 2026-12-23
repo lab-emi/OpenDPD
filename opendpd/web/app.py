@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from starlette.responses import JSONResponse, Response
 
 from opendpd import __version__
+from opendpd.core.json_limits import loads_limited
 from opendpd.server import NO_FASTAPI_TELEMETRY
 from opendpd.server.security import CSRF_HEADER, SESSION_COOKIE
 from opendpd.web.policy import STATELESS_POSTS, WebConfig, allowed, check_body, check_query, expensive_request, reject
@@ -202,8 +203,8 @@ class PublicBoundary:
 
             try:
                 data = await asyncio.wait_for(read_body(), timeout=10)
-                body = json.loads(data) if data else {}
-            except (ValueError, RecursionError):
+                body = loads_limited(data) if data else {}
+            except ValueError:
                 reject(422, "invalid_json", "invalid JSON body")
             except asyncio.TimeoutError:
                 reject(408, "request_timeout", "request body took too long")

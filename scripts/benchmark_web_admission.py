@@ -13,7 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import httpx
+import httpx2
 import psutil
 import uvicorn
 
@@ -43,7 +43,7 @@ def main():
         process = psutil.Process()
         initial_rss = process.memory_info().rss
         headers = {'Host': config.tunnel_host, 'Origin': config.origin, 'X-Forwarded-Proto': 'https'}
-        client = httpx.Client(base_url=f'http://127.0.0.1:{port}', headers=headers, timeout=30, trust_env=False)
+        client = httpx2.Client(base_url=f'http://127.0.0.1:{port}', headers=headers, timeout=30, trust_env=False)
         try:
             sessions, latencies = [], []
             for index in range(config.max_sessions):

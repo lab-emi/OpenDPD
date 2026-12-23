@@ -16,18 +16,18 @@ Native baseline update: 2026-09-11 (native macOS fix verified in [the follow-up 
 | OS | Python | Status | Evidence |
 |---|---|---|---|
 | Linux x86-64 (CachyOS, kernel 7.2) | 3.13.14 | verified | S00 baseline: 197 tests, legacy CPU train/dpd/run chain |
-| Linux x86-64 (ubuntu-latest) | 3.10–3.13 | verified (CI) | `.github/workflows/ci.yml` on `main` |
-| macOS Apple Silicon (macos-latest) | 3.13 | verified (weekly CI) | `.github/workflows/weekly.yml` |
-| Windows x86-64 | 3.11–3.13 | unverified | no runner yet |
+| Linux x86-64 (ubuntu-latest) | 3.11–3.15 | verified (CI) | `.github/workflows/ci.yml` on `main`; one job uses the lowest declared dependency versions with 3.11 |
+| macOS Apple Silicon (macos-latest) | 3.15 | weekly CI (3.13 until December 2026) | `.github/workflows/weekly.yml` |
+| Windows x86-64 | 3.11–3.15 | unverified | no runner yet |
 
 ## GUI (`opendpd gui`, CPU)
 
 | OS | Python | Status | Evidence |
 |---|---|---|---|
 | Linux x86-64 (CachyOS) | 3.13.14 | verified (automated) | `tests/packaging/test_wheel_install.py::test_wheel_ships_gui_and_one_command_serves_it`: wheel installed in a fresh venv, `opendpd gui --no-browser` healthy/ready/serves the page, trains a smoke run, exports a share package and exits clean (S13); real-browser journeys in `frontend/e2e` (below); performance report `docs/releases/performance-report.md` |
-| Linux x86-64 (ubuntu-latest) | 3.10–3.13 | verified (CI) | `ci.yml` builds the frontend and runs the packaging layer; `weekly.yml` drives the real service with Chromium, Firefox and WebKit (`frontend/e2e/live.spec.ts`) |
-| macOS Apple Silicon | 3.11–3.13 | native surface verified for the exercised paths on 3.13.12; **browser launch unverified** | native launch, real CPU training and idle cleanup were exercised on a desktop (see Native window below, including the repaired active-close flow); real default-browser opening still needs verification; weekly CI covers the headless service |
-| Windows x86-64 | 3.11–3.13 | **unverified** | needs a person: browser opening, process-group cleanup, paths with spaces/Unicode |
+| Linux x86-64 (ubuntu-latest) | 3.11–3.15 | verified (CI) | `ci.yml` builds the frontend and runs the packaging layer; `weekly.yml` drives the real service with Chromium, Firefox and WebKit (`frontend/e2e/live.spec.ts`) |
+| macOS Apple Silicon | 3.11–3.15 | native surface verified for the exercised paths on 3.13.12; **browser launch unverified** | native launch, real CPU training and idle cleanup were exercised on a desktop (see Native window below, including the repaired active-close flow); real default-browser opening still needs verification; weekly CI covers the headless service |
+| Windows x86-64 | 3.11–3.15 | **unverified** | needs a person: browser opening, process-group cleanup, paths with spaces/Unicode |
 
 ## Native window (included by default since 2.2.5)
 
@@ -61,7 +61,7 @@ browser launch on macOS/Windows is a human checklist item (plan S06).
 
 | Platform | Status | Evidence |
 |---|---|---|
-| macOS Apple Silicon | unverified | weekly CI runs CPU only |
+| macOS 15 or newer, Apple Silicon | unverified | weekly CI runs CPU only. PyTorch 2.15 and newer offer MPS only from macOS 15 |
 
 ## Instrument adapters (S16)
 

@@ -87,7 +87,7 @@ Click **Get Started → Signal Generator**, or **Use an existing dataset**. See 
 Studio 2.3 adds **[DPD Arena](docs/guides/dpd-arena.md)** with Rank, Submit and Rules pages. The benchmark uses only **APA_200MHz_b**. Compare individual DPD configurations through one frozen TRes-GRU PA, using complete-symbol EVM, output ACLR and fixed-reference complexity FoM across a 250–2,000-parameter sweep. Inspect PA validation/test accuracy, actual parameter and operation counts, and four Pareto plots, or evaluate a validated custom backbone in your workspace. PA and DPD training, validation and test inputs come only from original measured captures; cascade outputs are PA-model predictions.
 
 <details>
-<summary>Develop from source (Git and Node.js 22.22+ required)</summary>
+<summary>Develop from source (Git and Node.js 22.22.2+, 24.15+ or 26+ required)</summary>
 
 <!-- --8<-- [start:source-install] -->
 ```sh
