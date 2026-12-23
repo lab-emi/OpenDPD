@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 import torch
+from arguments import MissingFileError, UsageError
 from opendpd.safe_paths import contained_path
 from opendpd.schemas.legacy_spec import validate_spec
 from torch.utils.data import Dataset
@@ -40,7 +41,19 @@ def load_dataset(dataset_name=None, dataset_path=None):
             path_dataset = (Path.cwd() / path_dataset).resolve()
     else:
         raise ValueError("Either dataset_name or dataset_path must be provided")
-    
+
+    try:
+        splits = _load_splits(path_dataset)
+        if any(split.dtype.kind not in 'iuf' for split in splits):
+            raise ValueError("a CSV holds a value that is not a number")
+    except FileNotFoundError as error:
+        raise MissingFileError(f"dataset {path_dataset} is incomplete: {error.filename} does not exist") from error
+    except ValueError as error:
+        raise UsageError(f"dataset {path_dataset} cannot be read: {error}") from error
+    return splits
+
+
+def _load_splits(path_dataset):
     # Check if it's a single CSV file or a directory
     if path_dataset.is_file() and path_dataset.suffix.lower() == '.csv':
         # Single CSV file format

@@ -34,7 +34,7 @@ When changing a model, keep the PA checkpoint, dataset, seed and framing setting
 
 `--dataset_path FOLDER` trains on a dataset outside the package. The folder needs a `spec.json`; results are stored under the folder name unless you also pass `--dataset_name`. A single CSV has no sample rate or channel plan and is refused: turn it into a folder first with [`opendpd.create_dataset`](api.md), including `input_signal_fs` and `bw_main_ch`.
 
-Some options are checked before training starts, and the command stops with one line and exit code 2:
+Options and data are checked before training starts. The command stops with one line and exit code 2 when a number is out of range, `spec.json` or a CSV cannot be used, or a split is too short, and in these cases:
 
 - The `gmp` backbone is fixed at degree 5 and memory length 11. Other values of `--K` and `--gmp_memory_length` are refused. The [least-squares GMP baseline](#classical-baselines) has configurable orders.
 - `--eval_val 0` cannot be used for training, because the validation metric selects the checkpoint and drives the learning-rate schedule.
