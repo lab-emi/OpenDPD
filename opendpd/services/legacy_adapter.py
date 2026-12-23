@@ -33,7 +33,7 @@ def namespace_from_kwargs(step: str, options: dict) -> argparse.Namespace:
         if value is None:
             continue
         action = actions.get(name)
-        if action is None or name in {'help', 'step'}:
+        if action is None or name in {'help', 'step', 'version'}:
             raise ValueError(f'Unknown training option: {name}')
         if isinstance(action, argparse._StoreTrueAction):
             if not isinstance(value, bool):

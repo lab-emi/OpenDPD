@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
+from opendpd import __version__
+
 
 def _print_json(data) -> None:
     print(json.dumps(data, indent=2, sort_keys=True, default=str))
@@ -1036,6 +1038,7 @@ def cmd_figures(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="opendpd", description="OpenDPD Studio command line")
+    parser.add_argument("--version", action="version", version=f"opendpd {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("figures", help="read figure bundles with installed OpenDPD code")

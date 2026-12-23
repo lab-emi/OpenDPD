@@ -31,6 +31,14 @@ def test_cli_module_help():
     assert "--step" in result.stdout
 
 
+@pytest.mark.parametrize("module, name", [("opendpd.commands", "opendpd"), ("opendpd.cli", "OpenDPD")])
+def test_version_is_the_package_version(module, name):
+    import opendpd
+
+    result = run([sys.executable, "-m", module, "--version"], cwd=REPO_ROOT)
+    assert (result.returncode, result.stdout.strip()) == (0, f"{name} {opendpd.__version__}")
+
+
 def test_main_py_rejects_unknown_step():
     result = run([sys.executable, str(MAIN_PY), "--step", "not_a_step"])
     assert result.returncode != 0
