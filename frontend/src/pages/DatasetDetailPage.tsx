@@ -215,28 +215,28 @@ export function DatasetDetailPage() {
           <KeyValues
             title={t('datasets.detail.manifest')}
             entries={[
-              ['dataset_id', d.dataset_id],
-              ['origin', d.origin],
-              ['source', d.source.kind],
-              ['n_samples', d.n_samples],
-              ['columns', Object.entries(d.columns ?? {}).map(([k, v]) => `${k}: ${v}`).join(', ')],
-              ['raw_sha256', d.raw_sha256],
-              ['notes', d.notes],
+              [t('datasets.import.id'), d.dataset_id],
+              [t('datasets.import.origin'), message(d.origin)],
+              [t('results.detail.chain.source'), message(d.source.kind)],
+              [t('datasets.columns.samples'), d.n_samples],
+              [t('datasets.import.mapping'), Object.entries(d.columns ?? {}).map(([k, v]) => `${k}: ${v}`).join(', ')],
+              ['SHA-256', d.raw_sha256],
+              [t('datasets.detail.notes'), d.notes],
             ]}
           />
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
-          <KeyValues title={t('datasets.detail.signal')} entries={Object.entries(d.signal)} />
+          <KeyValues title={t('datasets.detail.signal')} entries={Object.entries(d.signal).map(([k, v]) => [k in SIGNAL_LABEL ? t(SIGNAL_LABEL[k as keyof typeof SIGNAL_LABEL]) : message(k), k === 'amplitude_units' ? message(String(v)) : v])} />
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <KeyValues
             title={t('datasets.detail.split')}
             entries={[
-              ['version', d.split.version],
-              ['method', d.split.method],
-              ['ratios', d.split.ratios],
-              ['guard_samples', d.split.guard_samples],
-              ['boundaries', d.split.boundaries],
+              [t('datasets.versions.columns.version'), d.split.version],
+              [t('datasets.split.method'), message(d.split.method)],
+              [t('datasets.split.ratios'), d.split.ratios],
+              [t('datasets.import.guard'), d.split.guard_samples],
+              [t('datasets.create.range'), d.split.boundaries],
             ]}
           />
         </Grid>

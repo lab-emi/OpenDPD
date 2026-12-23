@@ -24,7 +24,8 @@ import { deviceOptions, deviceSpec, executionDevice, recommendedDevice } from '@
 import { useCapabilities, useDatasets, useMetricProfiles, useModels, useRecipes, useRunConfig, useRuns, useSubmitRun, validateConfig } from '@/api/hooks'
 import { offeredProfiles, profileLabel } from '@/api/profiles'
 import type { ConfigIssue, ExperimentConfigInput, ModelInfo, RecipeInfo, ValidationReport } from '@/api/types'
-import { datasetLabel, message, phaseLabel, t } from '@/i18n'
+import { datasetLabel, message, phaseLabel, t, type MessageKey } from '@/i18n'
+import { DatasetName } from '@/components/DatasetName'
 import { WorkflowSteps } from '@/components/WorkflowSteps'
 import { ExperimentTasks, isExperimentTask, taskGroup, taskLabel, type ExperimentTask } from '@/components/ExperimentTasks'
 import { TestingSampleSummary } from '@/components/TestingSampleSummary'
@@ -169,6 +170,25 @@ const FIELD_MAP: Record<string, keyof FormState> = {
   'training.loss': 'loss',
   'execution.preview_every_batches': 'previewBatches',
 }
+
+const FIELD_LABEL: Partial<Record<keyof FormState, MessageKey>> = {
+  epochs: 'form.epochs', batchSize: 'form.batchSize', learningRate: 'form.learningRate', frameLength: 'form.frameLength', frameStride: 'form.frameStride',
+  seed: 'form.seed', datasetId: 'form.dataset', dataVersion: 'form.dataVersion', paRunId: 'form.paRun', device: 'form.device', recipeId: 'tasks.model',
+  profileId: 'form.profile', numThreads: 'tasks.threads', chunkSamples: 'testing.chunk', optimizer: 'tasks.optimizer', loss: 'tasks.loss', previewBatches: 'form.preview.batches',
+}
+/** The label of the setting in the form; a field that the form does not show keeps its configuration path. */
+function IssueField({ field }: { field: string }) {
+  const label = FIELD_LABEL[FIELD_MAP[field]!] ?? (field.startsWith('dpd_reference') ? 'testing.model' : null)
+  const parameter = /^model\.parameters\.(.+)$/.exec(field)?.[1]
+  return label || parameter ? <strong title={field}>{label ? t(label) : parameterLabel(parameter!)}</strong> : <code>{field}</code>
+}
+const PARAMETER_LABEL: Record<string, MessageKey> = {
+  hidden_size: 'param.hidden_size', num_layers: 'param.num_layers', thx: 'param.thx', thh: 'param.thh', num_dvr_units: 'param.num_dvr_units', rcond: 'param.rcond',
+  iterations: 'param.iterations', learning_gain: 'param.learning_gain', target_nmse_db: 'param.target_nmse_db', peak_factor: 'param.peak_factor',
+  backtracking_steps: 'param.backtracking_steps', min_improvement_db: 'param.min_improvement_db', fit_samples: 'param.fit_samples',
+}
+/** The identifier stays visible, because configurations and the command line use it; symbols such as K and Q are their own name. */
+const parameterLabel = (name: string) => PARAMETER_LABEL[name] ? `${t(PARAMETER_LABEL[name])} (${name})` : name
 
 export function NewExperimentPage() {
   const [params] = useSearchParams()
@@ -549,7 +569,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
               return (
                 <Grid key={spec.name} size={{ xs: 6, md: 4 }}>
                   {spec.type === 'bool' || spec.choices ? (
-                    <TextField select fullWidth label={spec.name} value={form.params[spec.name] ?? String(current)} onChange={setParam(spec.name)} error={issues.length > 0} helperText={help}>
+                    <TextField select fullWidth label={parameterLabel(spec.name)} value={form.params[spec.name] ?? String(current)} onChange={setParam(spec.name)} error={issues.length > 0} helperText={help}>
                       {(spec.choices ?? [true, false]).map((c) => (
                         <MenuItem key={String(c)} value={String(c)}>
                           {String(c)}
@@ -557,7 +577,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
                       ))}
                     </TextField>
                   ) : (
-                    <TextField fullWidth type={spec.type === 'str' ? 'text' : 'number'} label={spec.name} value={form.params[spec.name] ?? ''} onChange={setParam(spec.name)} placeholder={String(current)} error={issues.length > 0} helperText={help} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: spec.type === 'int' ? 1 : 'any', min: spec.minimum ?? undefined, max: spec.maximum ?? undefined } }} />
+                    <TextField fullWidth type={spec.type === 'str' ? 'text' : 'number'} label={parameterLabel(spec.name)} value={form.params[spec.name] ?? ''} onChange={setParam(spec.name)} placeholder={String(current)} error={issues.length > 0} helperText={help} slotProps={{ inputLabel: { shrink: true }, htmlInput: { step: spec.type === 'int' ? 1 : 'any', min: spec.minimum ?? undefined, max: spec.maximum ?? undefined } }} />
                   )}
                 </Grid>
               )
@@ -611,7 +631,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
       {step === 2 && <Paper role="tabpanel" id="workflow-panel-2" aria-labelledby="workflow-step-2" sx={{ p: 2.5 }}>
         <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 2 }}><Typography variant="h2">{t('workflow.reviewTitle')}</Typography>{report?.ok && !checking && <Chip size="small" color="success" variant="outlined" label={t('form.valid')} />}</Stack>
         <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 3, rowGap: 1, m: 0, '& dt': { color: 'text.secondary' }, '& dd': { m: 0, overflowWrap: 'anywhere' } }}>
-          <dt>{t('form.dataset')}</dt><dd>{config?.dataset.id} · {config?.dataset.preprocessing_version || 'raw-v1'}</dd>
+          <dt>{t('form.dataset')}</dt><dd><DatasetName id={config?.dataset.id} /> · {config?.dataset.preprocessing_version || 'raw-v1'}</dd>
           <dt>{t('tasks.task')}</dt><dd>{taskLabel(config?.task ?? task)}</dd>
           <dt>{t('tasks.model')}</dt><dd>{uploadedName(config?.model) ?? message(models.data.find((entry) => entry.key === config?.model.key)?.display_name ?? config?.model.key)}</dd>
           <dt>{t('form.device')}</dt><dd>{deviceSpec(config?.execution)}</dd>
@@ -635,7 +655,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {report.errors.map((e, i) => (
               <li key={`${e.field}-${i}`}>
-                <code>{e.field}</code>: {message(e.message)}
+                <IssueField field={e.field} />: {message(e.message)}
                 {e.hint ? ` — ${message(e.hint)}` : ''}
               </li>
             ))}
@@ -648,7 +668,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             {report.warnings.map((w, i) => (
               <li key={`${w.field}-${i}`}>
-                <code>{w.field}</code>: {message(w.message)}
+                <IssueField field={w.field} />: {message(w.message)}
               </li>
             ))}
           </ul>

@@ -35,7 +35,7 @@ test('incompatible results are shown side by side with the reasons and nothing i
   renderWithProviders(<ComparePage />, { route: '/results/compare?runs=run-pa-0001&runs=run-dpd-0001', path: '/results/compare' })
   const verdict = await screen.findByTestId('compare-verdict')
   expect(verdict).toHaveTextContent('Different protocols')
-  expect(verdict).toHaveTextContent('evidence type: pa_modeling vs dpd_surrogate')
+  expect(verdict).toHaveTextContent('evidence type: PA model / DPD · surrogate')
   const table = screen.getByRole('table', { name: 'Compare results' })
   expect(within(table).getByRole('link', { name: 'run-pa-0001' })).toBeInTheDocument()
   expect(within(table).getByRole('link', { name: 'run-dpd-0001' })).toBeInTheDocument()

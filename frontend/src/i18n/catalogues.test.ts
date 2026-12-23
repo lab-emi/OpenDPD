@@ -17,7 +17,7 @@ const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1
 const code = (s: string) => [...s.matchAll(/`[^`]+`/g)].map((m) => m[0]).sort()
 
 const prose = import.meta.glob<Record<string, string>>('../../../opendpd/studio/locales/{en,zh}.json', { eager: true, import: 'default' })
-const proseOf = (code: string) => prose[`../../../opendpd/studio/locales/${code}.json`]!
+const proseOf = (language: string) => prose[`../../../opendpd/studio/locales/${language}.json`]!
 
 /** Product names, standards, symbols and units that Chinese text keeps. */
 const SAME_IN_CHINESE = new Set([
