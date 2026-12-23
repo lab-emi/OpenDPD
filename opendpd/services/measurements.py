@@ -11,6 +11,7 @@ instrument adapter follow the same path and are marked as mock evidence.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import shutil
 from dataclasses import dataclass
@@ -146,6 +147,22 @@ def stage_capture(ws: Workspace, path: Path) -> str:
     if not target.exists():
         shutil.copy2(path, target)
     return target.relative_to(base).as_posix()
+
+
+def is_mock_capture(path: Path, columns: Optional[Tuple[str, str]] = None) -> bool:
+    """True when the session record next to a capture (``instruments dry-run``) names a mock adapter. The record is
+    matched by the hash of the samples, so a real capture saved over an old dry run is not marked mock."""
+    path = Path(path).expanduser()
+    record_path = Path(f"{path}.session.json")
+    if not record_path.is_file():
+        return False
+    try:
+        record = read_json(record_path)
+        mock, digest = record["mock"], record["capture_sha256"]
+    except (ValueError, KeyError, TypeError):
+        raise MeasurementError(f"{record_path} is not a readable session record, so the origin of {path.name} is unknown; "
+                               "restore it, or remove it if the capture is a real measurement") from None
+    return mock is True and digest == hashlib.sha256(to_iq(read_capture(path, columns)).tobytes()).hexdigest()
 
 
 def bind_measurement(ws: Workspace, config: ExperimentConfig) -> ExperimentConfig:

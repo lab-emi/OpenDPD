@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -158,8 +159,12 @@ def test_documented_commands_run_end_to_end(tmp_path):
     assert measured["run"]["status"] == "succeeded" and measured["result"]["is_mock"] is True
     assert measured["result"]["evidence_type"] == "dpd_measured" and measured["result"]["measurement"]["captures"][0]["delay_samples"] == 37
     measured_id = measured["run"]["run_id"]
-    manual = json.loads(run("measurements", "import", "--apply-run", apply_id, "--with-dpd", str(captures / "with_dpd.npy"),
-                            "--without-dpd", str(captures / "without_dpd.npy"), "--conditions", str(captures / "conditions.json"),
+    operator = tmp_path / "operator"                                    # files an operator recorded have no session record
+    operator.mkdir()
+    for name in ("with_dpd.npy", "without_dpd.npy"):
+        shutil.copy(captures / name, operator / name)
+    manual = json.loads(run("measurements", "import", "--apply-run", apply_id, "--with-dpd", str(operator / "with_dpd.npy"),
+                            "--without-dpd", str(operator / "without_dpd.npy"), "--conditions", str(captures / "conditions.json"),
                             "--power-with", "30.0", "--power-without", "30.0", "--workspace", str(ws), "--json").stdout)
     assert manual["result"]["is_mock"] is False and manual["result"]["measurement"]["declared_power_difference_db"] == 0.0
     assert any("not independently verified" in lim for lim in manual["result"]["limitations"])

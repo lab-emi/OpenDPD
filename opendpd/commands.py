@@ -365,7 +365,7 @@ def cmd_measurements(args) -> int:
     from opendpd.schemas import CaptureRef, MeasurementConditions, RunStatus
     from opendpd.services.config import ConfigError
     from opendpd.services.experiments import create_run, execute_run, load_result
-    from opendpd.services.measurements import measurement_config, stage_capture
+    from opendpd.services.measurements import is_mock_capture, measurement_config, stage_capture
     from opendpd.services.workspace import Workspace, WorkspaceError
 
     try:
@@ -376,8 +376,12 @@ def cmd_measurements(args) -> int:
                               declared_output_power_dbm=args.power_with)
         without_dpd = CaptureRef(path=stage_capture(ws, Path(args.without_dpd)), columns=columns,
                                  declared_output_power_dbm=args.power_without) if args.without_dpd else None
+        mock = args.mock
+        if not mock and any(is_mock_capture(Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
+            mock = True
+            print("note: the session record next to the capture names the mock adapter; the result is marked mock", file=sys.stderr)
         config = measurement_config(ws, args.apply_run, with_dpd=with_dpd, without_dpd=without_dpd, conditions=conditions,
-                                    source="mock_adapter" if args.mock else "manual", playback=args.playback,
+                                    source="mock_adapter" if mock else "manual", playback=args.playback,
                                     profile_id=args.profile, name=args.name)
         record = create_run(ws, config)
     except ConfigError as err:
@@ -690,10 +694,13 @@ def cmd_benchmark(args) -> int:
         if args.benchmark_command == "plan":
             seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else bm.DEFAULT_SEEDS
             plan = bm.make_plan(args.dataset, tier=args.tier, seeds=seeds, profile_id=args.profile, device=args.device,
-                                preprocessing_version=args.version)
+                                preprocessing_version=args.version,
+                                ws=Workspace.open(Path(args.workspace)) if args.workspace else None)
             bm.write_plan(plan, Path(args.out))
             print(f"plan {plan.plan_sha256[:12]} written to {args.out}: {len(plan.entries)} entries x "
                   f"{len(plan.seeds)} seeds, tier {plan.tier}, dataset {plan.dataset.id}")
+            if not args.workspace:
+                print("note: the dataset and its version were not looked up; --workspace does it before the plan is sealed", file=sys.stderr)
             return 0
         if args.benchmark_command == "run":
             plan = bm.load_plan(Path(args.plan))
@@ -741,8 +748,8 @@ def cmd_benchmark(args) -> int:
             print(f"draft baseline written to {args.out}; it blocks nothing until approved_by / approved_on are filled "
                   "by a maintainer")
             return 0
-    except (WorkspaceError, ValidationError, ValueError, KeyError) as err:
-        print(f"error: {err}", file=sys.stderr)
+    except (WorkspaceError, ValidationError, ValueError, KeyError, OSError) as err:
+        print(f"error: {err.args[0] if isinstance(err, KeyError) else err}", file=sys.stderr)
         return 2
     return 2
 
@@ -893,8 +900,8 @@ def cmd_adaptation(args) -> int:
                 for lim in report.limitations:
                     print(f"  - {lim}")
             return 0
-    except (WorkspaceError, ValidationError, ValueError) as err:
-        print(f"error: {err}", file=sys.stderr)
+    except (WorkspaceError, ValidationError, ValueError, KeyError, OSError) as err:
+        print(f"error: {err.args[0] if isinstance(err, KeyError) else err}", file=sys.stderr)
         return 2
     return 2
 
@@ -1189,7 +1196,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--power-without", type=float, help="declared output power without DPD (dBm)")
     q.add_argument("--playback", choices=["loop", "single"], default="loop")
     q.add_argument("--profile", help="primary metric profile (default legacy-opendpd-v1; every profile is stored)")
-    q.add_argument("--mock", action="store_true", help="the captures come from the mock adapter: the result is marked mock")
+    q.add_argument("--mock", action="store_true", help="the captures come from the mock adapter: the result is marked mock "
+                                                                "(automatic when the capture's session record says so)")
     q.add_argument("--name")
     q.add_argument("--workspace", required=True)
     q.add_argument("--json", action="store_true")
@@ -1230,6 +1238,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--profile", default="legacy-opendpd-v1")
     q.add_argument("--device", default="cpu")
     q.add_argument("--version", default="raw-v1", help="dataset preprocessing version")
+    q.add_argument("--workspace", default=None, help="look the dataset and its version up here before the plan is sealed")
     q.add_argument("--out", required=True)
     q = bm.add_parser("run", help="execute every (entry, seed) of a plan in this process; finished runs are reused")
     q.add_argument("plan")

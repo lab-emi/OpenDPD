@@ -45,7 +45,8 @@ and a `conditions.json` template:
 opendpd instruments dry-run --apply-run <apply-run-id> --out captures --workspace ws --arm "Your Name"
 ```
 
-Import the pair. `--mock` marks the result as mock evidence:
+Import the pair. `--mock` marks the result as mock evidence. The import also does this on its own when the session
+record next to a capture (`<capture>.session.json`) names the mock adapter and matches the samples:
 
 ```bash
 opendpd measurements import --apply-run <apply-run-id> --with-dpd captures/with_dpd.npy --without-dpd captures/without_dpd.npy --conditions captures/conditions.json --mock --workspace ws

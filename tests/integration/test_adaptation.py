@@ -72,6 +72,21 @@ def test_the_plan_is_hash_bound_and_lists_every_cell(plan):
     assert key == f"adapt-{plan.plan_sha256[:12]}-dpd-few_shot-drive-2-b2000-s0"
 
 
+def test_names_that_no_cell_accepts_are_refused_before_the_plan_is_sealed(ws, tmp_path, capsys):
+    card, out = tmp_path / "card.json", tmp_path / "plan.json"
+    card.write_text(_card().model_dump_json())
+    base = ["adaptation", "plan", str(card), "--workspace", str(ws.root), "--out", str(out)]
+    for flags, said in ((["--pa-recipe", "no-such-recipe"], "unknown recipe 'no-such-recipe'"), (["--profile", "nope"], "'nope' is not registered"),
+                        (["--device", "tpu"], "'cpu', 'cuda' or 'mps'"),
+                        (["--target-metric", "NMSEE", "--target-threshold", "-20"], "target metric 'NMSEE' is not in profile")):
+        flags = flags if "--pa-recipe" in flags else ["--pa-recipe", "pa-gru-smoke-v1", *flags]
+        assert main([*base, *flags]) == 2
+        err = capsys.readouterr().err
+        assert said in err and not out.exists(), flags
+    assert main(["adaptation", "plan", str(tmp_path / "absent.json"), "--workspace", str(ws.root), "--pa-recipe", "pa-gru-smoke-v1", "--out", str(out)]) == 2
+    assert "absent.json" in capsys.readouterr().err
+
+
 def test_every_cell_is_an_ordinary_run_and_rerunning_creates_nothing(ws, plan, runs):
     assert len(runs) == 14, sorted(runs)                      # 18 cells - 4 refused budgets
     assert all(r.status == RunStatus.succeeded for r in runs.values()), {k: r.error for k, r in runs.items() if r.error}

@@ -42,7 +42,14 @@ from opendpd.schemas.benchmark import (
 )
 from opendpd.services.experiments import create_run, execute_run, list_runs, load_artifacts, load_result
 from opendpd.services.recipes import get_recipe
-from opendpd.services.workspace import Workspace, WorkspaceError, read_json, software_provenance, write_json_atomic
+from opendpd.services.workspace import (
+    Workspace,
+    WorkspaceError,
+    checked_identifier,
+    read_json,
+    software_provenance,
+    write_json_atomic,
+)
 
 DEFAULT_SEEDS = (0, 1, 2)
 FIT_FILE = "fit.json"
@@ -82,7 +89,14 @@ def default_entries(tier: str) -> List[BenchmarkEntry]:
 
 def make_plan(dataset_id: str, *, tier: str = "cpu_regression", seeds=DEFAULT_SEEDS, profile_id: str = "legacy-opendpd-v1",
               device: str = "cpu", preprocessing_version: str = "raw-v1",
-              entries: Optional[List[BenchmarkEntry]] = None) -> BenchmarkPlan:
+              entries: Optional[List[BenchmarkEntry]] = None, ws: Optional[Workspace] = None) -> BenchmarkPlan:
+    """A sealed plan cannot be corrected, so a name that every run would refuse is refused here. The dataset and its
+    version are looked up in ``ws``; without it only the form of the dataset id is checked."""
+    get_profile(profile_id)
+    ExecutionConfig(device=device)
+    checked_identifier(dataset_id, "dataset")
+    if ws is not None and ws.get_dataset(dataset_id).version(preprocessing_version) is None and preprocessing_version != "raw-v1":
+        raise WorkspaceError(f"dataset '{dataset_id}' has no version '{preprocessing_version}'")
     plan = BenchmarkPlan(tier=tier, dataset=DatasetRef(id=dataset_id, preprocessing_version=preprocessing_version),
                          metric_profile_id=profile_id, device=device, seeds=list(seeds),
                          entries=entries if entries is not None else default_entries(tier))

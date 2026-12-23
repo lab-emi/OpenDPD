@@ -63,6 +63,27 @@ def test_a_plan_needs_three_pre_registered_seeds_and_is_frozen_by_its_hash(tmp_p
     assert len(bm.default_entries("gpu_full")) == 6
 
 
+def test_names_that_no_run_accepts_are_refused_before_a_plan_is_sealed(ws, tmp_path, capsys):
+    """A sealed plan cannot be corrected: a typo would be found only when every run of the matrix is refused."""
+    out = tmp_path / "plan.json"
+    for flags, said in ((["--profile", "no-such-profile"], "'no-such-profile' is not registered"), (["--device", "tpu"], "'cpu', 'cuda' or 'mps'"),
+                        (["--dataset", "../data"], "is not an identifier"),
+                        (["--dataset", "missing", "--workspace", str(ws.root)], "dataset 'missing' is not registered"),
+                        (["--version", "aligned-v9", "--workspace", str(ws.root)], "has no version 'aligned-v9'"),
+                        (["--workspace", str(tmp_path / "no-workspace")], "no-workspace")):
+        assert studio_main(["benchmark", "plan", "--dataset", "dpa-200mhz", "--out", str(out), *flags]) == 2
+        err = capsys.readouterr().err
+        assert said in err and "Traceback" not in err and not out.exists(), flags
+    assert not (tmp_path / "no-workspace").exists()
+    assert studio_main(["benchmark", "plan", "--dataset", "dpa-200mhz", "--out", str(out)]) == 0
+    assert "were not looked up" in capsys.readouterr().err
+    assert studio_main(["benchmark", "plan", "--dataset", "dpa-200mhz", "--workspace", str(ws.root), "--out", str(out)]) == 0
+    assert capsys.readouterr().err == ""
+    assert bm.load_plan(out).plan_sha256 == bm.make_plan("dpa-200mhz").plan_sha256         # looking names up changes no plan
+    assert studio_main(["benchmark", "run", str(tmp_path / "absent.json"), "--workspace", str(ws.root)]) == 2
+    assert "absent.json" in capsys.readouterr().err
+
+
 def test_runs_are_keyed_by_the_plan_and_reused_on_a_second_execution(ws, plan, executed):
     before = {r.run_id for r in list_runs(ws)}
     again = bm.run_plan(ws, plan)
