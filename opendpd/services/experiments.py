@@ -57,6 +57,7 @@ from opendpd.schemas import (
     SignalStage,
     SurrogateCoverage,
     TaskType,
+    TERMINAL_STATUSES,
     TrainingConfig,
     WorkerInfo,
     can_transition,
@@ -569,8 +570,27 @@ def apply_thread_budget(resolved: ExperimentConfig) -> int:
 
 def execute_run(ws: Workspace, run_id: str, *, emit: Optional[Emitter] = None,
                 should_cancel: Optional[Callable[[], bool]] = None) -> RunRecord:
-    """Run a queued run to a terminal state in the current process."""
+    """Run a queued run to a terminal state in the current process. Ctrl+C cancels it at any stage: nothing else would
+    ever end a run that start-up or evaluation left queued or running."""
     emit = emit or (lambda *_: None)
+    try:
+        return _execute_run(ws, run_id, emit=emit, should_cancel=should_cancel)
+    except KeyboardInterrupt:
+        record = load_run(ws, run_id)
+        if record.status in TERMINAL_STATUSES:
+            raise
+        reason = "interrupted by the user (SIGINT)"
+        if record.status == RunStatus.running:
+            record = _transition(record, RunStatus.cancel_requested)
+            emit(RunEventType.status, {"from": "running", "to": "cancel_requested", "reason": reason})
+        previous = record.status
+        record = _transition(record, RunStatus.cancelled, finished_at=_now(), exit_code=1, status_reason=reason)
+        save_run(ws, record)
+        emit(RunEventType.status, {"from": previous.value, "to": "cancelled", "reason": reason})
+        return record
+
+
+def _execute_run(ws: Workspace, run_id: str, *, emit: Emitter, should_cancel: Optional[Callable[[], bool]]) -> RunRecord:
     record = load_run(ws, run_id)
     if record.status != RunStatus.queued:
         raise RuntimeError(f"run {run_id} is {record.status.value}, not queued")

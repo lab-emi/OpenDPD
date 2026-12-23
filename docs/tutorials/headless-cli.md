@@ -38,6 +38,9 @@ Results live in `my-workspace/runs/<run_id>/`:
 | `result.json` | the formal `EvaluationResult` (metrics, evidence, reference, limitations) |
 | `save/`, `log/`, `dpd_out/` | the unchanged legacy layout, confined to this run |
 
+Ctrl+C stops the run at any stage. Its status becomes `cancelled`, what it already wrote stays in the run
+directory, and the command exits with code 130.
+
 `--idempotency-key KEY` makes a repeated command return the run it already created instead of training again. The
 same key with a different configuration is an error (exit code 2; the HTTP API answers 409), so an old result is
 never shown for a new configuration.
