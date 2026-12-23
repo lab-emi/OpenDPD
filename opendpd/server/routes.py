@@ -399,7 +399,7 @@ def _view(record: RunRecord) -> RunView:
 
 @router.get("/runs", response_model=List[RunView], tags=["runs"], dependencies=[Depends(require_session)])
 def runs_list(request: Request, status: Optional[RunStatus] = None, limit: int = Query(50, ge=1, le=500),
-              offset: int = Query(0, ge=0), q: Optional[str] = Query(None, max_length=200)):
+              offset: int = Query(0, ge=0, le=2 ** 53 - 1), q: Optional[str] = Query(None, max_length=200)):
     """One page of runs, newest first; ``q`` is a case-insensitive substring search over id, name, dataset and model."""
     request.app.state.supervisor.index_workspace()       # runs made by the CLI / Python API meanwhile
     return [_view(r) for r in request.app.state.store.list_runs(status=status, limit=limit, offset=offset, q=q)]
@@ -841,10 +841,11 @@ def events_list(run_id: str, request: Request, after: int = Query(0, ge=0), limi
 @router.get("/runs/{run_id}/events", tags=["events"], dependencies=[Depends(require_session)])
 async def events_stream(run_id: str, request: Request, after: int = Query(0, ge=0)):
     """Server-Sent Events: ``id`` is the event seq; ``event: end`` closes a finished run."""
-    _check_cursor(request, run_id, after)
     store = request.app.state.store
     last_event_id = request.headers.get("last-event-id")
-    cursor = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
+    # 20 digits are far beyond any event already, and int() refuses very long strings
+    cursor = int(last_event_id[:20]) if last_event_id and last_event_id.isdecimal() else after
+    _check_cursor(request, run_id, cursor)
 
     async def generate():
         nonlocal cursor
