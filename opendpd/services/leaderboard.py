@@ -74,7 +74,11 @@ def prepare(ws: Workspace, run_ids: List[str], out_dir: Path, *, submission_id: 
         if wall is not None:
             walls.append(wall)
         device = result.device
-        seeds.append(SeedScore(seed=result.seed if result.seed is not None else resolved.training.seed, run_id=run_id,
+        seed = result.seed if result.seed is not None else resolved.training.seed
+        twin = next((s.run_id for s in seeds if s.seed == seed), None)
+        if twin is not None:
+            raise WorkspaceError(f"runs '{twin}' and '{run_id}' have the same seed {seed}; name one run per seed")
+        seeds.append(SeedScore(seed=seed, run_id=run_id,
                                config_sha256=record.config_sha256,
                                checkpoint_sha256=checkpoints[0].file.sha256 if checkpoints else None,
                                surrogate_run_id=next((m.run_id for m in result.models if m.role == "pa"), None) if role == "dpd" else None,

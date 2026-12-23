@@ -83,6 +83,25 @@ def test_runs_list_and_show(copy, capsys):
     assert [r["run_id"] for r in json.loads(shown.out)] == [dpd] and "cannot be read" in shown.err
 
 
+@pytest.mark.parametrize("name", [RUN_FILE, "config.resolved.json"])
+def test_a_damaged_run_does_not_hide_the_others(copy, capsys, name):
+    ws, pa, dpd = copy
+    (ws.run_dir(dpd) / name).write_text("{half")
+    assert cli(ws, "runs", "show", pa) == 0
+    assert "NMSE" in capsys.readouterr().out
+
+
+def test_a_run_without_its_record_still_needs_what_it_uses(copy, capsys):
+    """What a deletion meets while another process creates a run: the configuration is written before run.json."""
+    ws, pa, dpd = copy
+    (ws.run_dir(dpd) / RUN_FILE).unlink()
+    for argv in (["runs", "delete", pa], ["datasets", "delete", "dpa-200mhz"]):
+        assert cli(ws, *argv, "--yes") == 2
+        assert f"of run '{dpd}' cannot be read" in capsys.readouterr().err
+    assert ws.run_dir(pa).is_dir() and ws.dataset_dir("dpa-200mhz").is_dir()
+    assert cli(ws, "runs", "delete", dpd, "--yes") == 0 and cli(ws, "runs", "delete", pa, "--yes") == 0
+
+
 def test_status_choices_are_the_run_states(capsys):
     from opendpd.commands import build_parser
 

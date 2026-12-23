@@ -1,8 +1,12 @@
 """What a wrong request prints: one line with the next step and exit code 2; a defect of the program keeps its traceback."""
 
 import errno
+import io
 import json
+import os
 import shutil
+import sys
+import zipfile
 
 import numpy as np
 import pytest
@@ -41,6 +45,9 @@ def files(tmp_path, monkeypatch):
     (tmp_path / "binary.csv").write_bytes(bytes(range(256)) * 40)
     (tmp_path / "bad.npy").write_bytes(b"nope")
     (tmp_path / "text.zip").write_text("not a zip")
+    with zipfile.ZipFile(tmp_path / "other.zip", "w") as other:
+        other.writestr("notes.txt", "x")
+    (tmp_path / "header.csv").write_text("I_in,Q_in,I_out,Q_out\n")
     (tmp_path / "text.txt").write_text("a file")
     (tmp_path / "broken.json").write_text("{nope")
     (tmp_path / "list.json").write_text("[1, 2]")
@@ -89,10 +96,18 @@ def refusal(capsys, *argv, workspace=None) -> str:
     (["datasets", "import", "good.csv", "--guard", "-4"], "--guard: Input should be greater than or equal to 0"),
     (["datasets", "import", "binary.csv"], "binary.csv is not a text file"),
     (["datasets", "import", "bad.npy"], "bad.npy cannot be read"),
+    (["datasets", "import", "header.csv"], "header.csv holds no samples"),
+    (["datasets", "import", "good.csv", "--fs", "inf"], "argument --fs: invalid finite number value: 'inf'"),
+    (["datasets", "import", "good.csv", "--ratios", "0.5", "nan", "0.5"], "argument --ratios: invalid finite number value: 'nan'"),
+    (["datasets", "import", "good.csv", "--map", "I_inn=I_in"], "--map does not know I_inn"),
     (["datasets", "doctor", "nope"], "`opendpd datasets list --workspace "),
     (["datasets", "preprocess", "dpa-200mhz"], "--version"),
     (["datasets", "preprocess", "dpa-200mhz", "--version", "v2", "--delay", "nan"], "argument --delay: invalid finite number value: 'nan'"),
+    (["datasets", "preprocess", "dpa-200mhz", "--preview", "--delay", "38398"], "a delay of 38398 samples leaves nothing of the 38400 samples"),
+    (["datasets", "preprocess", "dpa-200mhz", "--version", "v2", "--gain-db", "1e5"], "give a value from -200 to 200 dB"),
     (["datasets", "add-root", "lab", "nowhere"], "nowhere is not a directory"),
+    (["import", "other.zip"], "not an OpenDPD experiment package: the zip file has no package.json"),
+    (["run", "--recipe", "pa-gru-smoke-v1", "--dataset", "dpa-200mhz", "--seed", "4294967296"], "a whole number from 0 to 4294967295"),
     (["benchmark", "run", "list.json"], "BenchmarkPlan in list.json: "),
     (["adaptation", "run", "broken.json"], "not valid JSON in broken.json: "),
     (["instruments", "dry-run", "--apply-run", "run-nope", "--out", "captures"], "run 'run-nope' does not exist"),
@@ -106,11 +121,16 @@ def test_wrong_requests_are_one_line_with_exit_code_2(trained, files, capsys, ar
     (["validate", "--config", "folder"], "folder"),              # a directory: EISDIR, or EACCES on Windows
     (["leaderboard", "check", "list.json"], "SubmissionCard in list.json: "),
     (["figures", "replay", "text.zip", "--out", "figure"], "text.zip is not a figure bundle"),
+    (["figures", "replay", "other.zip", "--out", "figure"], "other.zip is not a figure bundle: it has no manifest.json"),
     (["waveforms", "generate", "--subframes", "0", "--out", "wf"], "--subframes: Input should be greater than or equal to 1"),
     (["waveforms", "generate", "--out", "text.txt"], "text.txt is a file; name a directory"),
     (["benchmark", "plan", "--dataset", "x", "--seeds", "a,b", "--out", "p.json"], "whole numbers separated by commas"),
     (["benchmark", "plan", "--dataset", "x", "--seeds", "1", "--out", "p.json"], "--seeds: List should have at least 3 items"),
+    (["benchmark", "plan", "--dataset", "x", "--seeds", "1,2,-3", "--out", "p.json"], "a whole number from 0 to 4294967295; got '-3'"),
     (["benchmark", "plan", "--dataset", "x", "--out", "folder"], "folder is a directory; name a file"),
+    (["benchmark", "plan", "--dataset", "x", "--out", "text.txt/new/p.json"], "is below text.txt, which is a file"),
+    (["adaptation", "plan", "c", "--workspace", "x", "--pa-recipe", "r", "--target-metric", "NMSE", "--target-threshold", "nan", "--out", "p.json"],
+     "argument --target-threshold: invalid finite number value: 'nan'"),
 ])
 def test_wrong_requests_without_a_workspace(files, capsys, argv, said):
     assert said in refusal(capsys, *argv)
@@ -123,6 +143,76 @@ def test_a_workspace_that_does_not_exist_is_not_created(files, capsys, argv):
     assert "not a workspace" in line and "`opendpd datasets import-builtin DPA_200MHz --workspace nowhere` starts a new one" in line
     assert not (files / "nowhere").exists()
     assert "--workspace takes a directory" in refusal(capsys, *argv, workspace="text.txt")
+
+
+@pytest.mark.parametrize("capture, message", [
+    ("bad.npy", "cannot be read as a capture"),
+    ("text.zip.npz", "cannot be read as a capture: File is not a zip file"),
+    ("good.csv --columns a,b", "no I/Q columns ('a', 'b')"),
+])
+def test_a_capture_that_cannot_be_read_makes_no_failed_run(trained, files, capsys, capture, message):
+    ws, run_id = trained
+    (files / "text.zip").rename(files / "text.zip.npz")
+    (files / "conditions.json").write_text('{"pa": "x", "capture_chain": "y", "sample_rate_hz": 800000000.0, "drive": "d", "calibration": "none", "measured_at": "2026-12-01T00:00:00+00:00", "operator": "me"}')
+    line = refusal(capsys, "measurements", "import", "--apply-run", run_id, "--with-dpd", *capture.split(), "--conditions", "conditions.json",
+                   workspace=ws.root)
+    assert message in line and ws.list_run_ids() == [run_id]
+
+
+def test_a_configuration_nested_too_deeply_is_no_defect(files, capsys):
+    (files / "deep.json").write_text("[" * 200_000)
+    assert "JSON nested deeper than 512 levels is not accepted in deep.json" in refusal(capsys, "validate", "--config", "deep.json")
+
+
+def test_a_target_threshold_needs_its_metric(trained, files, capsys):
+    line = refusal(capsys, "adaptation", "plan", "apa-200mhz-batches-v1", "--pa-recipe", "pa-gru-smoke-v1", "--target-threshold", "-30",
+                   "--out", "p.json", workspace=trained[0].root)
+    assert "--target-metric is required with --target-threshold" in line
+
+
+@pytest.mark.parametrize("argv", [["import", "missing.zip"], ["import", "text.zip", "--inspect"], ["datasets", "import", "missing.csv"],
+                                  ["datasets", "add-root", "lab", "missing"]])
+def test_a_refused_import_starts_no_workspace(files, capsys, argv):
+    refusal(capsys, *argv, workspace="nowhere")
+    assert not (files / "nowhere").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not hasattr(os, "getuid") or os.getuid() == 0, reason="needs folder permissions")
+def test_an_output_in_a_folder_that_cannot_be_searched(files, capsys):
+    (files / "folder").chmod(0)
+    try:
+        assert refusal(capsys, "benchmark", "plan", "--dataset", "x", "--out", "folder/p.json").startswith("error: folder/p.json: Permission denied")
+    finally:
+        (files / "folder").chmod(0o700)
+
+
+def test_two_runs_of_one_seed_are_no_submission(trained, files, capsys):
+    ws, run_id = trained
+    line = refusal(capsys, "leaderboard", "prepare", run_id, run_id, "--out", "board", "--id", "mine", "--submitter", "me", workspace=ws.root)
+    assert "have the same seed 0; name one run per seed" in line
+
+
+def test_a_damaged_run_index_is_refused_before_studio_starts(damaged, capsys):
+    ws, _ = damaged
+    (ws.root / "metadata.sqlite").write_bytes(b"not a database" * 100)
+    assert f"{ws.root / 'metadata.sqlite'} is damaged" in refusal(capsys, "gui", "--no-browser", workspace=ws.root)
+
+
+def test_output_for_a_reader_that_left_or_a_code_page_without_the_character(trained, monkeypatch, capsys):
+    class Closed(io.StringIO):
+        def flush(self):
+            raise BrokenPipeError
+
+        def fileno(self):
+            return os.open(os.devnull, os.O_WRONLY)
+
+    monkeypatch.setattr(sys, "stdout", Closed())
+    assert studio_main(["profiles"]) == 1                # a small answer is only written by the flush
+    western = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", western)
+    monkeypatch.setattr("opendpd.commands.cmd_models", lambda args: print("测量") or 0)
+    assert studio_main(["models"]) == 0
+    assert western.buffer.getvalue().strip() == b"\\u6d4b\\u91cf"
 
 
 def test_a_default_workspace_that_is_a_file_is_refused(files, monkeypatch, capsys):

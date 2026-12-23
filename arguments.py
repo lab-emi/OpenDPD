@@ -3,6 +3,7 @@ __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 
 import argparse
+import math
 import warnings
 from importlib.util import find_spec
 from opendpd import __version__
@@ -10,10 +11,11 @@ from opendpd.core.registry import legacy_choices
 
 # What backbones/gmp.py builds; models.py does not pass these two arguments on.
 GMP_FIXED = {'K': 5, 'gmp_memory_length': 11}
+# The smallest value the trainer can work with.
+LEAST = {'frame_length': 1, 'frame_stride': 1, 'batch_size': 1, 'batch_size_eval': 1, 'PA_hidden_size': 1, 'PA_num_layers': 1,
+         'DPD_hidden_size': 1, 'DPD_num_layers': 1, 'num_dvr_units': 1, 'n_bits_w': 2, 'n_bits_a': 2, 'plot_every': 1,
+         'log_precision': 0}
 UNUSED_ARGUMENTS = {'filename': '', 'use_segments': False, 'q_pretrain': False, 'window_size': 4}     # and their defaults
-SMALLEST = {'n_epochs': 1, 'batch_size': 1, 'batch_size_eval': 1, 'frame_length': 1, 'frame_stride': 1, 'plot_every': 1,
-            'PA_hidden_size': 1, 'PA_num_layers': 1, 'DPD_hidden_size': 1, 'DPD_num_layers': 1,
-            'n_bits_w': 2, 'n_bits_a': 2, 'seed': 0, 'lr': 0}
 _UNUSED_HELP = 'Deprecated: has no effect and will be removed in the next release.'
 
 
@@ -152,11 +154,15 @@ def build_parser():
 
 def check_arguments(args):
     """Refuse values that argparse accepts but the requested step cannot honour."""
-    for name, smallest in SMALLEST.items():
-        if getattr(args, name) < smallest:
-            raise UsageError(f"--{name} must be at least {smallest}, got {getattr(args, name)}")
     training = args.step in ('train_pa', 'train_dpd')
     backbones = [args.PA_backbone] if args.step == 'train_pa' else [args.PA_backbone, args.DPD_backbone]
+    for name, least in {**LEAST, **({'n_epochs': 1} if training else {})}.items():
+        if getattr(args, name) < least:
+            raise UsageError(f"--{name} must be at least {least}; got {getattr(args, name)}")
+    if not 0 <= args.seed < 2 ** 32:
+        raise UsageError(f"--seed takes a whole number from 0 to {2 ** 32 - 1}; got {args.seed}")
+    if training and not 0 <= args.lr < math.inf:
+        raise UsageError(f"--lr must be a finite number from 0; got {args.lr}")
     if 'gmp' in backbones and any(getattr(args, name) != value for name, value in GMP_FIXED.items()):
         raise UsageError("the gmp backbone is fixed at degree 5 and memory length 11; "
                          "remove --K and --gmp_memory_length")

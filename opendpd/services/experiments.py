@@ -16,6 +16,7 @@ import socket
 import time
 import traceback
 import zipfile
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -1132,7 +1133,7 @@ def links_of(ws: Workspace, records: Dict[str, RunRecord], rid: str, *, strict: 
         out.append(_link(records, record.parent_run_id, LineageRelation.retry_of))
     try:
         resolved = load_resolved(ws, rid)
-    except (OSError, ValidationError):
+    except (OSError, ValueError):
         if strict:
             raise
         return out
@@ -1154,10 +1155,12 @@ def links_of(ws: Workspace, records: Dict[str, RunRecord], rid: str, *, strict: 
 
 
 def lineage(ws: Workspace, run_id: str) -> RunLineage:
-    """Parents (what this run used) and children (what used it), read from resolved configurations."""
-    records = {r.run_id: r for r in list_runs(ws)}
-    if run_id not in records:
-        raise RunNotFound(f"run '{run_id}' does not exist in {ws.root}")
+    """Parents (what this run used) and children (what used it), read from resolved configurations. Another run whose
+    files are damaged is left out."""
+    records = {run_id: load_run(ws, run_id)}
+    for other in ws.list_run_ids():
+        with suppress(OSError, ValueError, WorkspaceError):
+            records[other] = load_run(ws, other)
 
     parents = links_of(ws, records, run_id)
     children: List[LineageLink] = []

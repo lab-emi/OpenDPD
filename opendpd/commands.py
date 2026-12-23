@@ -80,6 +80,16 @@ def _ints(text: str) -> List[int]:
         raise argparse.ArgumentTypeError(f"takes whole numbers separated by commas, such as 0,1,2; got {text!r}") from None
 
 
+def _seed(text: str) -> int:
+    if not text.isdecimal() or int(text) >= 2 ** 32:                       # NumPy takes no other seed
+        raise argparse.ArgumentTypeError(f"takes a whole number from 0 to {2 ** 32 - 1}; got {text!r}")
+    return int(text)
+
+
+def _seeds(text: str) -> List[int]:
+    return [_seed(str(value)) for value in _ints(text)]
+
+
 def _count(text: str) -> int:
     if not text.isdecimal() or int(text) < 1:
         raise argparse.ArgumentTypeError(f"takes a whole number from 1; got {text!r}")
@@ -103,14 +113,21 @@ def _port(text: str) -> int:
 
 
 def _new_file(text: str) -> str:
-    if Path(text).is_dir():
+    if os.path.isdir(text):                      # os.path: pathlib raises for a folder that cannot be searched
         raise argparse.ArgumentTypeError(f"{text} is a directory; name a file")
-    return text
+    return _below_directories(text)
 
 
 def _new_directory(text: str) -> str:
-    if Path(text).is_file():
+    if os.path.isfile(text):
         raise argparse.ArgumentTypeError(f"{text} is a file; name a directory")
+    return _below_directories(text)
+
+
+def _below_directories(text: str) -> str:
+    blocker = next((str(p) for p in Path(text).parents if os.path.isfile(p)), None)
+    if blocker is not None:
+        raise argparse.ArgumentTypeError(f"{text} is below {blocker}, which is a file; choose another path")
     return text
 
 
@@ -129,6 +146,10 @@ def cmd_datasets(args) -> int:
     if args.datasets_command == "delete":
         from opendpd.services.removal import dataset_removal, delete_dataset
         return _delete(args, dataset_removal, delete_dataset)
+    if args.datasets_command == "import" and not os.path.exists(os.path.expanduser(args.path)):
+        raise ValueError(f"{args.path} does not exist or cannot be read; check the path")
+    if args.datasets_command == "add-root" and not os.path.isdir(os.path.expanduser(args.path)):
+        raise ValueError(f"{args.path} is not a directory; name the folder that holds the captures")
     creates = args.datasets_command in ("import-builtin", "import", "add-root")
     ws = (Workspace.open_or_create if creates else Workspace.open)(Path(args.workspace))
     if args.datasets_command == "import-builtin":
@@ -140,6 +161,9 @@ def cmd_datasets(args) -> int:
         from opendpd.services import datasets as ds
 
         mapping = _pairs("--map", args.map)
+        unknown = sorted(set(mapping) - {"I_in", "Q_in", "I_out", "Q_out", "input", "output"})
+        if unknown:
+            raise ValueError(f"--map does not know {', '.join(unknown)}; the names before '=' are I_in, Q_in, I_out, Q_out, or input, output for .npz")
         from opendpd.schemas.importing import CsvOptions, DatasetImportDefaults
         csv_options = None
         if args.csv_format or args.inspect_csv or args.csv_map or args.csv_header != "auto":
@@ -210,8 +234,6 @@ def cmd_datasets(args) -> int:
                   f"fit range {version.fit_range}, code {version.code_version}")
         return 0
     if args.datasets_command == "add-root":
-        if not Path(args.path).expanduser().is_dir():
-            raise ValueError(f"{args.path} is not a directory; name the folder that holds the captures")
         ws.add_import_root(args.name, Path(args.path))
         print(f"import roots: {', '.join(f'{k}={v}' for k, v in ws.import_roots().items())}")
         return 0
@@ -532,7 +554,7 @@ def cmd_measurements(args) -> int:
 
     from opendpd.schemas import CaptureRef, MeasurementConditions, RunStatus
     from opendpd.services.experiments import create_run, execute_run, load_result
-    from opendpd.services.measurements import is_mock_capture, measurement_config, stage_capture
+    from opendpd.services.measurements import is_mock_capture, measurement_config, read_capture, stage_capture
     from opendpd.services.workspace import Workspace, read_model
 
     ws = Workspace.open(Path(args.workspace))
@@ -542,6 +564,8 @@ def cmd_measurements(args) -> int:
                           declared_output_power_dbm=args.power_with)
     without_dpd = CaptureRef(path=stage_capture(ws, Path(args.without_dpd)), columns=columns,
                              declared_output_power_dbm=args.power_without) if args.without_dpd else None
+    for ref in filter(None, (with_dpd, without_dpd)):
+        read_capture(ws.imports_dir / ref.path, columns)             # refused here, not by a failed run
     mock = args.mock
     if not mock and any(is_mock_capture(ws, Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
         mock = True
@@ -751,8 +775,7 @@ def cmd_import(args) -> int:
     from opendpd.services.packages import import_package, inspect_package
     from opendpd.services.workspace import Workspace
 
-    ws = Workspace.open_or_create(Path(args.workspace))
-    if args.inspect:
+    if args.inspect or not os.path.isfile(args.path):          # neither starts a workspace
         manifest = inspect_package(Path(args.path))
         if args.json:
             _print_json(manifest.model_dump(mode="json"))
@@ -761,6 +784,7 @@ def cmd_import(args) -> int:
                   f"{len(manifest.files)} files verified; dataset {manifest.dataset.dataset_id} "
                   f"{'included' if manifest.dataset.included else 'not included'}")
         return 0
+    ws = Workspace.open_or_create(Path(args.workspace))
     report = import_package(ws, Path(args.path))
     if args.json:
         _print_json(report.model_dump(mode="json"))
@@ -792,8 +816,18 @@ def cmd_gui(args) -> int:
 
     workspace = Path(args.workspace) if args.workspace else default_workspace()
     if workspace.is_file() or (workspace / "workspace.json").exists():
-        from opendpd.services.workspace import Workspace
-        Workspace.open(workspace)                # refused here in one line, not by the server's start-up
+        import sqlite3
+
+        from opendpd.runtime.db import RunStore
+        from opendpd.services.workspace import Workspace, WorkspaceError
+        index = Workspace.open(workspace).root / "metadata.sqlite"      # refused here in one line, not by the server's start-up
+        try:
+            RunStore(index).close()
+        except (sqlite3.OperationalError, RuntimeError) as err:         # locked or not writable; of another release
+            raise WorkspaceError(f"the run index {index} cannot be used: {err}") from None
+        except sqlite3.DatabaseError as err:
+            raise WorkspaceError(f"the run index {index} is damaged: {err}; move the file away and start again, "
+                                 "Studio builds a new one from the run folders") from None
     mode = "none" if args.no_browser else "browser" if args.browser else "window" if args.window else "auto"
     return launch(workspace, port=args.port, mode=mode)
 
@@ -977,6 +1011,8 @@ def cmd_adaptation(args) -> int:
     if args.adaptation_command == "plan":
         ws = Workspace.open(Path(args.workspace))
         target = None
+        if args.target_threshold is not None and not args.target_metric:
+            raise WorkspaceError("--target-metric is required with --target-threshold")
         if args.target_metric:
             if args.target_threshold is None:
                 raise WorkspaceError("--target-threshold is required with --target-metric")
@@ -1234,9 +1270,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_runs)
 
     def signal_options(q) -> None:
-        q.add_argument("--fs", type=float, default=None, help="sample rate in Hz")
-        q.add_argument("--bandwidth", type=float, default=None, help="main channel bandwidth in Hz")
-        q.add_argument("--bw-sub-ch", dest="bw_sub_ch", type=float, default=None)
+        q.add_argument("--fs", type=_finite, default=None, help="sample rate in Hz")
+        q.add_argument("--bandwidth", type=_finite, default=None, help="main channel bandwidth in Hz")
+        q.add_argument("--bw-sub-ch", dest="bw_sub_ch", type=_finite, default=None)
         q.add_argument("--n-sub-ch", dest="n_sub_ch", type=int, default=None)
         q.add_argument("--nperseg", type=int, default=None)
         q.add_argument("--units", choices=["normalized", "volts", "unknown"], default=None)
@@ -1264,7 +1300,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--origin", choices=["measured", "synthetic", "unknown"], default="unknown")
     from opendpd.core.splits import DEFAULT_GUARD_SAMPLES
     q.add_argument("--guard", type=int, default=DEFAULT_GUARD_SAMPLES, help="guard samples dropped between splits (>= frame length)")
-    q.add_argument("--ratios", type=float, nargs=3, metavar=("TRAIN", "VAL", "TEST"), help="contiguous split ratios; defaults come from the shared split protocol")
+    q.add_argument("--ratios", type=_finite, nargs=3, metavar=("TRAIN", "VAL", "TEST"), help="contiguous split ratios; defaults come from the shared split protocol")
     q.add_argument("--csv-format", choices=["auto", "complex_pair", "iq_columns"], help="validate the whole paired CSV before importing")
     q.add_argument("--csv-header", choices=["auto", "present", "absent"], default="auto")
     q.add_argument("--csv-map", action="append", metavar="ROLE=INDEX", help="CSV role to zero-based column index (input/output or I_in/Q_in/I_out/Q_out)")
@@ -1316,7 +1352,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("waveforms", help="generate or inspect reference waveforms and load published PA benchmarks")
     wv = p.add_subparsers(dest="waveforms_command", required=True)
     q = wv.add_parser("generate", help="write a reference-waveform package (waveform.json, x.npy to play in a loop, symbols.npy)")
-    q.add_argument("--seed", type=int, default=0)
+    q.add_argument("--seed", type=_seed, default=0)
     q.add_argument("--subframes", type=int, default=10, help="length in 1 ms subframes (10 = one frame)")
     q.add_argument("--out", type=_new_directory, required=True, help="package directory")
     q.add_argument("--json", action="store_true")
@@ -1333,7 +1369,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_pa_standard_waveforms)
     q = pa_standard.add_parser("load", help="save a published reference waveform as a PA input dataset")
     q.add_argument("signal_id")
-    q.add_argument("--symbol-rate-hz", type=float, help="symbol rate in Hz (required for single-carrier QAM)")
+    q.add_argument("--symbol-rate-hz", type=_finite, help="symbol rate in Hz (required for single-carrier QAM)")
     q.add_argument("--workspace", required=True)
     q.add_argument("--json", action="store_true")
     q.set_defaults(func=cmd_pa_standard_waveforms)
@@ -1346,8 +1382,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--without-dpd", help="capture of the PA output while x was played under the same conditions")
     q.add_argument("--conditions", required=True, help="JSON file with the declared conditions (MeasurementConditions)")
     q.add_argument("--columns", help="I,Q column names or .npz keys when they are not I,Q / I_out,Q_out")
-    q.add_argument("--power-with", type=float, help="declared output power with DPD (dBm)")
-    q.add_argument("--power-without", type=float, help="declared output power without DPD (dBm)")
+    q.add_argument("--power-with", type=_finite, help="declared output power with DPD (dBm)")
+    q.add_argument("--power-without", type=_finite, help="declared output power without DPD (dBm)")
     q.add_argument("--playback", choices=["loop", "single"], default="loop")
     q.add_argument("--profile", help="primary metric profile (default legacy-opendpd-v1; every profile is stored)")
     q.add_argument("--mock", action="store_true", help="the captures come from the mock adapter: the result is marked mock "
@@ -1367,7 +1403,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--out", type=_new_directory, required=True, help="directory for with_dpd.npy, without_dpd.npy, session records and conditions.json")
     q.add_argument("--adapter", choices=["mock"], default="mock")
     q.add_argument("--arm", metavar="OPERATOR", help="the person arming the session; without it nothing is played")
-    q.add_argument("--requested-power", type=float, help="requested output power (dBm), checked against the adapter ceiling")
+    q.add_argument("--requested-power", type=_finite, help="requested output power (dBm), checked against the adapter ceiling")
     q.add_argument("--workspace", required=True)
     q.add_argument("--json", action="store_true")
     q.set_defaults(func=cmd_instruments)
@@ -1388,7 +1424,7 @@ def build_parser() -> argparse.ArgumentParser:
     q = bm.add_parser("plan", help="write a pre-registered plan: the tier's model matrix x seeds under a fixed budget")
     q.add_argument("--dataset", required=True, help="workspace dataset id")
     q.add_argument("--tier", choices=["cpu_regression", "gpu_full"], default="cpu_regression")
-    q.add_argument("--seeds", type=_ints, default=None, help="comma-separated seeds, at least 3 (default 0,1,2)")
+    q.add_argument("--seeds", type=_seeds, default=None, help="comma-separated seeds, at least 3 (default 0,1,2)")
     q.add_argument("--profile", default="legacy-opendpd-v1")
     q.add_argument("--device", default="cpu")
     q.add_argument("--version", default="raw-v1", help="dataset preprocessing version")
@@ -1412,7 +1448,7 @@ def build_parser() -> argparse.ArgumentParser:
     q = bm.add_parser("baseline", help="draft a regression baseline from a report; unapproved until a maintainer signs it")
     q.add_argument("report")
     q.add_argument("--out", type=_new_file, required=True)
-    q.add_argument("--tolerance-db", dest="tolerance_db", type=float, default=0.5)
+    q.add_argument("--tolerance-db", dest="tolerance_db", type=_finite, default=0.5)
     p.set_defaults(func=cmd_benchmark)
 
     p = sub.add_parser("adaptation", help="conditions-v1: multi-condition cards, pre-registered adaptation plans, every-cell reports")
@@ -1427,13 +1463,13 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--workspace", required=True)
     q.add_argument("--pa-recipe", dest="pa_recipe", required=True, help="PA recipe id (see `opendpd recipes`)")
     q.add_argument("--dpd-recipe", dest="dpd_recipe", default=None, help="DPD recipe id; its surrogate is the PA of the same condition")
-    q.add_argument("--seeds", type=_ints, default=None, help="comma-separated training seeds (default 0)")
+    q.add_argument("--seeds", type=_seeds, default=None, help="comma-separated training seeds (default 0)")
     q.add_argument("--budgets", type=_ints, default=None, help="comma-separated few-shot budgets in samples of the target train split (default 2000)")
     q.add_argument("--tasks", default=None, help="comma-separated subset of zero_update,few_shot,full_retrain (default all)")
     q.add_argument("--profile", default="legacy-opendpd-v1")
     q.add_argument("--device", default="cpu")
     q.add_argument("--target-metric", dest="target_metric", default=None, help="what 'reaching the target' means, e.g. NMSE")
-    q.add_argument("--target-threshold", dest="target_threshold", type=float, default=None)
+    q.add_argument("--target-threshold", dest="target_threshold", type=_finite, default=None)
     q.add_argument("--target-better", dest="target_better", choices=["lower", "higher"], default="lower")
     q.add_argument("--out", type=_new_file, required=True)
     q = ap.add_parser("run", help="execute every cell of a plan in this process; finished runs are reused, interrupted ones "
@@ -1511,7 +1547,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--pa-run", dest="pa_run", help="PA run id for DPD recipes")
         p.add_argument("--device", default=None, choices=["cpu", "cuda", "mps", "auto"],
                        help="with --recipe (default: cpu); auto takes the detected device recommended for the models of the run")
-        p.add_argument("--seed", type=int, default=None, help="with --recipe")
+        p.add_argument("--seed", type=_seed, default=None, help="with --recipe")
         p.add_argument("--name", default=None)
         p.add_argument("--json", action="store_true")
         if name == "run":
@@ -1525,8 +1561,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):               # a name the console's code page lacks (Windows) is escaped, as on stderr
+        sys.stdout.reconfigure(errors="backslashreplace")
     try:
-        return int(args.func(args))
+        code = int(args.func(args))
+        sys.stdout.flush()                               # a closed pipe is answered here, not at interpreter shutdown
+        return code
     except KeyboardInterrupt:
         print("stopped by Ctrl+C", file=sys.stderr)
         return 130

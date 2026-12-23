@@ -90,14 +90,15 @@ TRAIN_SMOKE = [*TRAIN, "--dataset_name", SMOKE_DATASET]
     ([*TRAIN_SMOKE, "--PA_backbone", "gmp", "--K", "7"], "fixed at degree 5 and memory length 11"),
     ([*TRAIN_SMOKE, "--PA_backbone", "gmp", "--gmp_memory_length", "4"], "fixed at degree 5 and memory length 11"),
     (["--step", "train_dpd", *TRAIN_SMOKE[2:], "--DPD_backbone", "gmp", "--K", "7"], "fixed at degree 5"),
-    ([*TRAIN_SMOKE, "--n_epochs", "0"], "--n_epochs must be at least 1"),
-    ([*TRAIN_SMOKE, "--batch_size", "0"], "--batch_size must be at least 1"),
-    ([*TRAIN_SMOKE, "--PA_hidden_size", "0"], "--PA_hidden_size must be at least 1"),
     ([*TRAIN_SMOKE, "--plot", "--plot_every", "0"], "--plot_every must be at least 1"),
-    ([*TRAIN_SMOKE, "--seed", "-1"], "--seed must be at least 0"),
-    ([*TRAIN_SMOKE, "--lr", "-1"], "--lr must be at least 0"),
     ([*TRAIN_SMOKE, "--dataset_path", "good", "--dataset_name", "a/b"], "cannot name a results folder"),
     (["--step", "train_dpd", *TRAIN_SMOKE[2:]], "no checkpoint at save"),
+    ([*TRAIN_SMOKE, "--frame_length", "0"], "--frame_length must be at least 1; got 0"),
+    ([*TRAIN_SMOKE, "--batch_size", "-3"], "--batch_size must be at least 1; got -3"),
+    ([*TRAIN_SMOKE, "--PA_hidden_size", "0"], "--PA_hidden_size must be at least 1; got 0"),
+    ([*TRAIN_SMOKE, "--n_epochs", "0"], "--n_epochs must be at least 1; got 0"),
+    ([*TRAIN_SMOKE, "--seed", "-1"], "--seed takes a whole number from 0 to 4294967295; got -1"),
+    ([*TRAIN_SMOKE, "--lr", "nan"], "--lr must be a finite number from 0; got nan"),
 ])
 def test_user_errors_are_one_line_and_leave_no_results(tmp_path, monkeypatch, capsys, argv, message):
     import arguments
@@ -125,12 +126,13 @@ HEADER = "I_in,Q_in,I_out,Q_out\n"
 
 
 @pytest.mark.parametrize("spec, csv, message", [
-    ('{"input_signal_fs":', HEADER, "spec.json is not a valid dataset description: Expecting value"),
-    ('{"note": "x", "nperseg": 0}', HEADER, "nperseg: Input should be greater than 0; note: Extra inputs are not permitted"),
+    ('{"input_signal_fs":', HEADER, "not valid JSON in "),
+    ('{"note": "x", "nperseg": 0}', HEADER, "nperseg: Input should be greater than 0 (got 0); note: Extra inputs are not permitted"),
     ("{}", None, "data.csv does not exist"),
-    ("{}", "a,b\n0,0\n", "columns expected but not found"),
+    ("{}", "I_in,Q_in,I,Q\n0,0,0,0\n", "data.csv must contain the columns I_in, Q_in, I_out, Q_out; found: I_in, Q_in, I, Q"),
     ("{}", HEADER + "0,0,volt,0\n" * 500, "a value that is not a number"),
-    ("{}", HEADER + "0,1,0,1\n" * 100, "--frame_length 200 is longer than the training split (60 samples)"),
+    ("{}", HEADER, "--frame_length 200 is longer than the training data (0 samples)"),
+    ("{}", HEADER + "0,1,0,1\n" * 100, "--frame_length 200 is longer than the training data (60 samples)"),
     ('{"split_ratios": {"train": 1, "val": 0, "test": 0}}', HEADER + "0,1,0,1\n" * 500, "the validation split of dataset 'mine' is empty"),
 ])
 def test_unusable_datasets_are_one_line(tmp_path, monkeypatch, capsys, spec, csv, message):
@@ -151,6 +153,14 @@ def test_unusable_datasets_are_one_line(tmp_path, monkeypatch, capsys, spec, csv
     assert stop.value.code == 2
     error = capsys.readouterr().err.strip()
     assert error.startswith("error: ") and "\n" not in error and message in error
+
+
+def test_a_defect_of_the_trainer_keeps_its_traceback(monkeypatch):
+    import main
+
+    monkeypatch.setattr(main, "Project", lambda: {}["lost"])
+    with pytest.raises(KeyError):
+        main.main()
 
 
 def test_gmp_accepts_only_what_the_backbone_builds(monkeypatch):

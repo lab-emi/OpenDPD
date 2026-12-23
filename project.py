@@ -2,13 +2,13 @@ __author__ = "Yizhuo Wu, Chang Gao"
 __license__ = "Apache-2.0 License"
 __email__ = "yizhuo.wu@tudelft.nl, chang.gao@tudelft.nl"
 
-import json
 import os
 import random as rnd
 import time
 import numpy as np
 import torch
 import torch.nn as nn
+from pathlib import Path
 from typing import Any, Callable
 from torch import optim
 from torch.utils.data import DataLoader
@@ -167,14 +167,9 @@ class Project:
 
         # Load the spec
         if path_spec and os.path.exists(path_spec):
-            from opendpd.schemas.legacy_spec import validate_spec
-            try:
-                with open(path_spec) as config_file:
-                    spec = validate_spec(json.load(config_file))
-            except ValueError as error:
-                fields = error.errors() if hasattr(error, 'errors') else []
-                reason = '; '.join(': '.join([*map(str, e['loc']), e['msg']]) for e in fields) or error
-                raise UsageError(f"{path_spec} is not a valid dataset description: {reason}") from error
+            from opendpd.schemas.legacy_spec import LegacySpec
+            from opendpd.services.workspace import read_model
+            spec = read_model(Path(path_spec), LegacySpec).model_dump(exclude_unset=True)
         elif path_spec and hasattr(self, 'dataset_path') and self.dataset_path:
             raise MissingFileError(f"spec.json not found in dataset path: {self.dataset_path}")
         elif path_spec:
@@ -236,17 +231,16 @@ class Project:
         else:
             X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(dataset_name=self.dataset_name)
 
-        if len(X_train) < self.frame_length:
-            raise UsageError(f"--frame_length {self.frame_length} is longer than the training split "
-                             f"({len(X_train)} samples)")
+        # OpenDPD Studio adaptation budget (plan S17): fit on the first N training samples only. The reference
+        # gain below and the validation / test splits always come from the full dataset.
+        budget = int(getattr(self, 'train_samples', None) or len(X_train))
+        if min(budget, len(X_train)) < self.frame_length:
+            raise UsageError(f"--frame_length {self.frame_length} is longer than the training data "
+                             f"({min(budget, len(X_train))} samples)")
 
         # Apply the PA Gain if training DPD
         self.target_gain = set_target_gain(X_train, y_train)
-        # OpenDPD Studio adaptation budget (plan S17): fit on the first N training samples only. The reference
-        # gain above and the validation / test splits always come from the full dataset.
-        budget = getattr(self, 'train_samples', None)
-        if budget:
-            X_train, y_train = X_train[:int(budget)], y_train[:int(budget)]
+        X_train, y_train = X_train[:budget], y_train[:budget]
         if self.step == 'train_dpd':
             y_train = self.target_gain * X_train
             y_val = self.target_gain * X_val

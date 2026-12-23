@@ -59,6 +59,8 @@ def read_bundle(path):
             raise ValueError(f"{path} is not a figure bundle (a zip file or its unpacked folder)")
         with zipfile.ZipFile(path) as archive:
             members = archive.infolist()
+            if "manifest.json" not in archive.namelist():
+                raise ValueError(f"{path} is not a figure bundle: it has no manifest.json")
             if len(members) > MAX_PACKAGE_MEMBERS or sum(i.file_size for i in members) > MAX_PACKAGE_UNPACKED_BYTES:
                 raise ValueError("bundle exceeds size limit")
             seen = set()
