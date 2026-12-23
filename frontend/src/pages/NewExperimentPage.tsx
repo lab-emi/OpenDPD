@@ -420,8 +420,9 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
           {checking ? t('form.validating') : report?.ok ? t('form.valid') : ''}
         </Typography>
       </Stack>
-      {paValues && <Alert severity="error" data-testid="pa-values" action={<Button color="inherit" size="small" sx={{ flexShrink: 0 }} onClick={() => setEdits((old) => ({ ...old, ...Object.fromEntries(Object.entries(paValues).map(([key, value]) => [key, String(value)])) }))}>{t('form.paMatch.apply')}</Button>}>
-        {t('form.paMatch', { values: Object.entries(paValues).map(([key, value]) => `${t(FIELD_LABEL[key as keyof FormState]!)}: ${value}`).join(' · ') })}
+      {paValues && <Alert severity="error" data-testid="pa-values">
+        <Typography variant="body2">{t('form.paMatch', { values: Object.entries(paValues).map(([key, value]) => `${t(FIELD_LABEL[key as keyof FormState]!)}: ${value}`).join(' · ') })}</Typography>
+        <Button color="inherit" variant="outlined" size="small" sx={{ mt: 1 }} onClick={() => setEdits((old) => ({ ...old, ...Object.fromEntries(Object.entries(paValues).map(([key, value]) => [key, String(value)])) }))}>{t('form.paMatch.apply')}</Button>
       </Alert>}
       {modelKey === 'ilc_dpd' && <Alert severity="info"><Typography>{t('ilc.help')}</Typography><Typography variant="body2" sx={{ mt: 1 }}>{t('ilc.defaults')}</Typography></Alert>}
       {loadedHere && !imported && <Alert severity="info" action={<Button color="inherit" size="small" onClick={startOver}>{t('form.loaded.discard')}</Button>} data-testid="loaded-banner">{t('form.loaded', { source: loadedHere.source })}</Alert>}
