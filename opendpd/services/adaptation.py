@@ -9,6 +9,7 @@ states whether the card meets the S17 evidence bar.
 
 from __future__ import annotations
 
+import itertools
 import math
 import statistics
 from pathlib import Path
@@ -43,7 +44,7 @@ from opendpd.schemas.benchmark import MetricStats
 from opendpd.schemas.conditions import ALL_TASKS, MIN_CONDITIONS_FOR_EVIDENCE, PROTOCOL_ID, AdaptationTask
 from opendpd.services.benchmark import _machine, stats
 from opendpd.services.config import ConfigError
-from opendpd.services.experiments import create_run, execute_run, list_runs, load_artifacts, load_result
+from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run
 from opendpd.services.recipes import get_recipe
 from opendpd.services.workspace import Workspace, WorkspaceError, read_json, software_provenance, write_json_atomic
 
@@ -215,21 +216,25 @@ def refusals_path(ws: Workspace, plan: AdaptationPlan) -> Path:
     return ws.root / REPORTS_DIR / f"{plan.plan_sha256[:12]}.refusals.json"
 
 
-def run_plan(ws: Workspace, plan: AdaptationPlan, *,
+def run_plan(ws: Workspace, plan: AdaptationPlan, *, retry_failed: bool = False,
              on_cell: Optional[Callable[[str, RunRecord], None]] = None) -> Dict[str, RunRecord]:
-    """Execute every cell in this process; finished runs are reused. A cell whose configuration is refused, or whose
-    dependency failed, is recorded next to the plan so the report can show why it has no number."""
+    """Execute every cell in this process; finished runs are reused, a cancelled or interrupted run gets a new
+    attempt, a failed one only with ``retry_failed``. A cell whose configuration is refused, or whose dependency
+    failed, is recorded next to the plan so the report can show why it has no number. Ctrl+C stops the plan: the
+    cancelled run is then the last one passed to ``on_cell``."""
     runs: Dict[str, RunRecord] = find_runs(ws, plan)
-    refusals: Dict[str, str] = {}
-    for seed in plan.seeds:
-        for entry, task, condition, budget in cells_of(plan):
+    path = refusals_path(ws, plan)
+    refusals: Dict[str, str] = read_json(path) if path.exists() else {}      # a stopped plan keeps what it did not reach
+    try:
+        for seed, (entry, task, condition, budget) in itertools.product(plan.seeds, cells_of(plan)):
             key = cell_key(plan, entry.entry_id, task, condition.condition_id, budget, seed)
+            refusals.pop(key, None)
             existing = runs.get(key)
             if existing is not None and existing.status == RunStatus.succeeded:
                 continue
             try:
                 config = _config(plan, entry, task, condition, budget, seed, runs)
-                record = create_run(ws, config, idempotency_key=key)
+                record = plan_run(ws, config, key, existing, retry_failed=retry_failed)
             except KeyError as err:
                 refusals[key] = f"dependency missing: {err.args[0]}"
                 continue
@@ -241,15 +246,18 @@ def run_plan(ws: Workspace, plan: AdaptationPlan, *,
             runs[key] = record
             if on_cell is not None:
                 on_cell(key, record)
-    path = refusals_path(ws, plan)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(path, refusals)
+            if record.status == RunStatus.cancelled:
+                break
+    finally:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(path, refusals)
     return runs
 
 
 def find_runs(ws: Workspace, plan: AdaptationPlan) -> Dict[str, RunRecord]:
+    """The latest attempt of every cell that has one, by cell key."""
     prefix = f"adapt-{plan.plan_sha256[:12]}-"
-    return {r.idempotency_key: r for r in list_runs(ws) if r.idempotency_key and r.idempotency_key.startswith(prefix)}
+    return {key: record for key, record in latest_attempts(ws).items() if key.startswith(prefix)}
 
 
 # --- reports ------------------------------------------------------------------------------------

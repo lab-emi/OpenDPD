@@ -8,7 +8,8 @@ import pytest
 from pydantic import ValidationError
 
 from opendpd.cli import studio_main
-from opendpd.schemas import BenchmarkPlan, RunStatus
+from opendpd.runtime.procs import worker_info
+from opendpd.schemas import BenchmarkPlan, RunError, RunStatus
 from opendpd.services import benchmark as bm
 from opendpd.services.experiments import list_runs
 from opendpd.services.workspace import Workspace, WorkspaceError, write_json_atomic
@@ -91,6 +92,93 @@ def test_runs_are_keyed_by_the_plan_and_reused_on_a_second_execution(ws, plan, e
     assert {r.run_id for r in list_runs(ws)} == before
     assert executed[("pa-gru", 1)].idempotency_key == bm.run_key(plan, "pa-gru", 1)
     assert bm.find_runs(ws, plan).keys() == executed.keys()
+
+
+def test_ctrl_c_stops_the_plan_and_the_next_execution_retries_what_did_not_finish(ws, tmp_path, monkeypatch, capsys):
+    """A cancelled, interrupted or orphaned run used to occupy its cell for good, and Ctrl+C only skipped to the next one."""
+    from opendpd.services import experiments
+    from opendpd.services.live import LiveMonitor
+
+    entries = [e.model_copy(update={"training": e.training.model_copy(update={"epochs": 1})})
+               for e in bm.default_entries("cpu_regression") if e.entry_id in ("pa-gru", "dpd-mp-ila")]
+    plan = bm.make_plan("dpa-200mhz", seeds=(7, 8, 9), entries=entries)
+    path = tmp_path / "plan.json"
+    bm.write_plan(plan, path)
+
+    def execute(*flags):
+        code = studio_main(["benchmark", "run", str(path), "--workspace", str(ws.root), *flags])
+        return code, capsys.readouterr().out
+
+    def attempts():
+        prefix = f"bench-{plan.plan_sha256[:12]}-"
+        return {r.idempotency_key.removeprefix(prefix): r for r in list_runs(ws) if (r.idempotency_key or "").startswith(prefix)}
+
+    def interrupted(*_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LiveMonitor, "stage", interrupted)
+        code, out = execute()
+    assert code == 130 and "0 of 6 runs succeeded" in out and "stopped by Ctrl+C" in out
+    assert {k: r.status.value for k, r in attempts().items()} == {"pa-gru-s7": "cancelled"}, "no further run is started"
+
+    def failing(ws_, run_id, **kwargs):
+        record = experiments.load_run(ws_, run_id)
+        if not record.name.endswith("pa-gru seed 8"):
+            return experiments.execute_run(ws_, run_id, **kwargs)
+        for status in (RunStatus.running, RunStatus.failed):
+            record = experiments._transition(record, status)
+        record = record.model_copy(update={"finished_at": record.created_at, "error": RunError(code="disk_full", stage="train", message="x")})
+        experiments.save_run(ws_, record)
+        return record
+
+    with monkeypatch.context() as patch:
+        patch.setattr(bm, "execute_run", failing)
+        code, out = execute()
+    runs = attempts()
+    assert code == 1 and "4 of 6 runs succeeded; failed: pa-gru/s8; 1 not run" in out and "--retry-failed" in out
+    assert runs["pa-gru-s7"].status == RunStatus.cancelled and runs["pa-gru-s7:attempt-2"].status == RunStatus.succeeded
+    assert runs["pa-gru-s7:attempt-2"].parent_run_id == runs["pa-gru-s7"].run_id
+    assert runs["dpd-mp-ila-s7"].status == RunStatus.succeeded, "the entry that waited for it runs too"
+
+    # a run whose process is gone is an orphan; one whose process lives is never started twice
+    def as_running(key, pid, create_time):
+        worker = worker_info().model_copy(update={"pid": pid, "create_time": create_time})
+        experiments.save_run(ws, runs[key].model_copy(update={"status": RunStatus.running, "finished_at": None, "result_id": None,
+                                                              "exit_code": None, "worker": worker}))
+    me = worker_info()
+    as_running("dpd-mp-ila-s9", me.pid, me.create_time)
+    code, out = execute()
+    assert code == 1 and "still running in another process: dpd-mp-ila/s9" in out and set(attempts()) == set(runs)
+    as_running("dpd-mp-ila-s9", me.pid, me.create_time - 3600)          # the pid was reused by this process
+    code, out = execute()
+    runs = attempts()
+    assert code == 1 and runs["dpd-mp-ila-s9"].status == RunStatus.interrupted and "ended without" in runs["dpd-mp-ila-s9"].status_reason
+    assert runs["dpd-mp-ila-s9:attempt-2"].status == RunStatus.succeeded
+    assert runs["pa-gru-s8"].status == RunStatus.failed and "pa-gru-s8:attempt-2" not in runs, "a failed run is not repeated silently"
+
+    code, out = execute("--retry-failed")
+    runs = attempts()
+    assert code == 0 and "6 of 6 runs succeeded" in out and runs["pa-gru-s8"].status == RunStatus.failed
+    report = bm.build_report(ws, plan)
+    assert all(not e.missing_seeds for e in report.entries)
+    assert [s.run_id for s in report.entries[0].seeds] == [runs[k].run_id for k in ("pa-gru-s7:attempt-2", "pa-gru-s8:attempt-2", "pa-gru-s9")]
+    assert len(attempts()) == 9 and execute("--json")[0] == 0 and len(attempts()) == 9
+
+
+def test_ctrl_c_between_two_runs_is_reported_like_one_during_a_run(ws, plan, executed, tmp_path, monkeypatch, capsys):
+    path = tmp_path / "plan.json"
+    bm.write_plan(plan, path)
+
+    def interrupted(*_, **__):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(bm, "entry_config", interrupted)
+    try:
+        assert studio_main(["benchmark", "run", str(path), "--workspace", str(ws.root), "--json"]) == 130
+    except KeyboardInterrupt:                              # would stop pytest itself
+        pytest.fail("the interrupt was not handled")
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["stopped"] is True and len(printed["runs"]) == 6
 
 
 def test_report_binds_every_number_to_runs_and_hashes_and_reports_each_seed(ws, plan, executed):

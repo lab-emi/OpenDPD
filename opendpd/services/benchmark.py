@@ -3,6 +3,7 @@ hash-bound per-seed reports, and regression checks against baselines that only a
 
 from __future__ import annotations
 
+import itertools
 import math
 import os
 import platform
@@ -40,7 +41,7 @@ from opendpd.schemas.benchmark import (
     RegressionItem,
     SeedScore,
 )
-from opendpd.services.experiments import create_run, execute_run, list_runs, load_artifacts, load_result
+from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run
 from opendpd.services.recipes import get_recipe
 from opendpd.services.workspace import (
     Workspace,
@@ -137,29 +138,35 @@ def _ordered(plan: BenchmarkPlan) -> List[BenchmarkEntry]:
     return [e for e in plan.entries if e.task == TaskType.train_pa] + [e for e in plan.entries if e.task != TaskType.train_pa]
 
 
-def run_plan(ws: Workspace, plan: BenchmarkPlan, *,
+def run_plan(ws: Workspace, plan: BenchmarkPlan, *, retry_failed: bool = False,
              on_run: Optional[Callable[[str, int, RunRecord], None]] = None) -> Dict[Tuple[str, int], RunRecord]:
     """Execute every (entry, seed) in this process. Runs are keyed by the plan hash, so re-running a plan reuses
-    finished runs and only fills the gaps; a failed surrogate leaves its DPD entries without a run for that seed."""
+    finished runs and only fills the gaps: a cancelled or interrupted run gets a new attempt, a failed one only with
+    ``retry_failed``. A failed surrogate leaves its DPD entries without a run for that seed. Ctrl+C stops the plan:
+    the cancelled run is then the last one returned."""
     runs: Dict[Tuple[str, int], RunRecord] = {}
-    for seed in plan.seeds:
-        for entry in _ordered(plan):
-            pa_run = runs.get((entry.pa_entry, seed)) if entry.pa_entry else None
-            if entry.pa_entry and (pa_run is None or pa_run.status != RunStatus.succeeded):
-                continue
-            record = create_run(ws, entry_config(plan, entry, seed, pa_run.run_id if pa_run else None),
-                                idempotency_key=run_key(plan, entry.entry_id, seed))
-            if record.status == RunStatus.queued:
-                record = execute_run(ws, record.run_id)
-            runs[(entry.entry_id, seed)] = record
-            if on_run is not None:
-                on_run(entry.entry_id, seed, record)
+    latest = find_runs(ws, plan)
+    for seed, entry in itertools.product(plan.seeds, _ordered(plan)):
+        pa_run = runs.get((entry.pa_entry, seed)) if entry.pa_entry else None
+        if entry.pa_entry and (pa_run is None or pa_run.status != RunStatus.succeeded):
+            continue
+        record = plan_run(ws, entry_config(plan, entry, seed, pa_run.run_id if pa_run else None),
+                          run_key(plan, entry.entry_id, seed), latest.get((entry.entry_id, seed)), retry_failed=retry_failed)
+        if record.status == RunStatus.queued:
+            record = execute_run(ws, record.run_id)
+        runs[(entry.entry_id, seed)] = record
+        if on_run is not None:
+            on_run(entry.entry_id, seed, record)
+        if record.status == RunStatus.cancelled:
+            break
     return runs
 
 
 def find_runs(ws: Workspace, plan: BenchmarkPlan) -> Dict[Tuple[str, int], RunRecord]:
-    keys = {run_key(plan, e.entry_id, s): (e.entry_id, s) for e in plan.entries for s in plan.seeds}
-    return {keys[r.idempotency_key]: r for r in list_runs(ws) if r.idempotency_key in keys}
+    """The latest attempt of every (entry, seed) that has one."""
+    latest = latest_attempts(ws)
+    keys = {(e.entry_id, s): run_key(plan, e.entry_id, s) for e in plan.entries for s in plan.seeds}
+    return {cell: latest[key] for cell, key in keys.items() if key in latest}
 
 
 # --- reports ---------------------------------------------------------------------------

@@ -666,6 +666,29 @@ def cmd_doctor(args) -> int:
     return doctor(Path(args.workspace) if args.workspace else None)
 
 
+def _plan_outcome(args, plan, runs, expected: int, stopped: bool, noun: str) -> int:
+    """Summary and exit code of ``benchmark run`` and ``adaptation run``."""
+    from opendpd.schemas import RunStatus
+
+    unfinished = sorted(k for k, r in runs.items() if r.status != RunStatus.succeeded)
+    failed = [k for k in unfinished if runs[k].status == RunStatus.failed]
+    missing = expected - len(runs)
+    if args.json:
+        _print_json({"plan_sha256": plan.plan_sha256, "runs": {k: r.run_id for k, r in runs.items()},
+                     "failed": unfinished, "missing": missing, "stopped": stopped})
+    else:
+        without = "not run" if stopped or noun == "runs" else "refused (see the report)"
+        print(f"{len(runs) - len(unfinished)} of {expected} {noun} succeeded" + (f"; failed: {', '.join(failed)}" if failed else "")
+              + (f"; {missing} {without}" if missing else ""))
+        if active := [k for k in unfinished if runs[k].status in (RunStatus.running, RunStatus.cancel_requested)]:
+            print(f"still running in another process: {', '.join(active)}")
+        if stopped:
+            print("stopped by Ctrl+C; run the same command again to continue the plan")
+        if failed:
+            print(f"failed {noun} are kept and not repeated; --retry-failed gives them a new attempt")
+    return 130 if stopped else 0 if not unfinished and not missing else 1
+
+
 def cmd_benchmark(args) -> int:
     from pydantic import ValidationError
 
@@ -690,19 +713,20 @@ def cmd_benchmark(args) -> int:
             plan = bm.load_plan(Path(args.plan))
             ws = Workspace.open_or_create(Path(args.workspace))
 
+            stopped = False
+
             def on_run(entry_id: str, seed: int, record) -> None:
+                nonlocal stopped
+                stopped = record.status == RunStatus.cancelled
                 print(f"{entry_id} seed {seed}: {record.run_id} {record.status.value}", file=text)
 
-            with contextlib.redirect_stdout(text):
-                runs = bm.run_plan(ws, plan, on_run=on_run)
-            failed = sorted(f"{e}/s{s}" for (e, s), r in runs.items() if r.status != RunStatus.succeeded)
-            expected = len(plan.entries) * len(plan.seeds)
-            if args.json:
-                _print_json({"plan_sha256": plan.plan_sha256, "runs": {f"{e}/s{s}": r.run_id for (e, s), r in runs.items()},
-                             "failed": failed, "missing": expected - len(runs)})
-            else:
-                print(f"{len(runs) - len(failed)} of {expected} runs succeeded" + (f"; failed: {', '.join(failed)}" if failed else ""))
-            return 0 if not failed and len(runs) == expected else 1
+            try:
+                with contextlib.redirect_stdout(text):
+                    runs = bm.run_plan(ws, plan, retry_failed=args.retry_failed, on_run=on_run)
+            except KeyboardInterrupt:                     # between two runs
+                runs, stopped = bm.find_runs(ws, plan), True
+            return _plan_outcome(args, plan, {f"{e}/s{s}": r for (e, s), r in runs.items()},
+                                 len(plan.entries) * len(plan.seeds), stopped, "runs")
         if args.benchmark_command == "report":
             plan = bm.load_plan(Path(args.plan))
             report = bm.build_report(Workspace.open_or_create(Path(args.workspace)), plan)
@@ -850,20 +874,19 @@ def cmd_adaptation(args) -> int:
             plan = ad.load_plan(Path(args.plan))
             ws = Workspace.open_or_create(Path(args.workspace))
 
+            stopped = False
+
             def on_cell(key: str, record) -> None:
+                nonlocal stopped
+                stopped = record.status == RunStatus.cancelled
                 print(f"{key}: {record.run_id} {record.status.value}", file=text)
 
-            with contextlib.redirect_stdout(text):
-                runs = ad.run_plan(ws, plan, on_cell=on_cell)
-            expected = len(ad.cells_of(plan)) * len(plan.seeds)
-            failed = sorted(k for k, r in runs.items() if r.status != RunStatus.succeeded)
-            if args.json:
-                _print_json({"plan_sha256": plan.plan_sha256, "runs": {k: r.run_id for k, r in runs.items()},
-                             "failed": failed, "missing": expected - len(runs)})
-            else:
-                print(f"{len(runs) - len(failed)} of {expected} cells succeeded" + (f"; failed: {', '.join(failed)}" if failed else "")
-                      + (f"; {expected - len(runs)} refused (see the report)" if expected > len(runs) else ""))
-            return 0 if not failed and len(runs) == expected else 1
+            try:
+                with contextlib.redirect_stdout(text):
+                    runs = ad.run_plan(ws, plan, retry_failed=args.retry_failed, on_cell=on_cell)
+            except KeyboardInterrupt:                     # between two cells
+                runs, stopped = ad.find_runs(ws, plan), True
+            return _plan_outcome(args, plan, runs, len(ad.cells_of(plan)) * len(plan.seeds), stopped, "cells")
         if args.adaptation_command == "report":
             plan = ad.load_plan(Path(args.plan))
             ws = Workspace.open_or_create(Path(args.workspace))
@@ -1212,9 +1235,11 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--version", default="raw-v1", help="dataset preprocessing version")
     q.add_argument("--workspace", default=None, help="look the dataset and its version up here before the plan is sealed")
     q.add_argument("--out", required=True)
-    q = bm.add_parser("run", help="execute every (entry, seed) of a plan in this process; finished runs are reused")
+    q = bm.add_parser("run", help="execute every (entry, seed) of a plan in this process; finished runs are reused, "
+                                  "interrupted ones get a new attempt")
     q.add_argument("plan")
     q.add_argument("--workspace", required=True)
+    q.add_argument("--retry-failed", action="store_true", help="also give failed runs a new attempt")
     q.add_argument("--json", action="store_true")
     q = bm.add_parser("report", help="assemble the hash-bound per-seed report from the stored results")
     q.add_argument("plan")
@@ -1252,9 +1277,11 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--target-threshold", dest="target_threshold", type=float, default=None)
     q.add_argument("--target-better", dest="target_better", choices=["lower", "higher"], default="lower")
     q.add_argument("--out", required=True)
-    q = ap.add_parser("run", help="execute every cell of a plan in this process; finished runs are reused, refusals are recorded")
+    q = ap.add_parser("run", help="execute every cell of a plan in this process; finished runs are reused, interrupted ones "
+                                  "get a new attempt, refusals are recorded")
     q.add_argument("plan")
     q.add_argument("--workspace", required=True)
+    q.add_argument("--retry-failed", action="store_true", help="also give failed cells a new attempt")
     q.add_argument("--json", action="store_true")
     q = ap.add_parser("report", help="assemble the hash-bound report (every cell, failures included) under <workspace>/adaptation/")
     q.add_argument("plan")
