@@ -1,0 +1,49 @@
+# Changes since 2.4.3 (not released)
+
+This page becomes the release notes when a version number is chosen. It follows the [improvement plan of December 2026](improvement-plan-2026-12-23.md) (in Chinese).
+
+## Read before upgrading
+
+- **Python 3.10 is no longer supported.** PyTorch dropped it in 2.15. OpenDPD is tested on 3.11 to 3.15. The lower bounds of pandas, Matplotlib, SciPy, Pillow and Pydantic rose; see [installation](../install.md).
+- **`main.py --accelerator` defaults to `auto`**, not `cuda`. CUDA is still taken where it exists. Elsewhere the old default stopped with an error.
+- **Training on an Apple GPU uses new kernels.** Results are within float32 rounding of the CPU, but not bit-identical to earlier MPS runs. `OPENDPD_DISABLE_METAL_RNN=1` restores the old path.
+- **`run_dpd` writes to `dpd_out/<dataset>/<PA>/…`.** The old file name did not contain the dataset or the PA, so a second run replaced the first signal without a word. Scripts that read `dpd_out/*.csv` need the new path. `opendpd.run_dpd()` returns the path of the file.
+- **Quantisation that cannot be set up is an error.** It used to train a floating-point model and store it in the quantised folder.
+- **DPD results cannot be read by 2.4.3.** They carry a new field, the change in output power, and older versions refuse unknown fields. Older results load unchanged.
+- **More input is refused** instead of guessed or ignored: CSV files whose columns are not named, a reused idempotency key with another configuration, `--config` together with `--seed`, `--device`, `--dataset`, `--recipe` or `--pa-run`, datasets with NaN or all-zero samples, gradient training without validation, an accelerator for streaming variants, unknown names in benchmark and adaptation plans, and `--K` or `--gmp_memory_length` values that `gmp` never used.
+- **Reading commands no longer create a workspace.** `run`, `datasets list` and most others stop with exit code 2 when `--workspace` does not exist. Importing data and `gui` still create one.
+- **Leaderboard files edited by hand no longer load.** `leaderboard check` recomputes the aggregate from the seeds, a corrected entry returns to self-reported, and mock measurements are refused.
+
+## Apple silicon
+
+- One fused Metal kernel each for the GRU and the DeltaGRU recurrence, forward and backward; the training set stays on the GPU. See [Apple silicon](../performance/apple-silicon.md) for measurements and limits.
+- `gmp` and the least-squares models run on MPS; models with 3 or 4 hidden units no longer hang, also with PyTorch 2.13; LSTM models can be evaluated on one sequence and `tcn` on long captures on the CPU with PyTorch 2.16.
+- Studio and the original CLI preselect a device that suits the model, and `opendpd run --recipe … --device auto` does too. `Job.apply(device=…)` computes on the GPU. `opendpd doctor` checks MPS with a time limit.
+- The SDK and MATLINK services start on macOS again.
+
+## Results you can trust
+
+- `--step plot` builds the same network as training. DeltaGRU models were scored with thresholds of zero, and `dvrjanet` crashed.
+- Training plots show their own epoch, and `best/` the epoch of the saved checkpoint.
+- DPD results show the change in output power next to the linearisation figures. If the power falls by more than 0.5 dB, the result says that part of the improvement may be back-off.
+- Captures of the mock instrument are recognised by their samples in the CLI, the HTTP API and Studio, and marked as mock. Synthetic datasets are labelled synthetic.
+- Run records name the device and the PyTorch version that produced the numbers.
+- A run trained on a GPU can be evaluated, exported and applied on a machine without one.
+
+## Control and recovery
+
+- Cancelling takes effect between two batches and keeps the best checkpoint. An Arena evaluation can be cancelled, and its page shows the time left.
+- Ctrl+C stops Studio while a run page is open, stops every worker, and records the runs as interrupted. A run that finished after Studio was gone keeps its result.
+- Interrupted cells of a benchmark or adaptation plan are run again; `--retry-failed` repeats failed ones.
+
+## Everyday use
+
+- New commands: `opendpd --version`, `opendpd runs list|show|delete` and `opendpd datasets edit|delete`. The [headless guide](../tutorials/headless-cli.md) lists every command and exit code.
+- A mistake in a command is one line with a next step and exit code 2. A traceback now means a defect.
+- The training page shows the speed and the time left. Without CUDA the quick trial is selected first. A stored configuration opens in the form instead of as JSON. The mouse wheel scrolls the page over a plot; Ctrl or Cmd zooms.
+- The Chinese interface translates configuration problems, field names, states and notes.
+
+## For contributors
+
+- CI covers Python 3.11 to 3.15, one job with the lowest allowed versions, the SDK and the Metal kernels on macOS, and repeats a failed artifact download. A failed weekly run opens an issue.
+- An administrator must replace the required check “Tests (Python 3.10)” when this is merged ([template](https://github.com/lab-emi/OpenDPD/blob/main/deployment/dependency-status-ruleset.json)). GitHub otherwise waits for a job that no longer exists.
