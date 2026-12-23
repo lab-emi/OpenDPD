@@ -549,6 +549,20 @@ def test_a_recipe_still_runs_on_the_cpu_by_default(workspace, capsys):
     assert json.loads(capsys.readouterr().out)["resolved"]["execution"]["device"] == "cpu"
 
 
+def test_auto_takes_the_device_recommended_for_every_model_of_the_run(workspace, pa_run, monkeypatch, capsys):
+    from opendpd.services import capabilities
+
+    asked = []
+    monkeypatch.setattr(capabilities, "recommended_device", lambda models: asked.append(list(models)) or "cpu")
+    dataset = ["--dataset", "dpa-200mhz", "--device", "auto"]
+    pa = ["validate", "--recipe", "pa-gru-smoke-v1", *dataset]
+    dpd = ["validate", "--recipe", "dpd-gru-smoke-v1", "--pa-run", pa_run.run_id, *dataset]
+    assert studio_main([*pa, "--json"]) == 0
+    assert studio_main([*dpd, "--workspace", str(workspace.root), "--json"]) == 0
+    assert asked == [["gru"], ["gru", "gru"]]
+    assert studio_main(dpd) == 2 and "--workspace" in capsys.readouterr().err
+
+
 def test_qat_binds_float_weights_runs_reconstructs_and_packages(workspace, pa_run, tmp_path):
     import torch
     from opendpd.schemas import ModelSpec

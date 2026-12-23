@@ -185,9 +185,25 @@ def _load_config(args):
     if args.recipe:
         if not args.dataset:
             raise ValueError("--dataset is required with --recipe")
-        return instantiate(args.recipe, args.dataset, pa_run_id=args.pa_run, device=args.device or "cpu",
-                           seed=args.seed, name=args.name)
+        config = instantiate(args.recipe, args.dataset, pa_run_id=args.pa_run,
+                             device="cpu" if args.device in (None, "auto") else args.device, seed=args.seed, name=args.name)
+        if args.device == "auto":
+            config.execution.device = _recommended_device(args, config)
+        return config
     raise ValueError("provide --config PATH or --recipe ID --dataset ID")
+
+
+def _recommended_device(args, config) -> str:
+    from opendpd.services.capabilities import recommended_device
+    from opendpd.services.experiments import load_resolved
+    from opendpd.services.workspace import Workspace
+
+    models = [config.model.key]
+    if config.pa_reference is not None:                  # a DPD trains through this PA
+        if not args.workspace:
+            raise ValueError("--device auto needs --workspace to read the model of --pa-run")
+        models.append(load_resolved(Workspace.open(Path(args.workspace)), config.pa_reference.run_id).model.key)
+    return recommended_device(models)
 
 
 def cmd_validate(args) -> int:
@@ -1324,7 +1340,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--recipe", help="reference recipe id (see `opendpd recipes`)")
         p.add_argument("--dataset", help="workspace dataset id (with --recipe)")
         p.add_argument("--pa-run", dest="pa_run", help="PA run id for DPD recipes")
-        p.add_argument("--device", default=None, choices=["cpu", "cuda", "mps"], help="with --recipe (default: cpu)")
+        p.add_argument("--device", default=None, choices=["cpu", "cuda", "mps", "auto"],
+                       help="with --recipe (default: cpu); auto takes the detected device recommended for the models of the run")
         p.add_argument("--seed", type=int, default=None, help="with --recipe")
         p.add_argument("--name", default=None)
         p.add_argument("--json", action="store_true")
