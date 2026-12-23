@@ -227,6 +227,22 @@ test.each(['train_pa', 'train_dpd', 'evaluate_pa', 'run_dpd'] as const)('%s subm
   expect(validations.at(-1)?.body).toMatchObject({ config: { execution: { device: 'cuda', device_index: 2 } } })
 })
 
+test.each([['gru', 'mps'], ['pgjanet', 'cpu']])('on a Mac a DPD through a %s PA starts on %s', async (paModel, expected) => {
+  mockApi({
+    'GET /api/v1/recipes': () => [{ ...recipe, task: 'train_dpd', recipe_id: 'dpd-gru-smoke-v1' }],
+    'GET /api/v1/models': () => [model, { ...model, key: 'pgjanet', display_name: 'PG-JANET' }],
+    'GET /api/v1/datasets': () => [datasetMock.data],
+    'GET /api/v1/system/capabilities': () => ({ ...caps, devices: [caps.devices[0]!, { device: 'mps', detected: true, count: 1, tested_models: ['gru'], recommended_models: ['gru'] }] }),
+    'GET /api/v1/runs': () => [{ ...runQueued.data, run_id: 'pa-ready', name: 'Ready PA', task: 'train_pa', status: 'succeeded', dataset_id: datasetMock.data.dataset_id, model_key: paModel }],
+    'GET /api/v1/runs/pa-ready/config': () => ({ task: 'train_pa', model: { ...recipe.model, key: paModel }, dataset: { id: datasetMock.data.dataset_id }, training: recipe.training, execution: { device: 'cpu' } }),
+    'POST /api/v1/experiments/validate': () => ({ ok: true, errors: [], warnings: [], resolved: null }),
+  })
+  renderWithProviders(<NewExperimentPage />, { route: '/experiments/new?task=train_dpd&paRun=pa-ready', path: '/experiments/new' })
+  await screen.findByText('Configuration is valid')
+  await continueStep()
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Device' })).toHaveTextContent(expected))
+})
+
 test('an imported configuration keeps its GPU index through review and submission', async () => {
   const { calls } = base(() => ({ ok: true, errors: [], warnings: [], resolved: null }), [datasetMock.data], multiGpuCaps)
   renderWithProviders(<NewExperimentPage />, { route: '/experiments/new' })

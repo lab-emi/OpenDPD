@@ -20,7 +20,7 @@ import Tab from '@mui/material/Tab'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { versionNames } from '@/api/datasets'
-import { deviceOptions, deviceSpec, executionDevice } from '@/api/devices'
+import { deviceOptions, deviceSpec, executionDevice, recommendedDevice } from '@/api/devices'
 import { useCapabilities, useDatasets, useMetricProfiles, useModels, useRecipes, useRunConfig, useRuns, useSubmitRun, validateConfig } from '@/api/hooks'
 import { offeredProfiles, profileLabel } from '@/api/profiles'
 import type { ConfigIssue, ExperimentConfigInput, ModelInfo, RecipeInfo, ValidationReport } from '@/api/types'
@@ -227,7 +227,6 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
   // Capability discovery is asynchronous. Derive the initial device until the
   // user chooses one; later refetches must never overwrite that explicit choice.
   const devices = deviceOptions(caps.data?.devices ?? [{ device: 'cpu', detected: true, count: 1, tested_models: [], instances: [] }])
-  const defaultDevice = ['cuda', 'mps', 'cpu'].map(device => devices.find(d => d.device === device && d.detected)?.value).find(Boolean) ?? 'cpu'
   const paRunId = edits.paRunId || params.get('paRun') || ''
   // Full training takes hours on a CPU, so without CUDA the quick trial of the same model comes first; the user can choose either. A DPD run must
   // have the frame length of its PA run, so a PA model from full training keeps full training here.
@@ -238,7 +237,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
     const quick = noCuda ? quickOf(entry) : undefined
     return quick && (!paTraining || paTraining.frame_length === quick.training.frame_length) ? quick : entry
   }
-  const form: FormState = { ...edits, paRunId, device: edits.device || defaultDevice, recipeId: base ? '' : edits.recipeId || startWith(taskRecipes[0])?.recipe_id || '', datasetId,
+  const form: FormState = { ...edits, paRunId, device: edits.device, recipeId: base ? '' : edits.recipeId || startWith(taskRecipes[0])?.recipe_id || '', datasetId,
     // A version that is gone from the loaded configuration is an error to show, not a reason to train on other data.
     dataVersion: versions.includes(requestedVersion) || (loadedHere && datasetId === loadedHere.config.dataset.id) ? requestedVersion : '' }
   const like = base && (taskRecipes.find((r) => r.recipe_id === base.recipe_id) ?? taskRecipes.find((r) => r.model.key === base.model.key) ?? taskRecipes[0])
@@ -252,7 +251,9 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
   const model = models.data?.find((m) => m.key === modelKey)
   const leastSquares = model?.training_method === 'least_squares'
   const polynomialPA = (task === 'train_pa' || task === 'evaluate_pa') && leastSquares
+  const paModel = task === 'run_dpd' ? source.data?.pa_reference?.model?.key : paRuns.find(r => r.run_id === paRunId)?.model_key
   if (polynomialPA) form.device = 'cpu'
+  else form.device ||= recommendedDevice(devices, [modelKey, paModel])
   const architectureRecipes = task === 'train_pa' ? taskRecipes.filter(r =>
     (models.data?.find(m => m.key === r.model.key)?.training_method === 'least_squares') === !!leastSquares) : taskRecipes
   const fullRecipe = taskRecipes.find(r => quickOf(r)?.recipe_id === recipe?.recipe_id)

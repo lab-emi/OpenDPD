@@ -4,7 +4,8 @@ import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-r
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Checkbox, Link, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
 import { api, API, WEB_MODE } from '@/api/client'
-import { useDatasets, useMetricProfiles, useRecipes, useRuns } from '@/api/hooks'
+import { deviceOptions, recommendedDevice } from '@/api/devices'
+import { useCapabilities, useDatasets, useMetricProfiles, useRecipes, useRuns } from '@/api/hooks'
 import type { components } from '@/api/schema'
 import type { ExperimentConfig, RecipeInfo, ResolvedExperimentConfig } from '@/api/types'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
@@ -103,6 +104,7 @@ function DraftDialog({ initial, onClose, onSaved }: { initial?: Draft; onClose: 
   const recipes = useRecipes()
   const profiles = useMetricProfiles()
   const runs = useRuns()
+  const caps = useCapabilities()
   const [title, setTitle] = useState(initial?.title ?? t('sweep.defaultTitle'))
   const [mode, setMode] = useState<Draft['mode']>(initial?.mode ?? 'same_condition')
   const [dataset, setDataset] = useState(initial?.dataset?.id ?? '')
@@ -112,7 +114,7 @@ function DraftDialog({ initial, onClose, onSaved }: { initial?: Draft; onClose: 
   const [maxRuns, setMaxRuns] = useState(initial?.max_runs ?? 64)
   const [maxSeconds, setMaxSeconds] = useState(initial?.max_wall_clock_seconds ?? 3600)
   const [profile, setProfile] = useState(initial?.metric_profile_id ?? 'legacy-opendpd-v1')
-  const [device, setDevice] = useState(initial?.device ?? 'cpu')
+  const [chosenDevice, setDevice] = useState<Draft['device'] | undefined>(initial?.device)
   const [methods, setMethods] = useState<Method[]>(initial?.methods.map(m => ({ id: m.entry_id, recipe: m.recipe_id ?? '__copy__', config: m.config ?? undefined, epochs: '', parameters: '{}', paEntry: m.pa_entry ?? '' })) ?? [newMethod(1)])
   const [cardId, setCardId] = useState(initial?.condition_set?.set_id ?? 'review-conditions')
   const [dut, setDut] = useState(initial?.condition_set?.device ?? '')
@@ -123,6 +125,11 @@ function DraftDialog({ initial, onClose, onSaved }: { initial?: Draft; onClose: 
   const [candidate, setCandidate] = useState<Preview | null>(null)
   const [localError, setLocalError] = useState<unknown>(null)
   const datasetId = dataset || datasets.data?.[0]?.dataset_id || ''
+  // Until the user chooses one, the device follows the methods, like in the single-run form.
+  const devices = caps.data?.devices ?? []
+  const modelOf = (m: Method) => m.modelKey ?? m.config?.model.key ?? recipes.data?.find(r => r.recipe_id === m.recipe)?.model.key
+  const device = chosenDevice ?? recommendedDevice(deviceOptions(devices), [...methods.map(modelOf), runs.data?.find(r => r.run_id === pa)?.model_key],
+    methods.some(m => (m.quantization ?? m.config?.quantization)?.enabled)).split(':')[0] as NonNullable<Draft['device']>
   const edit = (fn: () => void) => { setCandidate(null); setLocalError(null); fn() }
   const setMethod = (i: number, patch: Partial<Method>) => edit(() => setMethods(ms => ms.map((m, j) => j === i ? { ...m, ...patch } : m)))
   const setCondition = (i: number, patch: Partial<Condition>) => edit(() => setConditions(cs => cs.map((c, j) => j === i ? { ...c, ...patch } : c)))
@@ -197,7 +204,7 @@ function DraftDialog({ initial, onClose, onSaved }: { initial?: Draft; onClose: 
     <Stack direction={{ xs: 'column', md: 'row' }} spacing={1}>
       <TextField label={t('sweep.seeds')} value={seeds} onChange={e => edit(() => setSeeds(e.target.value))} />
       <TextField select label={t('sweep.profile')} value={profile} onChange={e => edit(() => setProfile(e.target.value))} sx={{ minWidth: 230 }}>{profiles.data?.filter(p => p.validation !== 'pending_cross_validation').map(p => <MenuItem key={p.profile_id} value={p.profile_id}>{p.profile_id}</MenuItem>)}</TextField>
-      <TextField select sx={{ minWidth: 160 }} label={t('sweep.device')} value={device} onChange={e => edit(() => setDevice(e.target.value as Draft['device']))}>{['cpu', 'cuda', 'mps'].map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>
+      <TextField select sx={{ minWidth: 160 }} label={t('sweep.device')} value={device} onChange={e => edit(() => setDevice(e.target.value as Draft['device']))}>{(['cpu', 'cuda', 'mps'] as const).map(v => <MenuItem key={v} value={v} disabled={v !== 'cpu' && v !== device && !devices.some(d => d.device === v && d.detected)}>{v}</MenuItem>)}</TextField>
       <TextField type="number" label={t('sweep.maxRuns')} value={maxRuns} onChange={e => edit(() => setMaxRuns(Number(e.target.value)))} />
       <TextField type="number" label={t('sweep.maxSeconds')} value={maxSeconds} onChange={e => edit(() => setMaxSeconds(Number(e.target.value)))} />
     </Stack>
