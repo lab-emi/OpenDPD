@@ -1,6 +1,6 @@
 # ILC and ILA DPD
 
-Open **DPD Model → ILC linearization**. The PA page also links here and explains the distinction. First train a usable forward PA surrogate on the paired dataset. ILC is an input-waveform controller, not an alternative forward PA identifier. Older links with `workspace=pa` now open the DPD workflow too.
+Open **DPD Model → ILC linearization**. The PA page also links here and explains the distinction. First train a usable forward PA surrogate on the paired dataset. ILC is an input-waveform controller, not an alternative forward PA identifier.
 
 For forward PA identification, **PA Model → Training → PA modeling method** offers neural training (TRes-GRU by default) or MP/GMP least-squares fitting. Both fit paired input/output training data and predict held-out PA output. The compact CPU fits use at most 32,768 training samples; the larger, unchanged benchmark presets remain available locally. Polynomial PA runs can be tested, but their current NumPy implementation is not differentiable and cannot act as a DPD training surrogate. See the [PA identification comparison](../performance/pa-identification-comparison.md) for the fitting methods and the APA_200MHz_b frozen PA.
 
@@ -16,7 +16,7 @@ e[k]   = G*x - PA(u[k])
 u[k+1] = clip(u[k] + alpha[k] * inverse_gain * e[k], peak_limit)
 ```
 
-The surrogate replay uses the selected accelerator (CUDA or MPS); polynomial fitting and coefficient arithmetic use CPU complex128 for numerical stability. The implementation uses a constant gain inverse, not a frequency-dependent BLA inverse. Each rejected update halves the learning step; only lower-error candidates are accepted. The algorithm reports target reached, iteration limit, no improving step, or improvement below tolerance. Cancellation is checked between plant evaluations.
+The surrogate replay uses the selected device. Polynomial fitting and coefficient arithmetic use CPU complex128 for numerical stability. The implementation uses a constant gain inverse, not a frequency-dependent BLA inverse. Each rejected update halves the learning step; only lower-error candidates are accepted. The algorithm reports target reached, iteration limit, no improving step, or improvement below tolerance. Cancellation is checked between plant evaluations.
 
 ## Starting hyperparameters
 
@@ -35,7 +35,7 @@ The surrogate replay uses the selected accelerator (CUDA or MPS); polynomial fit
 
 These are conservative starting settings, not universally optimal values. Reduce the peak factor and input level when extrapolation or saturation dominates; reduce learning gain when many steps backtrack. Increase model order/depth only when independent validation supports it. The public app caps K/Q at 9/16, iterations at 60, fit samples at 32,768 and backtracking at 6.
 
-![ILC convergence and equations in Studio 2.2.5](../../pics/studio-ilc.png)
+![ILC convergence and equations](../../pics/studio-ilc.png)
 
 ## Inspect and reproduce
 

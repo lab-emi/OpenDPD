@@ -1,120 +1,55 @@
-# OpenDPD Examples
-
-This directory contains example scripts demonstrating how to use the OpenDPD Python API.
-
-## Try it in Colab
+# Python examples and Colab
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/lab-emi/OpenDPD/blob/main/examples/OpenDPD_Tutorial.ipynb)
 
-The notebook walks through the original Python training pipeline; it does not launch Studio.
+[OpenDPD_Tutorial.ipynb](https://github.com/lab-emi/OpenDPD/blob/main/examples/OpenDPD_Tutorial.ipynb) installs **OpenDPD 2.5.0** from PyPI. Start with a fresh runtime. The notebook inspects the measured `DPA_200MHz` dataset, trains a PA and DPD, compares spectra, exports the predistorted signal and demonstrates W16A16 training, TRes-DeltaGRU and custom CSV input. Download the results before the runtime expires.
 
-## Files
+## Train and export from Python
 
-- `api_usage_example.py` - Comprehensive examples of all API functions
-- `single_csv_format_example.csv` - Example CSV file in the correct format for single CSV datasets
+Follow the [installation guide](https://lab-emi.github.io/OpenDPD/install/) and run the code in the same environment. Use a new working directory to keep the example's files separate from earlier experiments.
 
-## Running the Examples
+```python
+from pathlib import Path
+import opendpd
 
-### Prerequisites
-
-Install OpenDPD first:
-```bash
-# From the root OpenDPD directory
-pip install -e .
+pa = opendpd.train_pa(dataset_name="DPA_200MHz", n_epochs=2)
+dpd = opendpd.train_dpd(dataset_name="DPA_200MHz", n_epochs=2)
+result = opendpd.run_dpd(dataset_name="DPA_200MHz")
+print(pa["model_path"], dpd["model_path"])
+print(Path(result["output_path"]).resolve())
 ```
 
-### Run the Example Script
+Two epochs are enough to check the workflow. Choose an appropriate training budget before comparing models. The Python defaults pair a 23-unit GRU PA with a 15-unit TRes-DeltaGRU DPD on CPU. When changing the PA, pass the same PA configuration at all three steps. Match the DPD options at training and export.
 
-```bash
-python examples/api_usage_example.py
-```
+The original pipeline writes checkpoints under `save/`, logs under `log/` and waveforms under `dpd_out/`. The exported CSV contains the test input (`I`, `Q`) and predistorted input (`I_dpd`, `Q_dpd`). Measuring the actual PA output requires a separate capture.
 
-This script demonstrates:
+## Train on your own data
 
-1. Training a PA model
-2. Training a DPD model
-3. Running the trained DPD model
-4. Using the OpenDPDTrainer class
-5. Loading and inspecting datasets
-6. Creating custom datasets from CSV files
-7. Training with custom dataset paths
+Use synchronized input and output samples with these headers. The [example CSV](https://github.com/lab-emi/OpenDPD/blob/v2.5.0/examples/single_csv_format_example.csv) shows the required structure.
 
-## Creating Your Own Dataset
-
-### Single CSV Format
-
-Create a CSV file with 4 columns: `I_in`, `Q_in`, `I_out`, `Q_out`
-
-Example:
 ```csv
 I_in,Q_in,I_out,Q_out
 0.0123,-0.0456,0.0145,-0.0523
 -0.0234,0.0567,-0.0267,0.0623
 0.0345,-0.0678,0.0389,-0.0745
-...
 ```
 
-A CSV carries no sample rate or channel plan, so turn it into a dataset folder first:
+Use a complete capture for training. Replace the sample rate and bandwidth below with the values for your recording. Set the subchannel configuration and analysis length to match the waveform.
+
 ```python
 import opendpd
-folder = opendpd.create_dataset(csv_path='my_measurements.csv', output_dir='custom_datasets', dataset_name='MyPA',
-                                input_signal_fs=800e6, bw_main_ch=200e6)
-opendpd.train_pa(dataset_path=folder, n_epochs=100)
+
+folder = opendpd.create_dataset(
+    csv_path="my_measurements.csv", output_dir="custom_datasets", dataset_name="MyPA",
+    input_signal_fs=800e6, bw_main_ch=200e6, n_sub_ch=10, bw_sub_ch=20e6, nperseg=2560,
+)
+opendpd.train_pa(dataset_path=folder, n_epochs=2)
 ```
 
-### Split CSV Format
+For an existing split dataset, pass the folder containing `spec.json` and the train, validation and test CSV pairs as `dataset_path`. See the [dataset guide](https://lab-emi.github.io/OpenDPD/datasets/) for layouts and metadata.
 
-Create a directory with separate CSV files:
-```
-MyDataset/
-├── spec.json
-├── train_input.csv   (columns: I, Q)
-├── train_output.csv  (columns: I, Q)
-├── val_input.csv
-├── val_output.csv
-├── test_input.csv
-└── test_output.csv
-```
+## Next steps
 
-Then use it:
-```python
-import opendpd
-opendpd.train_pa(dataset_path='path/to/MyDataset', n_epochs=100)
-```
-
-## Quick Examples
-
-### Minimal PA Training
-```python
-import opendpd
-opendpd.train_pa(dataset_name='DPA_200MHz', n_epochs=100)
-```
-
-### Minimal DPD Training
-```python
-import opendpd
-opendpd.train_pa(dataset_name='DPA_200MHz', n_epochs=50)
-opendpd.train_dpd(dataset_name='DPA_200MHz', n_epochs=50)
-```
-
-### Custom Dataset
-```python
-import opendpd
-folder = opendpd.create_dataset(csv_path='my_data.csv', output_dir='custom_datasets', dataset_name='MyData',
-                                input_signal_fs=800e6, bw_main_ch=200e6)
-opendpd.train_pa(dataset_path=folder, n_epochs=50)   # results go to save/MyData/ and log/MyData/
-```
-
-## Interactive tutorial
-
-`OpenDPD_Tutorial.ipynb` is the notebook linked above: it installs OpenDPD
-from the `main` branch, inspects the measured DPA_200MHz data, trains a PA model and a DPD with the per-epoch
-plots and GIFs of V2.1, compares *without DPD* and *with DPD*, exports the predistorted signal, fine-tunes a
-W16A16 quantized DPD, tries TRes-DeltaGRU with temporal sparsity, and builds a dataset from a CSV. Open it in
-Colab straight from GitHub:
-[colab.research.google.com/github/lab-emi/OpenDPD/blob/main/examples/OpenDPD_Tutorial.ipynb](https://colab.research.google.com/github/lab-emi/OpenDPD/blob/main/examples/OpenDPD_Tutorial.ipynb).
-
-## More Information
-
-- Documentation site: <https://lab-emi.github.io/OpenDPD/> (installation, end-to-end training, datasets, benchmark, API reference)
-- Main README: See `../README.md`
+- From the root of a source checkout, run `python examples/api_usage_example.py` in the development environment for longer examples including `OpenDPDTrainer`.
+- For persistent Studio runs, see the [SDK and API reference](https://lab-emi.github.io/OpenDPD/api/).
+- For a reproducible comparison, follow the [multi-seed tutorial](https://lab-emi.github.io/OpenDPD/tutorials/multi-seed/). Match the [metric profile](https://lab-emi.github.io/OpenDPD/protocols/metric-profiles/) before comparing original-pipeline and Studio results.

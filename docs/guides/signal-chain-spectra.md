@@ -1,6 +1,6 @@
 # Reading signal-chain PSD plots
 
-Studio 2.2.4 gives each signal-chain location its own power spectral density chart.
+Studio gives each signal-chain location its own power spectral density chart.
 The charts start with matching dB scales and retain independent zoom, legend and
 enlarge controls. Curves at the same location remain together for comparison.
 
@@ -24,8 +24,8 @@ Unspecified signal position chart.
 
 ## Legends and provenance
 
-Starting in 2.2.13, each chart has a 14 px legend above the axes, with room for wrapped
-rows and separate space for the plot toolbar. Axis labels are larger too. Line color
+Each chart has a legend above the axes, with room for wrapped
+rows and separate space for the plot toolbar. Line color
 and dash distinguish curves without covering the spectral shoulders. Single-run views omit the run ID;
 multi-run views use R1, R2, … and list the full run-ID key underneath. Trace controls
 and the cursor table retain the original names, source and capture identity. Synthetic

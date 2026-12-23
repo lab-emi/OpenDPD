@@ -47,7 +47,7 @@ calibrated transistor-physics simulation.
 
 The complete equations, parameter bounds, defaults, explanations and symbols
 come from `opendpd/core/virtual_pa.py`; the numerical kernel is `opendpd/core/virtual_pa_kernel.py` and are included in each frozen simulation.
-Studio 2.2.5 renders the catalog equations as LaTeX using bundled KaTeX and fonts. Parameter coefficients remain keyboard/click controls with dynamic highlighting. Rendering allows only the fixed parameter classes, with external links/resources and arbitrary styles disabled; no formula code is evaluated.
+Studio renders the catalog equations as LaTeX using bundled KaTeX and fonts. Parameter coefficients remain keyboard/click controls with dynamic highlighting. Rendering allows only the fixed parameter classes, with external links/resources and arbitrary styles disabled; no formula code is evaluated.
 For example, the Rapp helper is
 
 ```
@@ -125,7 +125,7 @@ feature gating and public-session isolation. Frontend tests cover linked control
 invalidated outputs, automatic dataset creation and existing-dataset bypass. The browser
 script `scripts/verify_signal_generator.mjs` exercises real downloads and dataset navigation.
 
-## Studio 2.2.11 preview
+## Review a simulation
 
 ![Virtual PA formula controls](../../pics/studio-pa-library.png)
 

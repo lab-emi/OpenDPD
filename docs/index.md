@@ -11,7 +11,7 @@ title: Home
 --8<-- "README.md:intro"
 
 [Try Studio now](https://opendpd.com/studio/){ .md-button .md-button--primary }
-[Install Studio](install.md){ .md-button }
+[Install locally](install.md){ .md-button }
 [Run from a terminal](tutorials/headless-cli.md){ .md-button }
 
 --8<-- "README.md:badges"
@@ -36,9 +36,9 @@ title: Home
 
     ---
 
-    Run recipes from a terminal, use the Python API, or explore a notebook.
+    Run a single recipe or compare several models across the same seeds. Keep the workspace to resume interrupted studies.
 
-    [CLI](tutorials/headless-cli.md) · [Examples & Colab](examples.md) · [API](api.md)
+    [CLI](tutorials/headless-cli.md) · [Five-seed study](tutorials/multi-seed.md) · [Examples & Colab](examples.md) · [API](api.md)
 
 -   :material-chart-line:{ .lg .middle } __Understand the results__
 
@@ -60,4 +60,4 @@ title: Home
 
 ## Project
 
-[What's new](whats-new.md) · [FAQ](faq.md) · [Team & research](about.md) · [Citation](community/citation.md) · [Contributing](https://github.com/lab-emi/OpenDPD/blob/main/CONTRIBUTING.md)
+[Release history](whats-new.md) · [Platform support](releases/support-matrix.md) · [FAQ](faq.md) · [Team & research](about.md) · [Citation](community/citation.md) · [Contributing](https://github.com/lab-emi/OpenDPD/blob/main/CONTRIBUTING.md)

@@ -2,7 +2,7 @@
 
 Open **Signal Analyzer** in the sidebar, or select **Open in Signal Analyzer** from Signal Generator, PA Library or a dataset. Analysis does not create a PA response or a paired training dataset.
 
-![Signal Analyzer](../../pics/studio-signal-analyzer.png)
+![Signal Analyzer displaying a 16-QAM reference waveform](../../pics/studio-signal-analyzer.png)
 
 ## Choose a source
 

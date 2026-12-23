@@ -77,12 +77,7 @@ New upstream versions can still appear after publication; the same workflow
 handles those updates for the next release. Dependabot security updates remain
 enabled.
 
-The frontend test lock retains Playwright 1.64.1. Playwright 1.65.0 through
-1.65.2 bundle Firefox r1572, which can crash the accessibility tests when axe
-and Playwright locators read the same ARIA references. Upgrade when a stable
-release includes Firefox r1575 or newer and passes all browser checks.
-[Playwright regression](https://github.com/microsoft/playwright/issues/43967) ·
-[Firefox r1575 fix](https://github.com/microsoft/playwright/pull/43982)
+The [frontend lockfile](https://github.com/lab-emi/OpenDPD/blob/main/frontend/package-lock.json) records the Playwright version used in CI. After a browser update, reinstall the matching browser binaries and rerun the Chromium, Firefox and WebKit journeys, including the accessibility checks.
 
 ## Operator checks
 
@@ -98,15 +93,13 @@ The automatic workflow additionally needs contents, PR and Actions write
 permissions for merging, refreshing branches and dispatching checks. It does not
 change branch protection or create releases.
 
-Apply the reviewed `deployment/dependency-status-ruleset.json` template as an active
-repository ruleset. The automation reads effective rules using metadata access;
+The repository uses `deployment/dependency-status-ruleset.json` as the template for required checks. The automation reads effective rules using metadata access;
 it does not need an administrator token.
 
 The required branch checks are the thirteen CI jobs declared in
 `scripts/maintain_dependencies.py`, plus `Build site`, `audit` and `Toolbox (ubuntu-22.04, R2026a)`, with strict
 up-to-date checking. Keep that list aligned when changing the CI matrix.
-A repository administrator must apply the changed template together with the merge:
-GitHub waits forever for a required check whose job was removed.
+Coordinate any renamed checks with the repository administrator. Verify the replacement jobs on the PR before updating the active ruleset. An obsolete required job name prevents a PR from merging.
 
 The MATLAB Linux job includes the registered 115-case LTE v2 cross-validation
 and fails unless all scored comparisons pass. The workflow runs for every main

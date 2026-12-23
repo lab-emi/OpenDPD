@@ -2,7 +2,7 @@
 
 Run the scripts below from the repository root after [source installation](install.md). These reproduce specific paper settings and may launch multiple long training jobs; they are different from the short Studio smoke recipes. Inspect each script's model, device, seed and checkpoint settings before running it.
 
-For the current comparison protocol and reproducible report, see the [benchmark](benchmark/index.md). For individual training stages, see [PA and DPD training](training.md).
+For a new experiment, see the [multi-seed workflow](tutorials/multi-seed.md) and [benchmark protocol](protocols/benchmark-protocol.md). The [published benchmark report](benchmark/index.md) records its own software and model settings. For individual training stages, see [PA and DPD training](training.md).
 
 ### OpenDPDv1
 To reproduce the PA modeling results shown in **OpenDPD** Figure 4(a):

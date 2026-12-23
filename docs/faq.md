@@ -1,8 +1,16 @@
 # FAQ
 
-## Why did pip install not give me Studio?
+## How do I open Studio?
 
-Install the current package in a fresh Python environment using the [uv quick start](install.md). Version 2.2.5 includes the built Studio frontend, PyTorch and pywebview by default; no Node.js build or extra is needed. Older 2.1 packages do not contain Studio.
+[Start a temporary session](https://opendpd.com/studio/) or follow the [installation guide](install.md) for a persistent workspace. The 2.5.0 wheel includes the web interface and installs PyTorch and pywebview. Run `opendpd --version` and `opendpd doctor` in the same environment as `opendpd gui`. If a native window cannot open, try `opendpd gui --browser`.
+
+## Can I run six models with five random seeds?
+
+Yes. With one PA per seed, that is 35 training jobs. The website allows up to 36 submissions, four hours of total ordinary compute and one hour per job. Check the time and space needed with one seed first. A [persistent CLI plan](tutorials/headless-cli.md#compare-dpd-models-across-seeds) can resume across sessions. See [how to design and verify a study](tutorials/multi-seed.md).
+
+## Why did my workspace expire with compute time left?
+
+The compute allowance and cleanup deadline are independent. A running job or an open, unattended tab does not renew the two-hour activity deadline. Scheduled cleanup also applies at 11:55 and 23:55 UTC. Save results before the time shown in the top bar. See [workspace cleanup](guides/server-load.md#cleanup-timestamp).
 
 ## Which command should I use?
 
@@ -43,6 +51,6 @@ Signal Generator produces x only. In [PA Library](guides/virtual-pa-library.md),
 
 The launcher must still be running, and `127.0.0.1` refers to the browser's own computer. When a Mac browser connects to Studio launched on a Linux server, use an SSH port forward. A failed automatic browser opener does not stop the service. See [installation troubleshooting](install.md#troubleshooting-connection-refused).
 
-## What did Metric profile mean?
+## How do I compare metric calculations?
 
-It is the versioned method used to calculate a score: averaging, spectral bands, normalization and reference conventions. The GUI now calls it **Metric calculation** and uses descriptive labels. It remains in Metric definitions because comparing results with different calculation methods is misleading; selecting it does not retrain the model or change the waveform.
+Open **Metric definitions** and compare the profile identifiers, averaging, spectral bands, normalization and reference conventions. Use the same calculation and compatible data splits before ranking runs. Rescoring a saved result uses its checkpoint without retraining. See [metric profiles](protocols/metric-profiles.md).

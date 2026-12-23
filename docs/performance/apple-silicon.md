@@ -15,7 +15,7 @@ OpenDPD trains and applies its models on the Apple GPU through PyTorch's MPS bac
 | Quantisation-aware training of a GRU or DeltaGRU model | CPU | The fused kernels do not cover quantised layers |
 | Least-squares models (`mp_ls`, `gmp_ls`, `ilc_dpd`) | CPU | They are solved and applied in double precision, which MPS does not have |
 
-Every model runs on every device; the table is about speed only.
+The table gives recommendations for offline runs. Least-squares models use the CPU even when MPS is selected. [Streaming variants](../tutorials/streaming.md) require the CPU.
 
 ## Fused kernels
 

@@ -1,7 +1,7 @@
 <!-- --8<-- [start:hero] -->
 > **[Try OpenDPD Studio in your browser →](https://opendpd.com/studio/)**
 >
-> No installation. Explore example data or upload your own CSV, train PA/DPD models on shared CUDA compute, and download your checkpoints. During the trial, 2 hours without user activity clears that IP’s temporary workspaces; all data is deleted within 12 hours.
+> Train and test PA and DPD models on shared CUDA hardware. Each temporary workspace has up to **36 ordinary runs, 4 hours of compute in total and 1 hour per run**. Download results before 2 hours of inactivity or the next 11:55 or 23:55 UTC cleanup, whichever comes first. [How the limits work](https://lab-emi.github.io/OpenDPD/guides/server-load/)
 
 [![OpenDPD Studio: click to try the web app](https://raw.githubusercontent.com/lab-emi/OpenDPD/main/pics/studio-home.png)](https://opendpd.com/studio/)
 <!-- --8<-- [end:hero] -->
@@ -37,22 +37,14 @@ OpenDPD is a PyTorch framework for power amplifier (PA) modeling and digital pre
 ## What's new
 
 <!-- --8<-- [start:studio-features] -->
-**OpenDPD 2.5.0** supports Python 3.11–3.15, accelerates recurrent models on Apple silicon and adds resumable comparisons of selected DPD models across random seeds. Studio reports training speed and changes in output power. See the [five-seed example](https://lab-emi.github.io/OpenDPD/tutorials/headless-cli/#compare-dpd-models-across-seeds) and [upgrade notes](https://lab-emi.github.io/OpenDPD/releases/2.5.0/).
+**OpenDPD 2.5.0** supports Python 3.11–3.15. [Release notes and upgrade guidance](https://lab-emi.github.io/OpenDPD/releases/2.5.0/)
 
-**OpenDPD 2.4.3** adds **Jeffrey’s Test Signals** to the Signal Generator. Load and preview 16 published 5G NR, Wi-Fi and single-carrier QAM reference waveforms, download the input dataset, or use it in Virtual PA. See the [signal generator guide](https://lab-emi.github.io/OpenDPD/guides/signal-generator/#jeffreys-test-signals) and [2.4.3 release notes](https://lab-emi.github.io/OpenDPD/releases/2.4.3/).
-
-**OpenDPD 2.4.2** reduces hosted VM memory residency while retaining the same 8 GiB guest capacity, compute limits and numerical behavior. See the [2.4.2 release notes](https://lab-emi.github.io/OpenDPD/releases/2.4.2/).
-
-**OpenDPD 2.4.1** adds the NR FR1 standard test models of 3GPP TS 38.141-1 to the Signal Generator: NR-FR1-TM1.1, 1.2, 2, 2a, 2b, 3.1, 3.1a, 3.1b, 3.2, 3.3 and NR-N-TM, as FDD or TDD baseband signals of 15/30/60 kHz and 3–100 MHz with one to sixteen carriers. The **5G NR** tab opens on the model picker and lists what the standard fixes; the generic preset matrix is behind a button. With the data convention set to MATLAB's, the resource grids agree with MATLAB R2026a's 5G Toolbox in all 438 compared configurations (414 bit-identical, the rest within 3.2e-16); the default convention follows the standard's text and differs from MATLAB's random bits for TDD, TM2/2a/2b and captures longer than one frame. The signals are uncoded baseband stimuli (PDCCH, PDSCH and DM-RS); at default settings 35 of the 80 combinations of duplex mode, subcarrier spacing and bandwidth (10 of 40 FDD, 25 of 40 TDD) of a single carrier are shorter than the standard's 10 or 20 ms, because a capture holds at most 1,000,000 samples; the EVM shown is a known-grid diagnostic, not a conformance claim.
-
-**OpenDPD 2.4.0** added the MATLAB toolbox, MATLINK and a Python SDK: train PA/DPD models from MATLAB, export portable model packages, and verify them in plain MATLAB. Two versioned LTE EVM/ACLR profiles pass all 115 registered digital-signal comparisons with MATLAB; the original v1 failure record remains available. **DPD Arena**, introduced in 2.3.0, compares 23 DPD model entries on **APA_200MHz_b** across parameter budgets using test EVM, output ACLR, arithmetic cost and Pareto fronts. Results are predictions through one frozen PA model, not new hardware measurements.
-
-**Signal Generator → PA Library → PA training → DPD training/testing.** Generate a PA input, simulate its output with one of nine Virtual PAs, or use existing input/output data. Matrix presets are uncoded engineering stimuli and the NR test models are uncoded baseband implementations of the standard's definitions; each capture keeps its own sample rate and length.
-
-[2.4.1 release notes](https://lab-emi.github.io/OpenDPD/releases/2.4.1/) · [NR standard test models](https://lab-emi.github.io/OpenDPD/guides/nr-test-models/) · [MATLAB toolbox](https://lab-emi.github.io/OpenDPD/tutorials/matlab-toolbox/) · [Signal Generator](https://lab-emi.github.io/OpenDPD/guides/signal-generator/) · [Signal Analyzer](https://lab-emi.github.io/OpenDPD/guides/signal-analyzer/). During the hosted trial, **2 hours of inactivity clears that IP’s temporary workspaces**; the top bar shows the expiry time.
+- **Compare models across seeds.** The [six-model study guide](https://lab-emi.github.io/OpenDPD/tutorials/multi-seed/) shows how to share one PA per seed. The [five-seed CLI example](https://lab-emi.github.io/OpenDPD/tutorials/headless-cli/#compare-dpd-models-across-seeds) creates a resumable study and reports the individual scores, mean and sample standard deviation.
+- **Plan a run in Studio.** Check remaining time and submissions in **Experiments**. During training, follow the estimated time left. When comparing DPD results, check the change in output power alongside linearity.
+- **Train on Apple silicon.** Studio selects a device for the models in your experiment. The [Apple silicon guide](https://lab-emi.github.io/OpenDPD/performance/apple-silicon/) explains which recurrent models benefit from Metal and when CPU is preferable.
 <!-- --8<-- [end:studio-features] -->
 
-[Feature history](docs/whats-new.md) · [Verified platform status](docs/releases/support-matrix.md)
+[Release history](docs/whats-new.md) · [Platform support](docs/releases/support-matrix.md)
 
 ## Get started with Studio
 
@@ -82,11 +74,9 @@ uv pip install --python .venv "opendpd==2.5.0" --torch-backend=auto
 uv run --no-project --python .venv opendpd gui
 ```
 
-PyTorch, Studio and pywebview install together; no Node.js is needed. uv selects a PyTorch backend for the detected platform/drivers. Studio preselects the detected device that suits the model: CUDA, else the [Apple GPU](docs/performance/apple-silicon.md), else the CPU. Keep the terminal running. **A `127.0.0.1` link opens on the computer running OpenDPD**; for SSH, use the [port-forwarding instructions](docs/install.md#ssh-or-another-computer).
+The wheel includes Studio and installs PyTorch and pywebview. Keep the terminal running. A `127.0.0.1` link opens on the machine running OpenDPD. For remote use, follow the [SSH instructions](docs/install.md#ssh-or-another-computer).
 
-Click **Get Started → Signal Generator**, or **Use an existing dataset**. See [Installation](docs/install.md) for drivers, Linux system libraries, native-window troubleshooting and pip; [Studio walkthrough](docs/tutorials/gui-quickstart.md) for your first experiment.
-
-Studio 2.3 adds **[DPD Arena](docs/guides/dpd-arena.md)** with Rank, Submit and Rules pages. The benchmark uses only **APA_200MHz_b**. Compare individual DPD configurations through one frozen TRes-GRU PA, using complete-symbol EVM, output ACLR and fixed-reference complexity FoM across a 250–2,000-parameter sweep. Inspect PA validation/test accuracy, actual parameter and operation counts, and four Pareto plots, or evaluate a validated custom backbone in your workspace. PA and DPD training, validation and test inputs come only from original measured captures; cascade outputs are PA-model predictions.
+For a first run, choose **Get Started → Use an existing dataset → DPA_200MHz** and select **Quick trial**. For synthetic data, start with **Signal Generator** and create a paired dataset in **PA Library**. See [Installation](docs/install.md) and [Your first experiment](docs/tutorials/gui-quickstart.md).
 
 <details>
 <summary>Develop from source (Git and Node.js 22.22.2+, 24.15+ or 26+ required)</summary>
@@ -116,14 +106,16 @@ uv run --no-project --python .venv opendpd gui
 
 **A DPD result evaluated through a PA model is a simulation.** Exported `u = DPD(x)` is the PA input; a physical PA measurement is needed to establish measured linearization performance. See the [Studio walkthrough](docs/tutorials/gui-quickstart.md) and [measured DPD guide](docs/tutorials/measured-dpd.md).
 
-[PA Library guide](docs/guides/virtual-pa-library.md) · [Reading signal-chain PSD plots](docs/guides/signal-chain-spectra.md)
-
-![Studio 2.2.11: compact waveform presets grouped by bandwidth, QAM and OFDMA channels](pics/studio-signal-generator.png)
+For a standardized comparison, [DPD Arena](docs/guides/dpd-arena.md) scores 23 entries on **APA_200MHz_b** through one frozen TRes-GRU PA. Its plots compare complete-symbol EVM, output ACLR and arithmetic cost. A custom seed study uses its own plan and checkpoints.
 
 ## Choose your next step
 
 | I want to… | Read |
 | --- | --- |
+| Check hosted limits and save results | [Compute time and cleanup](docs/guides/server-load.md) |
+| Repeat a study across random seeds | [Five-seed example](docs/tutorials/headless-cli.md#compare-dpd-models-across-seeds) |
+| Generate a test signal and simulate a PA | [Signal Generator](docs/guides/signal-generator.md) · [NR test models](docs/guides/nr-test-models.md) · [Virtual PA Library](docs/guides/virtual-pa-library.md) |
+| Use MATLAB or MATLINK | [MATLAB toolbox](Matlab/toolbox/README.md) |
 | Run the same workspace experiments from a terminal | [Headless CLI](docs/tutorials/headless-cli.md) |
 | Train from Python or try a notebook | [Examples](examples/README.md) · [API reference](docs/api.md) |
 | Understand the original training pipeline and quantization | [Training guide](docs/training.md) |

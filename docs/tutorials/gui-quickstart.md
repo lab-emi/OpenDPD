@@ -1,22 +1,21 @@
 # Your first experiment in Studio
 
-Open [Studio on the web](https://opendpd.com/studio/), or follow the [uv installation steps](../install.md) for the packaged local app. Studio, PyTorch and pywebview install together by default.
+Use a measured example to practise the workflow from PA training to exported I/Q. Choose where to run it first.
 
-Get Started now offers **Signal Generator** first, then existing datasets and CSV upload. The [Signal Generator guide](../guides/signal-generator.md) walks through creating and inspecting a waveform and creating a PA Input Dataset, then explicitly simulating a Virtual PA output in the [PA Library](../guides/virtual-pa-library.md) to make paired synthetic data. Each PA Model and DPD Model workspace contains Training and Testing tabs; Testing displays the selected split's exact complex I/Q count.
+- **On the web**, open [Studio](https://opendpd.com/studio/) and select **Start a temporary session**. Check **Experiments** for the [remaining compute allowance](../guides/server-load.md#check-your-allowance) and the top bar for cleanup time. Keep this tab open.
+- **On your computer**, [install the package](../install.md) and run the command below. Studio tries a native window and falls back to the browser. The wheel includes both interfaces. A local workspace persists after you close Studio.
 
 ```bash
 opendpd gui
 ```
 
-Studio opens locally in your browser, or in a native window if you installed the desktop extra. The interface and experiment services are the same in both.
-
 ## 1. Open and inspect a dataset
 
-On **Home**, click **Get Started → Use an existing dataset** and choose **DPA_200MHz**. Studio opens PA Training with dataset making already complete in the workflow diagram. Use the Datasets sidebar to inspect the paired capture. Alternatively choose **Signal Generator**, generate x, then **Choose Virtual PA → Simulate PA output → Dataset details → Configure experiment**.
+On **Home**, click **Get Started → Use an existing dataset** and choose **DPA_200MHz**. Studio opens PA Training with the dataset already selected. Use the Datasets sidebar to inspect the paired capture. Alternatively choose **Signal Generator**, generate x, then **Choose Virtual PA → Simulate PA output → Dataset details → Configure experiment**.
 
 The dataset page shows input/output I/Q signals, sample rate, bandwidth and signal quality. Use the **Dataset Doctor** tab to inspect findings, then **Configure experiment** to continue. Built-in measured datasets keep their supplied splits; **MyCustomPA** is explicitly labeled synthetic tutorial data.
 
-Use **Get Started → Upload CSV** to upload your own I/Q data. Studio validates the complete CSV in quarantine before preview. Invalid files are deleted. During the hosted trial, 2 hours without user activity clears the temporary workspaces created from that IP. Background polling and running jobs do not extend this deadline. Scheduled cleanup still removes all session files within 12 hours. The persistent top bar shows the earlier cleanup deadline in UTC. Download your results before that time. See [import and preprocessing](headless-cli.md#use-your-own-data) for local workflows.
+To use your own measurements, choose **Get Started → Upload CSV**. Provide aligned input and output and the correct sampling metadata. For local folders and preprocessing, see [Use your own data](headless-cli.md#use-your-own-data).
 
 ## 2. Train and test a PA model
 
@@ -52,7 +51,7 @@ Studio with `opendpd gui`.
 
 ## 3. Train and test DPD
 
-Choose a DPD training recipe and select a **successful PA run on the same dataset** as its surrogate. The service checks checkpoint compatibility, including seed and frame length, before starting.
+Choose a DPD training recipe and select a **successful PA run on the same dataset** as its surrogate. The service checks checkpoint compatibility, including the seed and frame length, before starting. If the form flags a mismatch, use the PA settings it offers. The trainer also checks that any shared Delta thresholds or DVR unit count match the frozen PA.
 
 The chain is **x → u = DPD(x) → y = PA(u)**. The last stage uses the learned PA model and is labeled *simulated*. Inspect ACLR/NMSE or the metrics available under the selected profile, plus without/with-DPD signal comparisons. The result also records how much of the predistorted input lies outside the surrogate's fitted amplitude range. Below the baselines it states how much the output RMS power changed against the same surrogate without DPD: when the power dropped, part of the improvement may be power back-off.
 
@@ -70,11 +69,11 @@ Quick trial defaults to **10 epochs** and full training to **150 epochs**. Plots
 
 ### Stop a run
 
-**Cancel run** stops training, validation, testing and the final evaluation between two batches, and least-squares and ILC fits between their steps. A step that does not stop within 30 seconds is terminated. A run that is still starting up has nothing to save and is ended after two seconds. The status line of the run says where it stopped and whether a model was kept.
+**Cancel run** stops training, validation, testing and the final evaluation between two batches, and least-squares and ILC fits between their steps. Local Studio allows a computing worker up to 30 seconds to stop. Hosted Studio uses a five-second grace period. A worker still starting up has a shorter grace period. The status line of the run says where it stopped and whether a model was kept.
 
 The best checkpoint of the finished epochs is kept, including the epoch that had just been computed. **Download checkpoint** on the run's Overview saves it, and the Artifacts tab lists it as `checkpoint-best` with the epoch logs. The file is a PyTorch `state_dict` inside `runs/<run id>/save/` in the workspace. A cancelled run has no test result, and Studio does not offer it as the PA model of a DPD run or as a starting point for training: use **Re-run with this configuration** for that. A run cancelled during its first epoch has no checkpoint.
 
-Stopping Studio while a run is active ends that run in the same way; its status is then **interrupted**. Ctrl+C gives a worker six seconds to stop by itself, then terminates it. If Studio is ended without a shutdown (for example its terminal window is closed), its workers compute on; the next start takes over the result of a run that has finished meanwhile and ends one that is still computing.
+Stopping local Studio while a run is active ends that run in the same way; its status is then **interrupted**. Ctrl+C gives a worker six seconds to stop by itself, then terminates it. If Studio is ended without a shutdown (for example its terminal window is closed), its workers compute on; the next start takes over the result of a run that has finished meanwhile and ends one that is still computing.
 
 ## 5. Keep and compare the results
 
@@ -109,11 +108,15 @@ The native window uses the operating system's web view. Run `opendpd doctor` for
 
 For remote use, keep the server on loopback and use an SSH tunnel, for example `ssh -L 8765:127.0.0.1:8765 host`, with `--no-browser` on the host. If the session expires, reopen the current launcher's URL. Other setup problems are covered in [Installation](../install.md#troubleshooting-connection-refused).
 
-## ILC and formulas (2.2.5)
+## ILC and formulas
 
-PA Training/Testing includes an ILC linearization tab; DPD Training/Testing includes an ILC-DPD / Ideal benchmark tab. Both use the same bounded, recorded controller and ILA fitting workflow described in the [ILC guide](../guides/ilc-dpd.md). Select a trained PA reference first. The main score is the fitted DPD on held-out input; the Ideal test-waveform feedback result is labelled separately.
+Open **DPD Model → ILC linearization**. The PA page links to this workflow. The [ILC guide](../guides/ilc-dpd.md) explains the controller and ILA fit. Select a trained PA reference first. The main score is the fitted DPD on held-out input; the Ideal test-waveform feedback result is labelled separately.
 
 Virtual PA equations and result metric formulas use local LaTeX rendering. Click a formula coefficient or its parameter field to highlight the pair. Next-step buttons appear above configuration fields. The result's calculation-method chip uses a descriptive name; expand Metric definitions to change the method or inspect its recorded version.
+
+## Repeat a comparison
+
+For each seed, fit one PA and use that checkpoint for every DPD model you are comparing. Give the runs distinct names and download results before cleanup. For an automated, resumable plan in a persistent workspace, see [Compare models across seeds](multi-seed.md).
 
 ## Server load
 
