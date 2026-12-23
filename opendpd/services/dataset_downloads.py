@@ -64,8 +64,8 @@ def _replay(ws, manifests, filenames):
             "sample_rate_hz": result.sample_rate_hz,
             "parameter_bounds": {p.key: [p.minimum, p.maximum, p.integer] for p in result.model.parameters}}
     header = '''# /// script
-# requires-python = ">=3.10"
-# dependencies = ["numpy>=1.24", "scipy>=1.10"]
+# requires-python = ">=3.11"
+# dependencies = ["numpy>=2.0", "scipy>=1.13"]
 # ///
 """Reproduce synthetic PA outputs: uv run simulate_pa.py INPUT.csv --output OUTPUT.csv.
 Use --preset NAME.csv when the input filename differs from the exported capture.

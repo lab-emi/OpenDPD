@@ -9,7 +9,7 @@ import json
 import time
 from urllib.parse import urlsplit
 
-import httpx
+import httpx2
 import pytest
 
 from opendpd.runtime.procs import descendants, is_same_process, kill_tree, process_identity
@@ -30,7 +30,7 @@ def test_window_shutdown_drains_live_events_and_stops_worker_before_unlocking(tm
     port = None
     stream = None
     event_lines = None
-    client = httpx.Client(follow_redirects=True, timeout=10)
+    client = httpx2.Client(follow_redirects=True, timeout=10)
 
     def close_window(url, active_runs):
         nonlocal worker, children, run_id, port, stream, event_lines
