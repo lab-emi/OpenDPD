@@ -34,6 +34,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from pydantic import BaseModel
 
 from opendpd import __version__
+from opendpd.core.json_limits import json_problem
 from opendpd.schemas import (
     DatasetManifest,
     DatasetOrigin,
@@ -170,7 +171,12 @@ def write_atomic(path: Path, writer) -> None:
 
 
 def read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    """A stored file, or one the user names (a config, plan or card from elsewhere); everything refused is a ValueError."""
+    data = path.read_bytes()
+    problem = json_problem(data)
+    if problem:
+        raise ValueError(f"{path.name}: {problem}")
+    return json.loads(data.decode("utf-8"))
 
 
 def software_provenance() -> SoftwareProvenance:

@@ -175,13 +175,14 @@ def cmd_datasets(args) -> int:
 def _load_config(args):
     from opendpd.schemas import ExperimentConfig
     from opendpd.services.recipes import instantiate
+    from opendpd.services.workspace import read_json
 
     if args.config:
         ignored = [flag for flag, value in (("--recipe", args.recipe), ("--dataset", args.dataset), ("--pa-run", args.pa_run),
                                             ("--device", args.device), ("--seed", args.seed)) if value is not None]
         if ignored:
             raise ValueError(f"{', '.join(ignored)} cannot be combined with --config; set the value in {args.config} instead")
-        return ExperimentConfig.model_validate(json.loads(Path(args.config).read_text(encoding="utf-8")))
+        return ExperimentConfig.model_validate(read_json(Path(args.config)))
     if args.recipe:
         if not args.dataset:
             raise ValueError("--dataset is required with --recipe")
@@ -366,11 +367,11 @@ def cmd_measurements(args) -> int:
     from opendpd.services.config import ConfigError
     from opendpd.services.experiments import create_run, execute_run, load_result
     from opendpd.services.measurements import is_mock_capture, measurement_config, stage_capture
-    from opendpd.services.workspace import Workspace, WorkspaceError
+    from opendpd.services.workspace import Workspace, WorkspaceError, read_json
 
     try:
         ws = Workspace.open(Path(args.workspace))
-        conditions = MeasurementConditions.model_validate(json.loads(Path(args.conditions).read_text()))
+        conditions = MeasurementConditions.model_validate(read_json(Path(args.conditions)))
         columns = tuple(args.columns.split(",")) if args.columns else None
         with_dpd = CaptureRef(path=stage_capture(ws, Path(args.with_dpd)), columns=columns,
                               declared_output_power_dbm=args.power_with)
