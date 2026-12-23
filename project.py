@@ -239,7 +239,7 @@ class Project:
         pin_memory = self.device.type == 'cuda'
         train_loader = iq_loader(
             train_set, batch_size=self.batch_size, shuffle=True,
-            pin_memory=pin_memory
+            pin_memory=pin_memory, device=self.device
         )
         val_loader = iq_loader(
             val_set, batch_size=self.batch_size_eval, shuffle=False,

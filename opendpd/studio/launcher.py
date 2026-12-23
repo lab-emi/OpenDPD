@@ -518,6 +518,12 @@ def doctor(workspace: Optional[Path] = None, out=None) -> int:
         except Exception as err:  # noqa: BLE001
             problems.append(f"{name} not importable: {err}")
             print(f"  {name:<9} MISSING", file=out)
+    from opendpd.services import capabilities
+    if capabilities.detect_devices()["mps"]["detected"]:
+        failure = capabilities.check_mps()
+        print(f"  mps       {'NOT USABLE' if failure else 'training step ok'}", file=out)
+        if failure:
+            problems.append(failure)
     status = static_status()
     print(f"  frontend  {'present' if status['present'] else 'MISSING'}"
           f"{'  version ' + str(status['version']) if status['version'] else ''}", file=out)

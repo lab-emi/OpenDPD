@@ -64,6 +64,7 @@ class DeviceInfo(StrictModel):
     name: Optional[str] = None
     count: int = 0
     tested_models: List[str] = Field(default_factory=list)
+    recommended_models: List[str] = Field(default_factory=list, description="models for which this device is a sensible default")
     instances: List[DeviceInstance] = Field(default_factory=list)
 
 class Capabilities(StrictModel):

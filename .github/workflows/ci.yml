@@ -151,6 +151,15 @@ jobs:
       - name: SDK and MATLINK start their local service
         if: matrix.os == 'macos-latest'
         run: uv run --no-project --python .venv python -m pytest tests/unit/test_launcher.py tests/integration/test_matlink_sdk.py tests/integration/test_sdk_matlab.py -q
+      # A hosted Mac may report MPS and fail on the first allocation. Those tests then skip, and the job says so.
+      - name: Metal kernels and device adapters
+        if: matrix.os == 'macos-latest'
+        run: |
+          usable="$(uv run --no-project --python .venv python -m tests.fixtures.devices)"
+          if [ "$usable" != yes ]; then
+            echo "::notice title=MPS not covered::This runner cannot allocate on MPS; the Metal kernel tests were skipped."
+          fi
+          uv run --no-project --python .venv python -m pytest tests/unit/test_metal_rnn.py tests/unit/test_device_adapters.py tests/unit/test_devices.py -q -rs
       - name: Real browser fallback remains reachable
         run: uv run --no-project --python .venv python -m pytest tests/integration/test_launcher_browser_fallback.py -q
 

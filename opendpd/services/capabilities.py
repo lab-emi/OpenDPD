@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+import os
+from typing import Any, Dict, Iterable, Optional
 
 _device_cache: Dict[str, Any] = {}
+
+# Apple GPUs pay for every operation, so a cell PyTorch steps through sample by sample is slower there than on the CPU.
+# LSTM has a native Metal kernel and the GRU family a fused one (backbones/metal_gru.py, metal_deltagru.py).
+STEPWISE_MODELS = frozenset({"apnrru", "bojanet", "deltajanet", "dvrjanet", "pgjanet"})
+FUSED_MODELS = frozenset({"gru", "dgru", "qgru", "qgru_amp1", "tres_gru", "tres_deltagru", "deltagru"})
 
 
 def detect_devices() -> Dict[str, Any]:
@@ -39,3 +45,56 @@ def device_available(device: str, *, detected: Optional[Dict[str, Any]] = None) 
         return (index.isascii() and index.isdecimal() and bool(cuda.get("detected"))
                 and int(index) < cuda.get("count", 0))
     return device == "mps" and bool(info.get("mps", {}).get("detected"))
+
+
+def runs_well_on(device: str, model: str, *, quantized: bool = False) -> bool:
+    """Whether ``device`` is a sensible default for training ``model``. Every model runs on every device; this only
+    says where it is not slower than on the CPU."""
+    from opendpd.core.registry import RegistryError, get_model
+
+    if device == "cpu":
+        return True
+    try:
+        if get_model(model).training_method != "gradient":            # solved and applied by NumPy
+            return False
+    except RegistryError:
+        return False
+    if device != "mps":
+        return True
+    fused = model in FUSED_MODELS and (quantized or os.environ.get("OPENDPD_DISABLE_METAL_RNN", "0") == "1")
+    return not (fused or model in STEPWISE_MODELS or model == "user_template")
+
+
+def recommended_device(models: Iterable[str], *, detected: Optional[Dict[str, Any]] = None,
+                       quantized: bool = False) -> str:
+    """The first detected device of cuda, mps, cpu that suits every model of a run (a DPD trains through its PA)."""
+    models = list(models)
+    return next((d for d in ("cuda", "mps") if device_available(d, detected=detected)
+                 and all(runs_well_on(d, m, quantized=quantized) for m in models)), "cpu")
+
+
+MPS_CHECK = """
+import torch
+from opendpd.runtime.device_adapters import adapt
+layer = adapt(torch.nn.Sequential(torch.nn.GRU(6, 4, batch_first=True)).to("mps"), "mps")[0]
+head = torch.nn.Linear(4, 2).to("mps")
+head(layer(torch.ones(16, 200, 6, device="mps"))[0]).square().sum().backward()
+ok = all(bool(p.grad.isfinite().all()) for m in (layer, head) for p in m.parameters())
+raise SystemExit(0 if ok else "a training step produced a non-finite gradient")
+"""
+
+
+def check_mps(timeout: float = 60.0) -> Optional[str]:
+    """What is wrong with training on this Apple GPU, or ``None``. One step of the size that hung in Apple's matrix
+    product runs in its own process, because a hung GPU command cannot be interrupted from within."""
+    import subprocess
+    import sys
+
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    try:
+        done = subprocess.run([sys.executable, "-c", MPS_CHECK], capture_output=True, text=True, env=env, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return f"a small training step on MPS did not finish within {timeout:.0f} s; train on the CPU (--device cpu)"
+    if done.returncode == 0:
+        return None
+    return "a small training step on MPS failed: " + (done.stderr.strip().splitlines() or ["no message"])[-1][:200]

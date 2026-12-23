@@ -17,6 +17,7 @@ from opendpd.services.evaluation import predict_test_split, trained_model
 from opendpd.services.inference import APPLY_MODELS
 from opendpd.services.streaming import stream_outputs
 from opendpd.services.workspace import Workspace
+from tests.fixtures.devices import mps_usable
 from tests.fixtures.synthetic import synthesize
 
 pytestmark = pytest.mark.integration
@@ -129,6 +130,32 @@ def test_streaming_apply_follows_the_streaming_contract(project, runs, waveform,
     np.testing.assert_allclose(streamed[warmup:], other[warmup:], atol=1e-4)
     offline, _ = job.apply(waveform, execution="offline_segmented")
     assert np.abs(streamed[NPERSEG:] - offline[NPERSEG:]).max() > 1e-6
+
+
+@pytest.mark.parametrize("role", [0, 1], ids=["pa", "dpd"])
+@pytest.mark.parametrize("key", APPLY_MODELS)
+def test_apply_on_the_apple_gpu_matches_the_cpu_and_says_where_it_ran(runs, waveform, key, role):
+    if not mps_usable():
+        pytest.skip("needs an Apple GPU")
+    expected, reference = runs[key][role].apply(waveform, execution="offline_segmented")
+    actual, meta = runs[key][role].apply(waveform, execution="offline_segmented", device="mps")
+    assert (reference["device"], meta["device"]) == ("cpu", "mps")
+    np.testing.assert_allclose(actual, expected, atol=2e-5)
+
+
+def test_a_device_that_cannot_run_the_request_is_refused(monkeypatch, runs, waveform):
+    from opendpd.services import capabilities, inference
+
+    with pytest.raises(SDKError) as refused:
+        runs["gru"][1].apply(waveform, execution="streaming", device="mps")
+    assert refused.value.code == "unsupported_device"
+    with pytest.raises(ValueError, match="device must be one of"):
+        runs["gru"][1].apply(waveform, device="tpu")
+    monkeypatch.setattr(capabilities, "device_available", lambda device, detected=None: device == "cpu")
+    with pytest.raises(inference.InferenceError) as missing:
+        inference.resolve_device("gru", "cuda", "offline_segmented")
+    assert missing.value.code == "device_unavailable"
+    assert inference.resolve_device("gru", "auto", "offline_segmented") == "cpu"
 
 
 def test_streaming_alias_is_accepted(runs, waveform):

@@ -345,20 +345,16 @@ class Project:
             "idempotency_key": idempotency_key or uuid.uuid4().hex})
         return Job(self, record["run_id"])
 
-    def default_device(self, model="gru"):
-        """Studio's own default: the first detected of cuda, mps, cpu. Least-squares models always run on cpu."""
-        from opendpd.core.registry import RegistryError, get_model
+    def default_device(self, model="gru", *others):
+        """Studio's own default: the first detected device of cuda, mps, cpu that suits every model of the run. On an
+        Apple GPU a few recurrent models are slower than on the CPU, and least-squares models always run on cpu."""
+        suits = {d["device"]: d.get("recommended_models", []) for d in self._request("GET", "/system/capabilities")["devices"]
+                 if d["detected"]}
+        return next((d for d in ("cuda", "mps") if d in suits and all(m in suits[d] for m in (model, *others))), "cpu")
 
-        try:
-            if get_model(model).training_method == "least_squares":
-                return "cpu"
-        except RegistryError:
-            return "cpu"        # the service reports an unknown model with its field details
-        detected = {d["device"] for d in self._request("GET", "/system/capabilities")["devices"] if d["detected"]}
-        return next((d for d in ("cuda", "mps", "cpu") if d in detected), "cpu")
-
-    def _execution(self, model, device, device_index, num_threads):
-        device = self.default_device(model) if device == "auto" else device
+    def _execution(self, model, device, device_index, num_threads, pa=None):
+        if device == "auto":
+            device = self.default_device(model, *([pa.config()["model"]["key"]] if pa is not None else []))
         execution = {"device": device, "device_index": int(device_index) if device == "cuda" else 0}
         if num_threads is not None:       # unset: the service decides
             execution["num_threads"] = int(num_threads)
@@ -376,7 +372,7 @@ class Project:
         self._same_project(pa)
         return self.submit({"task": "train_dpd", "dataset": {"id": dataset_id},
             "model": {"key": model, "parameters": parameters or {}}, "training": training or {},
-            "execution": self._execution(model, device, device_index, num_threads),
+            "execution": self._execution(model, device, device_index, num_threads, pa),
             "evaluation": {"profile_id": profile}, "pa_reference": {"run_id": pa.run_id}})
 
     def run_dpd(self, dpd):
@@ -440,8 +436,8 @@ class Job:
                 raise TimeoutError(f"Run {self.run_id} is still {record['status']}; it was not cancelled")
             time.sleep(min(interval, remaining))
 
-    def apply(self, x, *, execution="auto", chunk_samples=None, timeout=120.0):
-        """Apply a succeeded run on CPU; return ``(Nx2 float32, metadata)``.
+    def apply(self, x, *, execution="auto", chunk_samples=None, timeout=120.0, device="cpu"):
+        """Apply a succeeded run; return ``(Nx2 float32, metadata)``.
 
         ``auto`` (default) runs a model with a registered streaming variant (``gru``, ``gmp``) as
         ``streaming_stateful`` and every other model as ``offline_segmented``. ``offline_segmented`` is how the run
@@ -450,9 +446,12 @@ class Job:
         a registered streaming variant. The metadata says which one produced the output (``execution``), what was
         asked for (``execution_requested``) and, for ``auto``, why (``execution_reason``), with the limitations.
         Nothing is normalised.
+
+        ``device`` is ``cpu`` (default), ``cuda``, ``mps`` or ``auto``; an accelerator only runs ``offline_segmented``.
+        Results of different devices agree to float32 rounding, not bit for bit, and the metadata names the device.
         """
         import numpy as np
-        from opendpd.services.inference import normalise_execution
+        from opendpd.services.inference import DEVICES, normalise_execution
         from .iq import as_iq
 
         timeout = _positive(timeout, "timeout")
@@ -460,6 +459,8 @@ class Job:
         if chunk_samples is not None and (isinstance(chunk_samples, bool) or int(chunk_samples) != chunk_samples
                                           or chunk_samples < 1):
             raise ValueError("chunk_samples must be a positive integer")
+        if device not in DEVICES:
+            raise ValueError(f"device must be one of {', '.join(DEVICES)}, got {device!r}")
         if self.status()["status"] != "succeeded":
             raise SDKError("run_not_finished", f"Run {self.run_id} must succeed before apply")
         x = as_iq(x)
@@ -469,7 +470,7 @@ class Job:
             completed = subprocess.run([sys.executable, "-m", "opendpd.sdk._infer",
                 "--workspace", str(self.project.workspace), "--run-id", self.run_id,
                 "--directory", str(directory), "--execution", execution,
-                "--chunk-samples", str(int(chunk_samples or 0))], stdin=subprocess.DEVNULL,
+                "--chunk-samples", str(int(chunk_samples or 0)), "--device", device], stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=_python_environment(),
                 cwd=Path(__file__).resolve().parents[2], timeout=timeout)
             if completed.returncode:
