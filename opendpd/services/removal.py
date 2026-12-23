@@ -21,7 +21,7 @@ from pydantic import Field
 from opendpd.runtime.db import RunStore
 from opendpd.schemas import TERMINAL_STATUSES, LineageRelation, RunRecord, RunStatus
 from opendpd.schemas.common import StrictModel
-from opendpd.services.experiments import is_abandoned, links_of, load_run
+from opendpd.services.experiments import RESOLVED_CONFIG_FILE, RUN_FILE, is_abandoned, links_of, load_run
 from opendpd.services.workspace import Conflict, DatasetNotFound, RunNotFound, Workspace, WorkspaceError, workspace_lock
 
 RECORD_DIRS = ("figures", "measurement-sessions", "sweeps", "hardware-costs", "adaptation", "dataset-publications")
@@ -62,7 +62,7 @@ def run_removal(ws: Workspace, run_id: str) -> Removal:
                     if record.status == RunStatus.queued else "wait until it has finished, or cancel it first")
             raise Conflict(f"run '{run_id}' is {record.status.value}; {hint}")
     users: Dict[str, str] = {}
-    for other in ws.list_run_ids():
+    for other in _run_ids(ws):
         if other != run_id:
             with _needed_to_decide(other):
                 links = links_of(ws, {other: load_run(ws, other)}, other, strict=True)
@@ -91,7 +91,7 @@ def dataset_removal(ws: Workspace, dataset_id: str) -> Removal:
             raise Conflict(f"dataset '{dataset_id}' is one capture of '{parent}'; delete '{parent}' to remove the whole set")
         group += [c.dataset_id for c in manifest.captures if c.dataset_id != dataset_id and ws.dataset_dir(c.dataset_id).is_dir()]
     users = []
-    for run_id in ws.list_run_ids():
+    for run_id in _run_ids(ws):
         with _needed_to_decide(run_id):
             if load_run(ws, run_id).dataset_id in group:
                 users.append(run_id)
@@ -168,6 +168,11 @@ def _needed_to_decide(run_id: str):
     except (OSError, ValueError, WorkspaceError):
         raise Conflict(f"the record or configuration of run '{run_id}' cannot be read, so it may need this; "
                        "restore that run or delete it first") from None
+
+
+def _run_ids(ws: Workspace) -> List[str]:
+    """Also a run without its record: one that another process is creating right now, or one that lost it."""
+    return sorted(p.name for p in ws.runs_dir.glob("run-*") if (p / RUN_FILE).exists() or (p / RESOLVED_CONFIG_FILE).exists())
 
 
 def _exists(path: Path) -> bool:
