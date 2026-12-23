@@ -267,6 +267,12 @@ def cmd_run(args) -> int:
     return {RunStatus.succeeded: 0, RunStatus.cancelled: 130}.get(record.status, 1)
 
 
+def _print_output_power(result, file=None) -> None:
+    if result.output_power_change_db is not None:
+        print("  output RMS power with DPD relative to the same PA surrogate without DPD: "
+              f"{result.output_power_change_db:+.2f} dB", file=file or sys.stdout)
+
+
 def _print_result(result, file=None) -> None:
     file = file or sys.stdout
     print(f"  evidence: {result.evidence_type.value}  profile: {result.metric_profile_id} v{result.metric_profile_version}",
@@ -274,6 +280,7 @@ def _print_result(result, file=None) -> None:
     for m in result.metrics:
         shown = f"{m.value:.4f} {m.unit}" if m.value is not None else f"{m.status.value}: {m.reason}"
         print(f"  {m.name:<9} {shown}", file=file)
+    _print_output_power(result, file)
     for lim in result.limitations:
         print(f"  note: {lim}", file=file)
 
@@ -586,6 +593,7 @@ def cmd_stream(args) -> int:
             print(f"  {config.model.key}: " + describe(result.execution.model_dump(mode="json")))
             for m in result.metrics:
                 print(f"  {m.name:<10} {m.value if m.value is None else f'{m.value:.4f}'} {m.unit}")
+            _print_output_power(result)
             for lim in result.limitations:
                 print(f"  - {lim}")
     return 0 if record.status.value == "succeeded" else 1

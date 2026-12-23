@@ -912,10 +912,21 @@ def _n_params(path: str) -> Optional[int]:
     return int(match.group(1)) if match else None
 
 
+def back_off_note(power_change_db: Optional[float]) -> Optional[str]:
+    """A lower output power improves ACLR by itself: said next to the scores, never corrected for."""
+    from opendpd.services.measurements import LEVEL_TOLERANCE_DB
+
+    if power_change_db is None or power_change_db >= -LEVEL_TOLERANCE_DB:
+        return None
+    return (f"output RMS power with DPD is {power_change_db:+.2f} dB relative to the same PA surrogate without DPD; part of any "
+            "improvement over the no-DPD baseline may be power back-off rather than linearization")
+
+
 def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest, *,
                  profile: MetricProfile, metrics: List[MetricValue], n_valid: int,
                  target_gain: Optional[float], signal_chain: Optional[List[SignalStage]] = None,
-                 baselines: Optional[List[BaselineScore]] = None, surrogate_coverage: Optional[SurrogateCoverage] = None,
+                 baselines: Optional[List[BaselineScore]] = None, output_power_change_db: Optional[float] = None,
+                 surrogate_coverage: Optional[SurrogateCoverage] = None,
                  scaling: Optional[ScalingInfo] = None, measurement: Optional[MeasurementEvidence] = None,
                  execution: Optional[ExecutionEvidence] = None, ilc: Optional[dict] = None, limitations: Optional[List[str]] = None) -> EvaluationResult:
     """Assemble the evidence around metrics scored by ``opendpd.core.metrics``."""
@@ -1039,6 +1050,9 @@ def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
                                     lookahead_samples=_lookahead(pa.model),
                                     training_path="least_squares" if is_least_squares(pa.model.key) else "gradient"))
         limitations.append(f"simulated through the learned PA surrogate {pa.run_id}; not a measured PA output")
+        back_off = back_off_note(output_power_change_db)
+        if back_off:
+            limitations.append(back_off)
         if surrogate_coverage is not None and surrogate_coverage.fraction_above_fitted_peak > 0:
             limitations.append(f"{surrogate_coverage.fraction_above_fitted_peak:.2%} of the pre-distorted samples exceed "
                                "the amplitude range the surrogate was fitted on (extrapolation)")
@@ -1062,6 +1076,7 @@ def build_result(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
         software=software_provenance(), device=resolved.execution.device_spec, seed=resolved.training.seed,
         numeric_mode=f"float32 / reproducibility={resolved.training.reproducibility}",
         limitations=limitations, signal_chain=signal_chain or [], baselines=baselines or [],
+        output_power_change_db=output_power_change_db,
         surrogate_coverage=surrogate_coverage, scaling=scaling, measurement=measurement,
     )
 

@@ -334,6 +334,8 @@
   "results.detail.baselines.dpd": "DPD あり（この結果）",
   "results.detail.baselines.surrogate_without_dpd": "DPD なしのサロゲート",
   "results.detail.baselines.measured_without_dpd": "DPD なしの実測 PA",
+  "results.detail.baselines.power": "同じサロゲートの DPD なしに対する DPD ありの出力 RMS 電力：{db} dB。",
+  "results.detail.baselines.power.drop": "出力電力が低下しています。改善の一部は、線形化ではなく電力バックオフによる可能性があります。",
   "results.detail.coverage": "サロゲートの振幅カバレッジ",
   "results.detail.measurement": "測定",
   "results.detail.measurement.pa": "被試験デバイス",

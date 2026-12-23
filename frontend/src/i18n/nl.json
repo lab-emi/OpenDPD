@@ -334,6 +334,8 @@
   "results.detail.baselines.dpd": "Met DPD (dit resultaat)",
   "results.detail.baselines.surrogate_without_dpd": "Surrogaatmodel zonder DPD",
   "results.detail.baselines.measured_without_dpd": "Gemeten PA zonder DPD",
+  "results.detail.baselines.power": "RMS-uitgangsvermogen met DPD ten opzichte van hetzelfde surrogaatmodel zonder DPD: {db} dB.",
+  "results.detail.baselines.power.drop": "Het uitgangsvermogen is gedaald: een deel van de verbetering kan komen door vermogensreductie (back-off) in plaats van linearisatie.",
   "results.detail.coverage": "Amplitudedekking van surrogaatmodel",
   "results.detail.measurement": "Meting",
   "results.detail.measurement.pa": "Te testen apparaat",

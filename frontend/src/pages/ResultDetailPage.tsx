@@ -413,6 +413,7 @@ function MeasurementPanel({ result }: { result: EvaluationResult }) {
 function Baselines({ result, synthetic }: { result: EvaluationResult; synthetic: boolean }) {
   const baselines = result.baselines ?? []
   if (baselines.length === 0) return null
+  const power = result.output_power_change_db
   return (
     <Paper sx={{ p: 2 }} component="section" aria-label={t('results.detail.baselines')}>
       <Typography variant="h3" component="h2" gutterBottom>
@@ -451,6 +452,12 @@ function Baselines({ result, synthetic }: { result: EvaluationResult; synthetic:
           </TableBody>
         </Table>
       </TableContainer>
+      {typeof power === 'number' && (
+        <Typography variant="body2" sx={{ mt: 1 }} color={power < -0.5 ? 'warning.main' : 'text.secondary'} data-testid="output-power-change">
+          {t('results.detail.baselines.power', { db: `${power >= 0 ? '+' : ''}${power.toFixed(2)}` })}
+          {power < -0.5 ? ` ${t('results.detail.baselines.power.drop')}` : ''}
+        </Typography>
+      )}
     </Paper>
   )
 }

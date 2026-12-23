@@ -334,6 +334,8 @@
   "results.detail.baselines.dpd": "Con DPD (este resultado)",
   "results.detail.baselines.surrogate_without_dpd": "Sustituto sin DPD",
   "results.detail.baselines.measured_without_dpd": "PA medido sin DPD",
+  "results.detail.baselines.power": "Potencia RMS de salida con DPD respecto al mismo sustituto sin DPD: {db} dB.",
+  "results.detail.baselines.power.drop": "La potencia de salida ha bajado: parte de la mejora puede deberse a la reducción de potencia (back-off) y no a la linealización.",
   "results.detail.coverage": "Cobertura de amplitud del sustituto",
   "results.detail.measurement": "Medición",
   "results.detail.measurement.pa": "Dispositivo bajo prueba",

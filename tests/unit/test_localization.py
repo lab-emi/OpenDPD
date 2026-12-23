@@ -21,6 +21,16 @@ def test_catalogue_and_native_language_are_complete(language):
 
 
 @pytest.mark.parametrize("language", UI_LANGUAGES)
+def test_the_back_off_note_is_translated_with_its_value(language):
+    from opendpd.services.experiments import back_off_note
+
+    assert back_off_note(None) is back_off_note(0.8) is back_off_note(-0.5) is None
+    note = back_off_note(-5.7)
+    text = localize(note, language)
+    assert "-5.70 dB" in text and "{" not in text and (text == note) is (language == "en")
+
+
+@pytest.mark.parametrize("language", UI_LANGUAGES)
 def test_diagnostic_values_and_commands_are_preserved(language):
     text = localize("cross-correlation peaks at +1.25 samples (correlation 0.98)", language)
     assert "+1.25" in text and "0.98" in text

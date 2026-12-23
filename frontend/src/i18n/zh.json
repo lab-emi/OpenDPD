@@ -334,6 +334,8 @@
   "results.detail.baselines.dpd": "有 DPD（此结果）",
   "results.detail.baselines.surrogate_without_dpd": "无 DPD 的替代模型",
   "results.detail.baselines.measured_without_dpd": "无 DPD 的实测 PA",
+  "results.detail.baselines.power": "使用 DPD 时的输出 RMS 功率相对于同一替代模型不使用 DPD 时：{db} dB。",
+  "results.detail.baselines.power.drop": "输出功率下降：部分改善可能来自功率回退，而非线性化。",
   "results.detail.coverage": "替代模型幅度覆盖范围",
   "results.detail.measurement": "测量",
   "results.detail.measurement.pa": "被测设备",

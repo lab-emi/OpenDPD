@@ -5722,6 +5722,18 @@
             "title": "Numeric Mode",
             "type": "string"
           },
+          "output_power_change_db": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RMS output power of the PA surrogate with DPD relative to its output for the same input without DPD.",
+            "title": "Output Power Change Db"
+          },
           "reference": {
             "$ref": "#/components/schemas/SignalReference"
           },

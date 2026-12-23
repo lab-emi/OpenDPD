@@ -334,6 +334,8 @@
   "results.detail.baselines.dpd": "With DPD (this result)",
   "results.detail.baselines.surrogate_without_dpd": "Surrogate without DPD",
   "results.detail.baselines.measured_without_dpd": "Measured PA without DPD",
+  "results.detail.baselines.power": "Output RMS power with DPD relative to the same surrogate without DPD: {db} dB.",
+  "results.detail.baselines.power.drop": "The output power dropped: part of the improvement may be power back-off rather than linearization.",
   "results.detail.coverage": "Surrogate amplitude coverage",
   "results.detail.measurement": "Measurement",
   "results.detail.measurement.pa": "Device under test",

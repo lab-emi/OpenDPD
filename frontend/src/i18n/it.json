@@ -334,6 +334,8 @@
   "results.detail.baselines.dpd": "Con DPD (questo risultato)",
   "results.detail.baselines.surrogate_without_dpd": "Modello surrogato senza DPD",
   "results.detail.baselines.measured_without_dpd": "PA misurato senza DPD",
+  "results.detail.baselines.power": "Potenza RMS di uscita con DPD rispetto allo stesso modello surrogato senza DPD: {db} dB.",
+  "results.detail.baselines.power.drop": "La potenza di uscita è diminuita: parte del miglioramento può dipendere dalla riduzione di potenza (back-off) e non dalla linearizzazione.",
   "results.detail.coverage": "Copertura in ampiezza del modello surrogato",
   "results.detail.measurement": "Misura",
   "results.detail.measurement.pa": "Dispositivo in prova",

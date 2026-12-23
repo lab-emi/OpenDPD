@@ -334,6 +334,8 @@
   "results.detail.baselines.dpd": "DPD 적용 (이 결과)",
   "results.detail.baselines.surrogate_without_dpd": "DPD 미적용 서로게이트",
   "results.detail.baselines.measured_without_dpd": "DPD 미적용 실측 PA",
+  "results.detail.baselines.power": "동일한 서로게이트의 DPD 미적용 대비 DPD 적용 시 출력 RMS 전력: {db} dB.",
+  "results.detail.baselines.power.drop": "출력 전력이 낮아졌습니다. 개선의 일부는 선형화가 아니라 전력 백오프 때문일 수 있습니다.",
   "results.detail.coverage": "서로게이트 진폭 커버리지",
   "results.detail.measurement": "측정",
   "results.detail.measurement.pa": "피시험 장치",
