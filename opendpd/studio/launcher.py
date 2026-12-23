@@ -563,6 +563,10 @@ def doctor(workspace: Optional[Path] = None, out=None) -> int:
         running = existing_instance(ws) if ws.is_dir() else None
         if running:
             print(f"  running   pid {running.pid} on port {running.port}", file=out)
+    else:
+        parent = next(p for p in ws.absolute().parents if p.exists())
+        if not (parent.is_dir() and os.access(parent, os.W_OK)):
+            problems.append(f"workspace cannot be created: {parent} is not a folder you can write to; choose another with --workspace")
     try:
         print(f"  port      {choose_port(None)} free", file=out)
     except LaunchError as err:

@@ -345,3 +345,9 @@ def test_loopback_probe_bypasses_system_proxy(monkeypatch):
         assert launcher.probe(f'http://127.0.0.1:{server.server_port}/healthz')=={'status':'ok'}
     finally:
         server.shutdown();server.server_close();thread.join()
+
+
+def test_doctor_says_when_the_workspace_cannot_be_created(tmp_path, capsys):
+    (tmp_path / "file").write_text("")
+    assert launcher.doctor(tmp_path / "file" / "ws") == 1
+    assert f"workspace cannot be created: {tmp_path / 'file'} is not a folder you can write to" in capsys.readouterr().out
