@@ -74,16 +74,20 @@ def _deltagru_forward(module, input, *states, **named):
 
 
 def _gmp_forward(self, x, h_0=None):
-    """``backbones/gmp.py`` without its loop over time: every output sample is the same weighted sum of window terms."""
+    """``backbones/gmp.py`` without its loop over time: every output sample is the same weighted sum of window terms. The
+    sums over the lags of the envelope are convolutions, because their windows would take ``taps ** 2`` numbers a sample."""
     taps, batch = self.memory_length, x.shape[0]
     signal = torch.complex(x[..., 0], x[..., 1])
     signal = torch.cat((signal.new_zeros((batch, taps - 1)), signal), dim=1)
     envelope = torch.abs(torch.cat((signal.new_zeros((batch, taps - 1)), signal), dim=1))
     weight = self.Weight.view(1 + (self.degree - 1) * taps, taps)
     gain = weight[0]                                                     # one coefficient per tap, then the envelope terms
-    for power in range(1, self.degree):
-        windows = torch.pow(envelope, power).unfold(1, taps, 1).unfold(1, taps, 1)          # batch, time, tap, lag
-        gain = gain + (windows * weight[1 + (power - 1) * taps:1 + power * taps].t()).sum(-1)
+    if self.degree > 1:
+        powers = torch.stack([torch.pow(envelope, power) for power in range(1, self.degree)], dim=1)
+        rows = weight[1:].t().reshape(taps, self.degree - 1, taps)                              # tap, power, lag
+        # Tap i sees the envelope i samples later.
+        kernels = torch.stack([nn.functional.pad(row, (i, taps - 1 - i)) for i, row in enumerate(rows)])
+        gain = gain + nn.functional.conv1d(powers, kernels).transpose(1, 2)
     windows = signal.unfold(1, taps, 1)
     return torch.stack(((windows.real * gain).sum(-1), (windows.imag * gain).sum(-1)), dim=-1)
 

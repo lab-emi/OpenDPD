@@ -9,6 +9,7 @@ import sys
 import numpy as np
 import pytest
 import torch
+from torch.utils._python_dispatch import TorchDispatchMode
 
 from backbones.deltagru import DeltaGRULayer
 from backbones.gmp import GMP
@@ -85,6 +86,22 @@ def test_gmp_replacement_is_the_same_function():
         results.append((out, leaf.grad, net.Weight.grad))
     for a, b in zip(*results):
         assert a.shape == b.shape and (a - b).norm() <= 1e-6 * a.norm()
+
+
+def test_gmp_replacement_does_not_expand_its_windows():
+    """A window of lags for every tap took 121 numbers per sample and power, over a gigabyte for 64 frames of 500."""
+    net, sizes = GMP(), []
+    net.reset_parameters()
+
+    class Allocations(TorchDispatchMode):
+        def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+            result = func(*args, **(kwargs or {}))
+            if isinstance(result, torch.Tensor) and not func.is_view:
+                sizes.append(result.numel())
+            return result
+    with Allocations():
+        device_adapters._gmp_forward(net, torch.randn(2, 300, 2)).sum().backward()
+    assert net.Weight.grad is not None and max(sizes) < 1.5 * net.memory_length * 600
 
 
 def test_adapting_keeps_parameters_and_does_not_nest():
