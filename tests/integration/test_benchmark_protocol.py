@@ -291,3 +291,23 @@ def test_the_benchmark_leaves_studio_owned_queue_entries_alone(ws, monkeypatch):
     monkeypatch.setattr(bm, "is_indexed", lambda *_: True)
     monkeypatch.setattr(bm, "execute_run", lambda *_: pytest.fail("the queue belongs to Studio"))
     assert [r.status for r in bm.run_plan(ws, plan).values()] == [RunStatus.queued] * 3
+
+
+@pytest.mark.parametrize("tier,epochs", [("cpu_regression", 10), ("gpu_full", 150)])
+def test_dpd_study_shares_only_the_matching_pa_per_seed(tmp_path, tier, epochs):
+    out = tmp_path / "study.json"
+    models = ["gru", "tres_gru", "lstm", "tcn", "rvtdcnn", "tres_deltagru"]
+    args = ["benchmark", "plan", "--dataset", "dpa-200mhz", "--tier", tier,
+            "--seeds", "0,1,2,3,4", "--out", str(out), "--dpd-models"]
+    for invalid in ("", "gru, gru", "gru,", "user_template", "unknown", "mp_ls"):
+        assert studio_main([*args, invalid]) == 2
+        assert not out.exists()
+    assert studio_main([*args, ", ".join(models)]) == 0
+    plan = bm.load_plan(out)
+    pa, *entries = plan.entries
+    assert pa.entry_id == "pa-gru" and pa.pa_entry is None
+    assert [entry.model.key for entry in entries] == models
+    assert plan.seeds == list(range(5)) and plan.intact
+    assert all(entry.pa_entry == pa.entry_id for entry in entries)
+    assert all(entry.training.epochs == epochs for entry in plan.entries)
+    assert len({bm.run_key(plan, entry.entry_id, seed) for entry in plan.entries for seed in plan.seeds}) == 35

@@ -80,8 +80,11 @@ class GpuBroker:
         with self.lock:
             kind = "arena" if getattr(supervisor, "job_kind", None) == "arena" else "run"
             config = supervisor.manager.config
-            seconds = (min(ARENA_MAX_RUNTIME_SECONDS, getattr(config, "arena_max_runtime_seconds", ARENA_MAX_RUNTIME_SECONDS))
-                       if kind == "arena" else config.max_runtime_seconds)
+            if kind == "arena":
+                seconds = min(ARENA_MAX_RUNTIME_SECONDS, getattr(config, "arena_max_runtime_seconds", ARENA_MAX_RUNTIME_SECONDS))
+            else:
+                limit = getattr(config, "ordinary_timeout", config.max_runtime_seconds)
+                seconds = min(limit, getattr(supervisor, "max_runtime_seconds", limit))
             job = Job(secrets.token_hex(16), supervisor, record.run_id,
                       min(supervisor.expires_at, time.time() + seconds), kind=kind)
             self.jobs[job.id] = job

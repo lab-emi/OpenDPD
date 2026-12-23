@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="guide.css"></head><body>
 <a class="skip" href="#content">Skip to content</a>
 <header><a class="brand" href="index.html">OpenDPD <span>FOR MATLAB</span></a>
-<span class="version">2.4.0</span></header>
+<span class="version">2.5.0</span></header>
 <nav aria-label="Guide"><a href="index.html" aria-current="page">Get started</a>
 <a href="gui.html">MATLINK walkthrough</a>
 <a href="workflow.html">Script workflow</a>
@@ -13,7 +13,7 @@
 <a href="architecture.html">Integration design</a>
 <a href="troubleshooting.html">Troubleshooting</a></nav>
 <main id="content"><h1 id="opendpd-for-matlab">OpenDPD for MATLAB</h1>
-<p><strong>Toolbox 2.4.0 · OpenDPD 2.4.0 · SDK protocol 1</strong></p>
+<p><strong>Toolbox 2.5.0 · OpenDPD 2.5.0 · SDK protocol 1</strong></p>
 <p>Use OpenDPD Studio as the toolbox GUI. Prepare signals in MATLAB, import them
 from Studio's <strong>MATLINK</strong> tab, train with the existing Studio workflow, and send
 saved reports back to MATLAB by selecting an experiment. Both applications
@@ -67,21 +67,21 @@ MathWorks lists for its release:</p>
 is authoritative. No release lists Python 3.15. <code>opendpd.fit</code> starts Python as a
 separate process and does not depend on the table.</p>
 <p>Install the <code>.mltbx</code> by opening it in MATLAB, or:</p>
-<pre><code class="language-matlab">matlab.addons.toolbox.installToolbox(&quot;/path/to/OpenDPD-2.4.0.mltbx&quot;);
+<pre><code class="language-matlab">matlab.addons.toolbox.installToolbox(&quot;/path/to/OpenDPD-2.5.0.mltbx&quot;);
 opendpd.studio(&quot;/path/to/experiment-workspace&quot;, ...
     PythonExecutable=&quot;/path/to/python&quot;);
 </code></pre>
-<p>Download <code>OpenDPD-2.4.0.mltbx</code> from the
-<a href="https://github.com/lab-emi/OpenDPD/releases/tag/v2.4.0">GitHub release</a>.
+<p>Download <code>OpenDPD-2.5.0.mltbx</code> from the
+<a href="https://github.com/lab-emi/OpenDPD/releases/tag/v2.5.0">GitHub release</a>.
 The package includes MATLAB source, this offline guide, tests, examples and the
 Apache-2.0 license. Install the matching Python package separately. Choose a
 Python version supported by your MATLAB release; Python 3.11 is used in the
 R2026a CI jobs. These commands run in a terminal:</p>
 <pre><code class="language-bash">python3.11 -m venv .venv
-.venv/bin/python -m pip install &quot;opendpd==2.4.0&quot;
+.venv/bin/python -m pip install &quot;opendpd==2.5.0&quot;
 </code></pre>
 <p>On Windows, use <code>py -3.11 -m venv .venv</code> and
-<code>.venv\Scripts\python.exe -m pip install "opendpd==2.4.0"</code>. The wheel includes
+<code>.venv\Scripts\python.exe -m pip install "opendpd==2.5.0"</code>. The wheel includes
 Studio, so no Node.js or frontend build is needed for a packaged installation.</p>
 <p>For development without installing the toolbox package:</p>
 <pre><code class="language-matlab">repo = &quot;/absolute/path/to/OpenDPD&quot;;
@@ -127,5 +127,5 @@ requires a separate measured capture and evaluation. This version runs on the
 local desktop; MATLAB Online and remote services are outside its current scope. Simulink
 is supported only through the standalone classes that <code>opendpd.generateCode</code> writes from a
 model package.</p></main>
-<footer>OpenDPD Toolbox for MATLAB 2.4.0 · Apache-2.0</footer>
+<footer>OpenDPD Toolbox for MATLAB 2.5.0 · Apache-2.0</footer>
 </body></html>

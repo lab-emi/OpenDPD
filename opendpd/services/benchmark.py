@@ -43,7 +43,7 @@ from opendpd.schemas.benchmark import (
 )
 from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run, require_same_config
 from opendpd.services.removal import is_indexed
-from opendpd.services.recipes import get_recipe
+from opendpd.services.recipes import get_recipe, list_recipes
 from opendpd.services.workspace import (
     Workspace,
     WorkspaceError,
@@ -88,6 +88,17 @@ def default_entries(tier: str) -> List[BenchmarkEntry]:
                 _from_recipe("dpd-mp-ila", "dpd-mp-ila-v1", pa_entry="pa-gru"),
                 _from_recipe("dpd-gmp-ila", "dpd-gmp-ila-v1", pa_entry="pa-gru")]
     raise ValueError(f"unknown tier '{tier}'")
+
+
+def dpd_entries(tier: str, keys: List[str]) -> List[BenchmarkEntry]:
+    """One shared GRU PA per seed, then the requested DPD recipes in order."""
+    purpose = {"cpu_regression": "smoke", "gpu_full": "research"}[tier]
+    recipes = {r.model.key: r for r in list_recipes() if r.task == TaskType.train_dpd
+               and r.purpose == purpose and r.model.key != "user_template"}
+    if not keys or len(set(keys)) != len(keys) or any(key not in recipes for key in keys):
+        raise WorkspaceError("choose distinct --dpd-models from " + ", ".join(sorted(recipes)))
+    pa = _from_recipe("pa-gru", f"pa-gru-{purpose}-v1")
+    return [pa, *(_from_recipe(f"dpd-{key}", recipes[key].recipe_id, pa_entry=pa.entry_id) for key in keys)]
 
 
 def make_plan(dataset_id: str, *, tier: str = "cpu_regression", seeds=DEFAULT_SEEDS, profile_id: str = "legacy-opendpd-v1",

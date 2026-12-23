@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="guide.css"></head><body>
 <a class="skip" href="#content">Skip to content</a>
 <header><a class="brand" href="index.html">OpenDPD <span>FOR MATLAB</span></a>
-<span class="version">2.4.0</span></header>
+<span class="version">2.5.0</span></header>
 <nav aria-label="Guide"><a href="index.html">Get started</a>
 <a href="gui.html">MATLINK walkthrough</a>
 <a href="workflow.html">Script workflow</a>
@@ -14,13 +14,13 @@
 <a href="troubleshooting.html" aria-current="page">Troubleshooting</a></nav>
 <main id="content"><h1 id="troubleshooting">Troubleshooting</h1>
 <h2 id="matlab-cannot-find-opendpdstudio">MATLAB cannot find opendpd.studio</h2>
-<p>Install the toolbox (<code>OpenDPD-2.4.0.mltbx</code>), or add this checkout's <code>Matlab/toolbox</code> folder to the
+<p>Install the toolbox (<code>OpenDPD-2.5.0.mltbx</code>), or add this checkout's <code>Matlab/toolbox</code> folder to the
 MATLAB path. Use <code>which opendpd.studio -all</code> and <code>which opendpd.setup -all</code> to
 check for older installations. Only the toolbox root needs to be on the path.</p>
 <h2 id="python-or-opendpd-cannot-load">Python or OpenDPD cannot load</h2>
 <p>Run <code>pyenv</code> and <code>opendpd.doctor()</code>. Select a Python executable supported by your
 MATLAB release and install the matching package into that exact environment:
-run <code>python -m pip install --upgrade "opendpd==2.4.0"</code> in its terminal. Then
+run <code>python -m pip install --upgrade "opendpd==2.5.0"</code> in its terminal. Then
 select that interpreter in MATLAB (a packaged installation needs no source checkout):</p>
 <pre><code class="language-matlab">opendpd.studio(&quot;/path/to/workspace&quot;, ...
     PythonExecutable=&quot;/path/to/python&quot;);
@@ -30,8 +30,8 @@ using it before restarting Python or MATLAB. The toolbox does not terminate that
 session automatically. Consult <a href="https://www.mathworks.com/help/matlab/ref/pyenv.html">pyenv</a>
 for execution-mode and release-specific behavior.</p>
 <h2 id="studio-does-not-open-or-matlink-is-missing">Studio does not open or MATLINK is missing</h2>
-<p>The 2.4.0 Python wheel includes Studio. Confirm <code>opendpd.doctor()</code> points to
-the environment where <code>opendpd==2.4.0</code> is installed. For a source checkout
+<p>The 2.5.0 Python wheel includes Studio. Confirm <code>opendpd.doctor()</code> points to
+the environment where <code>opendpd==2.5.0</code> is installed. For a source checkout
 selected with <code>SourceDirectory</code>, build its frontend from the repository root:</p>
 <pre><code class="language-bash">npm --prefix frontend ci
 npm --prefix frontend run build
@@ -104,5 +104,5 @@ preview requires desktop MATLAB.</p>
 <p>Choose a writable Add-Ons installation folder in MATLAB Settings. A fresh batch
 profile may have no installation folder set. The installation smoke test uses
 a temporary folder for its own session.</p></main>
-<footer>OpenDPD Toolbox for MATLAB 2.4.0 · Apache-2.0</footer>
+<footer>OpenDPD Toolbox for MATLAB 2.5.0 · Apache-2.0</footer>
 </body></html>

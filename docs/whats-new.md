@@ -1,6 +1,8 @@
 # What's new
 
-Changes on `main` that are not released yet: [since 2.4.3](releases/unreleased.md).
+## 2.5.0 · Repeated experiments and Apple silicon
+
+Compare DPD models across seeds with the same PA for each seed. Studio shows training speed, time remaining and output-power changes. Python 3.11 is now required. [Upgrade notes](releases/2.5.0.md) · [Five-seed example](tutorials/headless-cli.md#compare-dpd-models-across-seeds)
 
 ## 2.4.3 · Jeffrey’s Test Signals
 

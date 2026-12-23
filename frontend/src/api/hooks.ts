@@ -282,4 +282,4 @@ export const useAdaptationReport = (planSha: string, enabled = true) =>
 export const useDeployExport = () =>
   useMutation({ mutationFn: (body: { run_id: string }) => api.post<DeployExportInfo>('/deploy/exports', body) })
 
-export const useSession = () => useQuery({ queryKey: keys.session, queryFn: ({ signal }) => loadSession(signal), retry: false, staleTime: Infinity })
+export const useSession = (refresh = false) => useQuery({ refetchOnMount: refresh ? 'always' : true, queryKey: keys.session, queryFn: ({ signal }) => loadSession(signal), retry: false, staleTime: Infinity })

@@ -2,7 +2,7 @@
 
 ## MATLAB cannot find opendpd.studio
 
-Install the toolbox (`OpenDPD-2.4.0.mltbx`), or add this checkout's `Matlab/toolbox` folder to the
+Install the toolbox (`OpenDPD-2.5.0.mltbx`), or add this checkout's `Matlab/toolbox` folder to the
 MATLAB path. Use `which opendpd.studio -all` and `which opendpd.setup -all` to
 check for older installations. Only the toolbox root needs to be on the path.
 
@@ -10,7 +10,7 @@ check for older installations. Only the toolbox root needs to be on the path.
 
 Run `pyenv` and `opendpd.doctor()`. Select a Python executable supported by your
 MATLAB release and install the matching package into that exact environment:
-run `python -m pip install --upgrade "opendpd==2.4.0"` in its terminal. Then
+run `python -m pip install --upgrade "opendpd==2.5.0"` in its terminal. Then
 select that interpreter in MATLAB (a packaged installation needs no source checkout):
 
 ```matlab
@@ -25,8 +25,8 @@ for execution-mode and release-specific behavior.
 
 ## Studio does not open or MATLINK is missing
 
-The 2.4.0 Python wheel includes Studio. Confirm `opendpd.doctor()` points to
-the environment where `opendpd==2.4.0` is installed. For a source checkout
+The 2.5.0 Python wheel includes Studio. Confirm `opendpd.doctor()` points to
+the environment where `opendpd==2.5.0` is installed. For a source checkout
 selected with `SourceDirectory`, build its frontend from the repository root:
 
 ```bash

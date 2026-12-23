@@ -141,7 +141,17 @@ the desktop, so it is not passed through to QEMU. CUDA is advertised only while
 the private agent is healthy and after its exact container image has executed a
 real CUDA operation. CPU work continues inside the VM.
 
+### Flexible compute time
+
+The default is eight ordinary runs with a 30-minute upper limit each. For multi-seed studies, an operator can set `OPENDPD_WEB_FLEXIBLE_RUNS=1` on both the VM API and the host GPU agent. Apply the change when the service is drained. Enable the host first and verify a GPU job before enabling the VM. Remove the setting from both services at a drained restart to revert. The feature applies to all temporary workspaces on that deployment. There is no IP exception or browser override.
+
+In this mode, each workspace can use up to 36 ordinary runs within four hours of occupied compute time. One run can take up to 60 minutes or the remaining allowance, whichever is shorter. Time spent in the queue is free. Failed and cancelled jobs consume the time they used. When a running job spends the last seconds, a queued job is marked interrupted before launch. The Experiments page shows an estimate from the last session refresh. Queue order, the single shared slot, two outstanding jobs per workspace, per-network and global limits, Arena admission and the 256 MiB workspace limit stay in effect. Arena units also count against the workspace count.
+
+The two-hour inactivity limit and scheduled cleanup still take precedence, even during training. No background poll extends a session. Download results throughout a study. The [five-seed CLI workflow](../tutorials/headless-cli.md#compare-dpd-models-across-seeds) can resume on a separate persistent machine.
+
 ### Shared CUDA execution
+
+OpenDPD 2.5.0 pins PyTorch 2.16.0 in both the CPU wheelhouse and the GPU image. Rebuild both together before activation.
 
 `opendpd-gpu.service` pulls reviewed jobs from `/_gpu/` using a separate random
 secret. That path is outside the Tunnel's `^/api/v1/.*$` ingress. The VM also

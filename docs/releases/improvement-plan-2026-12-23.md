@@ -14,7 +14,7 @@
 | `improvement/2026-12-protected` | PR 2b，以及 `docs/protocols/simulation-chain.md` 中的新文件路径 | 科学评审批准（`science-review-approved`） |
 | `improvement/2026-12-web-image` | PR 10 | 在真实的 CUDA 机器上构建并验证 |
 
-面向用户的变化见[版本说明草稿](unreleased.md)，设备与性能见[Apple 芯片](../performance/apple-silicon.md)。上面两段和第 1 节起的内容是动手之前写的原计划，没有改动，其中的“现状”指改动之前。
+面向用户的变化见[2.5.0 版本说明](2.5.0.md)，设备与性能见[Apple 芯片](../performance/apple-silicon.md)。上面两段和第 1 节起的内容是动手之前写的原计划，没有改动，其中的“现状”指改动之前。
 
 ### 各目标的完成情况
 

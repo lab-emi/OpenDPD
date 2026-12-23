@@ -1,6 +1,6 @@
 # OpenDPD for MATLAB
 
-**Toolbox 2.4.0 · OpenDPD 2.4.0 · SDK protocol 1**
+**Toolbox 2.5.0 · OpenDPD 2.5.0 · SDK protocol 1**
 
 Use OpenDPD Studio as the toolbox GUI. Prepare signals in MATLAB, import them
 from Studio's **MATLINK** tab, train with the existing Studio workflow, and send
@@ -49,13 +49,13 @@ separate process and does not depend on the table.
 Install the `.mltbx` by opening it in MATLAB, or:
 
 ```matlab
-matlab.addons.toolbox.installToolbox("/path/to/OpenDPD-2.4.0.mltbx");
+matlab.addons.toolbox.installToolbox("/path/to/OpenDPD-2.5.0.mltbx");
 opendpd.studio("/path/to/experiment-workspace", ...
     PythonExecutable="/path/to/python");
 ```
 
-Download `OpenDPD-2.4.0.mltbx` from the
-[GitHub release](https://github.com/lab-emi/OpenDPD/releases/tag/v2.4.0).
+Download `OpenDPD-2.5.0.mltbx` from the
+[GitHub release](https://github.com/lab-emi/OpenDPD/releases/tag/v2.5.0).
 The package includes MATLAB source, this offline guide, tests, examples and the
 Apache-2.0 license. Install the matching Python package separately. Choose a
 Python version supported by your MATLAB release; Python 3.11 is used in the
@@ -63,11 +63,11 @@ R2026a CI jobs. These commands run in a terminal:
 
 ```bash
 python3.11 -m venv .venv
-.venv/bin/python -m pip install "opendpd==2.4.0"
+.venv/bin/python -m pip install "opendpd==2.5.0"
 ```
 
 On Windows, use `py -3.11 -m venv .venv` and
-`.venv\Scripts\python.exe -m pip install "opendpd==2.4.0"`. The wheel includes
+`.venv\Scripts\python.exe -m pip install "opendpd==2.5.0"`. The wheel includes
 Studio, so no Node.js or frontend build is needed for a packaged installation.
 
 For development without installing the toolbox package:
