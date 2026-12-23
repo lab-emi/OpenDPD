@@ -46,7 +46,7 @@ from opendpd.services.benchmark import _machine, stats
 from opendpd.services.config import ConfigError
 from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run
 from opendpd.services.recipes import get_recipe
-from opendpd.services.workspace import Workspace, WorkspaceError, read_json, software_provenance, write_json_atomic
+from opendpd.services.workspace import Workspace, WorkspaceError, read_json, read_model, software_provenance, write_json_atomic
 
 REPORTS_DIR = "adaptation"
 
@@ -77,7 +77,7 @@ def builtin_card(card_id: str) -> ConditionSet:
 
 
 def load_card(path: Path) -> ConditionSet:
-    card = ConditionSet.model_validate(read_json(Path(path)))
+    card = read_model(Path(path), ConditionSet)
     if card.card_sha256 is not None and not card.intact:
         raise WorkspaceError(f"{path}: the card was edited after it was sealed (card_sha256 does not match)")
     return seal_card(card)
@@ -142,7 +142,7 @@ def write_plan(plan: AdaptationPlan, path: Path) -> None:
 
 
 def load_plan(path: Path) -> AdaptationPlan:
-    plan = AdaptationPlan.model_validate(read_json(Path(path)))
+    plan = read_model(Path(path), AdaptationPlan)
     if not plan.intact:
         raise WorkspaceError(f"{path}: the plan was edited after it was registered (plan_sha256 does not match)")
     return plan
@@ -362,7 +362,7 @@ def store_report(ws: Workspace, report: AdaptationReport) -> Path:
 
 
 def load_report(path: Path) -> AdaptationReport:
-    report = AdaptationReport.model_validate(read_json(Path(path)))
+    report = read_model(Path(path), AdaptationReport)
     if not report.intact:
         raise WorkspaceError(f"{path}: the report was edited after it was sealed (report_sha256 does not match)")
     return report

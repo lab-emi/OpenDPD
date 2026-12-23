@@ -158,14 +158,18 @@ def _checkpoint_path(ws: Workspace, run_id: str, resolved: ResolvedExperimentCon
     """The weights under evaluation: this run's best checkpoint, or the referenced run's for run_dpd (the DPD)
     and evaluate_pa (the PA), hash verified."""
     if resolved.task not in (TaskType.run_dpd, TaskType.evaluate_pa):
-        return contained_path(ws.run_dir(run_id), manifest.by_kind(ArtifactKind.checkpoint)[0].file.path)
+        path = contained_path(ws.run_dir(run_id), manifest.by_kind(ArtifactKind.checkpoint)[0].file.path)
+        if not path.is_file():
+            raise WorkspaceError(f"the checkpoint of run '{run_id}' is missing: {path}; restore the file or train the model again")
+        return path
     ref = resolved.dpd_reference if resolved.task == TaskType.run_dpd else resolved.pa_reference
     ref_manifest = load_artifacts(ws, ref.run_id)
     artifact = next((a for a in (ref_manifest.artifacts if ref_manifest else [])
                      if a.artifact_id == ref.checkpoint_artifact_id), None)
     path = contained_path(ws.run_dir(ref.run_id), artifact.file.path) if artifact else None
     if path is None or not path.exists() or sha256_file(path) != ref.checkpoint_sha256:
-        raise FileNotFoundError(f"checkpoint of run {ref.run_id} is missing or its hash changed")
+        raise FileNotFoundError(f"checkpoint of run {ref.run_id} is missing or its hash changed; "
+                                "restore the file or train the model again")
     return path
 
 

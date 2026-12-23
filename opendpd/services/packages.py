@@ -322,8 +322,11 @@ def _member_sha256(zf: zipfile.ZipFile, name: str, expected_size: int) -> Tuple[
 def inspect_package(path: Path) -> PackageManifest:
     """Validate a package without importing anything: version, member list, every hash."""
     path = Path(path)
-    if not path.is_file() or not zipfile.is_zipfile(path):
-        raise PackageError("not_a_package", f"{path} is not an OpenDPD experiment package (zip)")
+    if not path.is_file():
+        raise PackageError("not_a_package", f"{path.name} does not exist or is not a file")
+    with path.open("rb") as stream:                      # an unreadable file is not called a bad package
+        if not zipfile.is_zipfile(stream):
+            raise PackageError("not_a_package", f"{path.name} is not an OpenDPD experiment package (zip)")
     with zipfile.ZipFile(path) as zf:
         infos = zf.infolist()
         if (path.stat().st_size > MAX_PACKAGE_UNPACKED_BYTES or
@@ -468,11 +471,14 @@ def import_package(ws: Workspace, path: Path, *, expected_sha256: str | None = N
     """Validate a private snapshot, stage all data, then publish with rollback."""
     from opendpd.services.workspace import workspace_lock
     if not Path(path).is_file():
-        raise PackageError("not_a_package", "package file does not exist")
+        raise PackageError("not_a_package", f"{Path(path).name} does not exist or is not a file")
     with workspace_lock(ws), tempfile.TemporaryDirectory(prefix=".import-", dir=ws.root) as temporary:
         staging = Path(temporary)
         snapshot = staging / "package.zip"
         with open(path, "rb") as source, snapshot.open("xb") as target:
+            if not zipfile.is_zipfile(source):
+                raise PackageError("not_a_package", f"{Path(path).name} is not an OpenDPD experiment package (zip)")
+            source.seek(0)
             total = 0
             while chunk := source.read(1024 * 1024):
                 total += len(chunk)

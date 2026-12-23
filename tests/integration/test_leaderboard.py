@@ -319,6 +319,9 @@ def test_seeding_never_overwrites_a_board_or_a_document(tmp_path, capsys):
 
     out = tmp_path / "v-test" / "pa.json"
     assert seed(out) == 0
+    capsys.readouterr()
+    assert studio_main(["leaderboard", "amend", str(out), "nobody", "--action", "retract", "--by", "M", "--reason", "r"]) == 2
+    assert capsys.readouterr().err == "error: board pa v-test has no entry 'nobody'\n"
     board = lb.load_board(out)
     assert board.board_id == "pa" and len(board.entries) == 2
     lb.write_board(lb.amend_entry(board, "pa-gru", action="retract", by="Maintainer", reason="history that must survive"), out)

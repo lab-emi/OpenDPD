@@ -17,7 +17,7 @@ def verify_directory(root):
     if manifest_path.stat().st_size > MAX_MANIFEST_BYTES:
         raise ValueError("bundle manifest exceeds size limit")
     manifest = json.loads(manifest_path.read_text())
-    files = manifest["files"]
+    files = manifest.get("files") if isinstance(manifest, dict) else None
     if not isinstance(files, dict) or len(files) > MAX_PACKAGE_MEMBERS:
         raise ValueError("invalid bundle member list")
     total = 0
@@ -55,6 +55,8 @@ def read_bundle(path):
         return
     with tempfile.TemporaryDirectory(prefix="opendpd-figure-input-") as temporary:
         root = Path(temporary)
+        if path.is_file() and not zipfile.is_zipfile(path):
+            raise ValueError(f"{path} is not a figure bundle (a zip file or its unpacked folder)")
         with zipfile.ZipFile(path) as archive:
             members = archive.infolist()
             if len(members) > MAX_PACKAGE_MEMBERS or sum(i.file_size for i in members) > MAX_PACKAGE_UNPACKED_BYTES:
@@ -78,8 +80,9 @@ def read_bundle(path):
 def replay_bundle(path, output):
     from opendpd.services.figure_render import render_figure
     from opendpd.schemas.review import SavedFigure
+    from opendpd.services.workspace import read_model
     with read_bundle(path) as root:
-        figure = SavedFigure.model_validate_json((root / "figure.json").read_text())
+        figure = read_model(root / "figure.json", SavedFigure)
         plots = json.loads((root / "plot-data.json").read_text())
         from opendpd.schemas.plot_input import validate_plot
         for plot in plots.values():

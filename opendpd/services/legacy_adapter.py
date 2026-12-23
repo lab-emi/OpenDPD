@@ -260,6 +260,8 @@ def load_checkpoint(path):
     """
     import torch
 
+    if not Path(path).is_file():
+        raise CheckpointRefused(f"the checkpoint {path} is missing; restore the file or train the model again")
     try:
         return torch.load(path, map_location="cpu", weights_only=True)
     except Exception as err:  # noqa: BLE001 - UnpicklingError, RuntimeError or zip errors from the restricted loader

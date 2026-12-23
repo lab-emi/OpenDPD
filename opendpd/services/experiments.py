@@ -77,9 +77,11 @@ from opendpd.services.legacy_adapter import (
 )
 from opendpd.services.workspace import (
     Conflict,
+    RunNotFound,
     Workspace,
     WorkspaceError,
     read_json,
+    read_model,
     sha256_file,
     software_provenance,
     write_json_atomic,
@@ -109,8 +111,8 @@ def _now() -> datetime:
 def load_run(ws: Workspace, run_id: str) -> RunRecord:
     path = ws.run_dir(run_id) / RUN_FILE
     if not path.exists():
-        raise WorkspaceError(f"run '{run_id}' does not exist in {ws.root}")
-    return RunRecord.model_validate(read_json(path))
+        raise RunNotFound(f"run '{run_id}' does not exist in {ws.root}")
+    return read_model(path, RunRecord)
 
 
 def save_run(ws: Workspace, record: RunRecord) -> None:
@@ -118,12 +120,12 @@ def save_run(ws: Workspace, record: RunRecord) -> None:
 
 
 def load_resolved(ws: Workspace, run_id: str) -> ResolvedExperimentConfig:
-    return ResolvedExperimentConfig.model_validate(read_json(ws.run_dir(run_id) / RESOLVED_CONFIG_FILE))
+    return read_model(ws.run_dir(run_id) / RESOLVED_CONFIG_FILE, ResolvedExperimentConfig)
 
 
 def load_artifacts(ws: Workspace, run_id: str) -> Optional[ArtifactManifest]:
     path = ws.run_dir(run_id) / ARTIFACTS_FILE
-    return ArtifactManifest.model_validate(read_json(path)) if path.exists() else None
+    return read_model(path, ArtifactManifest) if path.exists() else None
 
 
 def load_result(ws: Workspace, run_id: str, profile_id: Optional[str] = None) -> Optional[EvaluationResult]:
@@ -131,11 +133,11 @@ def load_result(ws: Workspace, run_id: str, profile_id: Optional[str] = None) ->
     path = ws.run_dir(run_id) / (RESULT_FILE if profile_id is None else f"{RESULTS_DIR}/{profile_id}.json")
     if not path.exists():
         return None
-    result = EvaluationResult.model_validate(read_json(path))
+    result = read_model(path, EvaluationResult)
     declaration = ws.run_dir(run_id) / "rf-conditions.json"
     if declaration.exists():
         from opendpd.schemas.rf import RFConditions
-        result.rf_conditions = RFConditions.model_validate(read_json(declaration))
+        result.rf_conditions = read_model(declaration, RFConditions)
     return result
 
 
@@ -165,6 +167,10 @@ def _checkpoint_of(ws: Workspace, run_id: str, expected_task: TaskType, field: s
     if not checkpoints or checkpoints[0].file.sha256 is None:
         raise ConfigError([ConfigIssue(field, f"run '{run_id}' has no registered checkpoint",
                                        "the run finished without a verified checkpoint artifact")])
+    path = ws.run_dir(run_id) / checkpoints[0].file.path
+    if not path.is_file():
+        raise ConfigError([ConfigIssue(field, f"the checkpoint of run '{run_id}' is missing: {path}",
+                                       "restore the file or train the model again")])
     return record, load_resolved(ws, run_id), checkpoints[0]
 
 
@@ -459,7 +465,7 @@ def require_same_config(ws: Workspace, existing: RunRecord, config: ExperimentCo
     one. ``name`` and ``notes`` are labels and may differ."""
     labels = {"name", "notes"}
     try:
-        stored = ExperimentConfig.model_validate(read_json(ws.run_dir(existing.run_id) / USER_CONFIG_FILE))
+        stored = read_model(ws.run_dir(existing.run_id) / USER_CONFIG_FILE, ExperimentConfig)
         same = stored.model_dump(mode="json", exclude=labels) == config.model_dump(mode="json", exclude=labels)
     except (OSError, ValueError):
         same = False
@@ -1093,7 +1099,7 @@ def lineage(ws: Workspace, run_id: str) -> RunLineage:
     """Parents (what this run used) and children (what used it), read from resolved configurations."""
     records = {r.run_id: r for r in list_runs(ws)}
     if run_id not in records:
-        raise WorkspaceError(f"run '{run_id}' does not exist")
+        raise RunNotFound(f"run '{run_id}' does not exist in {ws.root}")
 
     def links_of(rid: str) -> List[LineageLink]:
         record = records[rid]

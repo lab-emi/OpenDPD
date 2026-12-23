@@ -48,6 +48,7 @@ from opendpd.services.workspace import (
     WorkspaceError,
     checked_identifier,
     read_json,
+    read_model,
     software_provenance,
     write_json_atomic,
 )
@@ -109,7 +110,7 @@ def write_plan(plan: BenchmarkPlan, path: Path) -> None:
 
 
 def load_plan(path: Path) -> BenchmarkPlan:
-    plan = BenchmarkPlan.model_validate(read_json(Path(path)))
+    plan = read_model(Path(path), BenchmarkPlan)
     if not plan.intact:
         raise WorkspaceError(f"plan {path} was edited after registration (its content does not match plan_sha256); "
                              "register a new plan instead of changing one")
@@ -245,7 +246,7 @@ def build_report(ws: Workspace, plan: BenchmarkPlan) -> BenchmarkReport:
 
 
 def load_report(path: Path) -> BenchmarkReport:
-    report = BenchmarkReport.model_validate(read_json(Path(path)))
+    report = read_model(Path(path), BenchmarkReport)
     if not report.intact:
         raise WorkspaceError(f"report {path} does not match its report_sha256: a number was edited or the file is "
                              "damaged; regenerate it with `opendpd benchmark report`")
@@ -316,7 +317,7 @@ def draft_baseline(report: BenchmarkReport, *, tolerance_db: float = 0.5, basis:
 
 
 def load_baseline(path: Path) -> RegressionBaseline:
-    return RegressionBaseline.model_validate(read_json(Path(path)))
+    return read_model(Path(path), RegressionBaseline)
 
 
 def check_regression(report: BenchmarkReport, baseline: RegressionBaseline) -> RegressionCheck:
