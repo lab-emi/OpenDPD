@@ -35,7 +35,7 @@ python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --pl
 | Training curves | Track loss, ACLR, EVM and NMSE across epochs. |
 | GIFs and `dashboard.html` | Review the saved plot sequence after training. |
 
-After training, saved epoch plots are re-rendered with consistent axis limits for comparison. Metrics and constellations must be interpreted with their signal assumptions; see the [signal-metric FAQ](faq.md#why-do-apa_200mhz-metadata-and-paper-descriptions-differ).
+After training, saved epoch plots are re-rendered with consistent axis limits for comparison. Each figure shows the model of its own epoch, and `best/` shows the epoch whose checkpoint was saved. Metrics and constellations must be interpreted with their signal assumptions; see the [signal-metric FAQ](faq.md#why-do-apa_200mhz-metadata-and-paper-descriptions-differ).
 
 ![Example DPD training animation](../pics/overview_test.gif)
 
