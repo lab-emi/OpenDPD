@@ -206,6 +206,10 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
     if not getattr(ws, "device_available", capabilities.device_available)(device):
         errors.append(ConfigIssue("execution.device", f"device '{device}' is not available on this machine",
                                   hint="choose cpu or a detected device; OpenDPD never switches devices silently"))
+    from opendpd.core.registry import STREAMING, get_model
+    if config.execution.device != "cpu" and get_model(config.model.key).execution_semantics == STREAMING:
+        errors.append(ConfigIssue("execution.device", f"streaming variants are computed on the CPU; the result would name '{device}' "
+                                                      "for numbers it did not produce", hint="set the device to cpu"))
     manifest = ws.get_dataset(config.dataset.id)
     version = config.dataset.preprocessing_version
     dv = manifest.version(version)
@@ -231,7 +235,6 @@ def submission_issues(ws: Workspace, config: ExperimentConfig) -> Tuple[List[Con
                                     hint=f"re-import with a guard of at least {frame} samples or use a shorter frame"))
     # The gradient DPD trainer selects checkpoints using validation ACLR. A
     # padded loader batch cannot supply the missing real samples for Welch.
-    from opendpd.core.registry import get_model
     if (config.task == TaskType.train_dpd
             and get_model(config.model.key).training_method == "gradient"
             and config.evaluation.profile_id == "opendpd-spectral-v2"

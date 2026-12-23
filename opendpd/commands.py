@@ -1021,7 +1021,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("run_id", help="a succeeded train_pa or train_dpd run whose model has a streaming variant (gru, gmp)")
     p.add_argument("--workspace", required=True)
     p.add_argument("--chunk", type=int, default=None, help="samples per chunk (default: the contract's 1024)")
-    p.add_argument("--device", default="cpu")
+    p.add_argument("--device", default="cpu", help="cpu only: streaming variants are computed on the CPU")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_stream)
 
