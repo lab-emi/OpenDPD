@@ -364,7 +364,7 @@ def cmd_measurements(args) -> int:
 
     from opendpd.schemas import CaptureRef, MeasurementConditions, RunStatus
     from opendpd.services.config import ConfigError
-    from opendpd.services.experiments import create_run, execute_run, load_result
+    from opendpd.services.experiments import create_run, execute_run, load_resolved, load_result
     from opendpd.services.measurements import is_mock_capture, measurement_config, stage_capture
     from opendpd.services.workspace import Workspace, WorkspaceError
 
@@ -376,14 +376,13 @@ def cmd_measurements(args) -> int:
                               declared_output_power_dbm=args.power_with)
         without_dpd = CaptureRef(path=stage_capture(ws, Path(args.without_dpd)), columns=columns,
                                  declared_output_power_dbm=args.power_without) if args.without_dpd else None
-        mock = args.mock
-        if not mock and any(is_mock_capture(Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p):
-            mock = True
-            print("note: the session record next to the capture names the mock adapter; the result is marked mock", file=sys.stderr)
+        mock = args.mock or any(is_mock_capture(Path(p), columns) for p in (args.with_dpd, args.without_dpd) if p)
         config = measurement_config(ws, args.apply_run, with_dpd=with_dpd, without_dpd=without_dpd, conditions=conditions,
                                     source="mock_adapter" if mock else "manual", playback=args.playback,
                                     profile_id=args.profile, name=args.name)
         record = create_run(ws, config)
+        if not args.mock and load_resolved(ws, record.run_id).measurement.source == "mock_adapter":
+            print("note: the samples are those of a dry run with the mock adapter; the result is marked mock", file=sys.stderr)
     except ConfigError as err:
         for issue in err.issues:
             print(f"error: {issue.field}: {issue.message}" + (f" ({issue.hint})" if issue.hint else ""), file=sys.stderr)
@@ -435,7 +434,7 @@ def cmd_instruments(args) -> int:
     from opendpd.core.measurement import to_iq
     from opendpd.schemas import ArtifactKind
     from opendpd.services.experiments import load_artifacts, load_resolved
-    from opendpd.services.measurements import read_played
+    from opendpd.services.measurements import read_played, remember_mock_capture
     from opendpd.services.workspace import Workspace, WorkspaceError
 
     try:
@@ -464,6 +463,9 @@ def cmd_instruments(args) -> int:
     except InstrumentError as err:
         print(f"aborted (RF output off): {err}", file=sys.stderr)
         return 1
+    if adapter.info.kind == "mock":
+        remember_mock_capture(ws, with_path)
+        remember_mock_capture(ws, without_path)
     conditions = {"pa": adapter.info.description if adapter.info.kind == "mock" else "fill in: device under test",
                   "capture_chain": f"{adapter.info.adapter_id} adapter: generator -> PA -> analyser"
                                    + (" (dry run, no RF)" if adapter.info.kind == "mock" else ""),

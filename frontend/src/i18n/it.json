@@ -290,7 +290,7 @@
   "run.measure.help": "Hai riprodotto u = DPD(x) esportato da questa esecuzione (e, nelle stesse condizioni, x) attraverso un PA, acquisendone l’uscita con un analizzatore I/Q. Carica i file e descrivi la configurazione. OpenDPD allinea ogni acquisizione al segnale riprodotto (ritardo intero, un guadagno complesso), la valuta come acquisita con ogni profilo e la salva insieme agli hash.",
   "run.measure.attestation": "Il risultato sarà indicato come misura fornita dall’utente, non verificata indipendentemente da OpenDPD. Mantieni identici potenza d’uscita, forma d’onda e punto di lavoro tra le due acquisizioni; ogni differenza di livello viene segnalata e mai eliminata mediante normalizzazione.",
   "run.measure.with": "Acquisizione con DPD",
-  "run.measure.with.help": "Uscita PA durante u = DPD(x). CSV UTF-8 con colonne re,im o I_out,Q_out, fino a 25 MiB. Obbligatorio.",
+  "run.measure.with.help": "Uscita PA durante u = DPD(x). CSV UTF-8 con colonne I,Q, re,im o I_out,Q_out, fino a 25 MiB. Obbligatorio.",
   "run.measure.without": "Acquisizione senza DPD",
   "run.measure.without.help": "Uscita PA durante la riproduzione diretta di x, nelle stesse condizioni. Facoltativa; diventa il riferimento misurato.",
   "run.measure.file.none": "nessun file selezionato",
@@ -1943,5 +1943,11 @@
   "arena.cancel": "Annulla valutazione",
   "arena.cancel.confirm": "Annullare questa valutazione? Termina senza punteggio e un nuovo invio ricomincia da capo.",
   "arena.cancelled": "Annullata dall’utente prima del completamento della valutazione.",
-  "arena.trainingOf": "Addestramento {n} di {total}"
+  "arena.trainingOf": "Addestramento {n} di {total}",
+  "run.measure.source": "Origine delle acquisizioni",
+  "run.measure.source.manual": "Acquisite da un PA fisico",
+  "run.measure.source.mock": "Prova a vuoto con l’adattatore mock, nessun PA",
+  "run.measure.source.help": "Le acquisizioni di una prova a vuoto sono valutate allo stesso modo, ma il risultato è contrassegnato MOCK e non prova nulla su un PA.",
+  "run.measure.mockFound": "OpenDPD ha riconosciuto questi campioni: provengono da una prova a vuoto con l’adattatore mock in questo spazio di lavoro, non da un PA. Non è stato ancora inviato nulla. Se si continua, il risultato è contrassegnato MOCK.",
+  "run.measure.submitMock": "Valuta e contrassegna MOCK"
 }

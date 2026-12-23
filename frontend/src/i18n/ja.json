@@ -290,7 +290,7 @@
   "run.measure.help": "この実行でエクスポートした u = DPD(x)（および同じ条件で x 自体）を PA で再生し、その出力を I/Q アナライザーでキャプチャした場合に使用します。キャプチャファイルをアップロードし、セットアップを申告してください。OpenDPD は各キャプチャを再生した信号に整合させ（整数遅延と 1 つの複素ゲイン）、キャプチャされたままの状態ですべてのプロファイルで採点し、キャプチャをハッシュとともに保存します。",
   "run.measure.attestation": "この結果には、OpenDPD が独立に検証したものではない、ユーザー提供の測定というラベルが付けられます。2 つのキャプチャの間で出力電力、波形、動作点を同一に保ってください。レベル差があればそのまま報告され、正規化によって打ち消されることはありません。",
   "run.measure.with": "DPD ありのキャプチャ",
-  "run.measure.with.help": "u = DPD(x) 再生時の PA 出力。re,im または I_out,Q_out 列の UTF-8 CSV、最大 25 MiB。必須。",
+  "run.measure.with.help": "u = DPD(x) 再生時の PA 出力。I,Q、re,im または I_out,Q_out 列の UTF-8 CSV、最大 25 MiB。必須。",
   "run.measure.without": "DPD なしのキャプチャ",
   "run.measure.without.help": "同じ条件で x を直接再生した際の PA 出力。任意ですが、指定すると実測ベースラインになります。",
   "run.measure.file.none": "ファイルが選択されていません",
@@ -1943,5 +1943,11 @@
   "arena.cancel": "評価をキャンセル",
   "arena.cancel.confirm": "この評価をキャンセルしますか？スコアは付かず、再提出すると最初から始まります。",
   "arena.cancelled": "評価の完了前にユーザーがキャンセルしました。",
-  "arena.trainingOf": "学習 {n} / {total}"
+  "arena.trainingOf": "学習 {n} / {total}",
+  "run.measure.source": "キャプチャの出所",
+  "run.measure.source.manual": "実物の PA から取得",
+  "run.measure.source.mock": "モックアダプターでの試行、PA なし",
+  "run.measure.source.help": "試行のキャプチャも同じ方法で評価されますが、結果には MOCK と表示され、PA に関する証拠にはなりません。",
+  "run.measure.mockFound": "これらのサンプルは、このワークスペースでのモックアダプターの試行によるもので、PA のものではないと判定されました。まだ何も送信されていません。続行すると、結果に MOCK と表示されます。",
+  "run.measure.submitMock": "評価して MOCK と表示"
 }

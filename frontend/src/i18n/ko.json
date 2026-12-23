@@ -290,7 +290,7 @@
   "run.measure.help": "이 실행에서 내보낸 u = DPD(x)를 (그리고 같은 조건에서 x 자체를) PA에 재생하여 I/Q 분석기로 출력을 캡처했습니다. 캡처 파일을 업로드하고 측정 설정을 기재하세요. OpenDPD는 각 캡처를 재생된 신호에 정렬하고 (정수 지연, 하나의 복소 이득), 캡처된 그대로 모든 프로필에서 채점하며, 캡처를 해시와 함께 저장합니다.",
   "run.measure.attestation": "결과는 OpenDPD가 독립적으로 검증하지 않은 사용자 제공 측정으로 표시됩니다. 두 캡처 간에 출력 전력, 파형, 동작점을 동일하게 유지하세요. 레벨 차이는 모두 보고되며 절대 정규화로 제거되지 않습니다.",
   "run.measure.with": "DPD 적용 캡처",
-  "run.measure.with.help": "u = DPD(x) 재생 시 PA 출력. re,im 또는 I_out,Q_out 열의 UTF-8 CSV, 최대 25 MiB. 필수.",
+  "run.measure.with.help": "u = DPD(x) 재생 시 PA 출력. I,Q, re,im 또는 I_out,Q_out 열의 UTF-8 CSV, 최대 25 MiB. 필수.",
   "run.measure.without": "DPD 미적용 캡처",
   "run.measure.without.help": "같은 조건에서 x를 직접 재생하는 동안의 PA 출력입니다. 선택 사항이며, 실측 베이스라인이 됩니다.",
   "run.measure.file.none": "선택된 파일 없음",
@@ -1943,5 +1943,11 @@
   "arena.cancel": "평가 취소",
   "arena.cancel.confirm": "이 평가를 취소하시겠습니까? 점수 없이 종료되며, 다시 제출하면 처음부터 시작합니다.",
   "arena.cancelled": "평가가 완료되기 전에 사용자가 취소했습니다.",
-  "arena.trainingOf": "학습 {n} / {total}"
+  "arena.trainingOf": "학습 {n} / {total}",
+  "run.measure.source": "캡처 출처",
+  "run.measure.source.manual": "실제 PA에서 캡처",
+  "run.measure.source.mock": "모의 어댑터로 시험 실행, PA 없음",
+  "run.measure.source.help": "시험 실행의 캡처도 같은 방식으로 평가되지만, 결과에는 MOCK이 표시되며 PA에 대한 증거가 아닙니다.",
+  "run.measure.mockFound": "이 샘플은 PA가 아니라 이 작업 공간에서 모의 어댑터로 시험 실행한 것으로 확인되었습니다. 아직 아무것도 제출되지 않았습니다. 계속하면 결과에 MOCK이 표시됩니다.",
+  "run.measure.submitMock": "평가하고 MOCK 표시"
 }

@@ -64,7 +64,7 @@ export function ResultsPage() {
                 <TableCell>{r.model_key}</TableCell>
                 <TableCell>{r.dataset_id}</TableCell>
                 <TableCell>
-                  <EvidenceBadge evidence={r.task === 'train_pa' || r.task === 'evaluate_pa' ? 'pa_modeling' : r.task === 'evaluate_measured' ? 'dpd_measured' : 'dpd_surrogate'} />
+                  <EvidenceBadge evidence={r.task === 'train_pa' || r.task === 'evaluate_pa' ? 'pa_modeling' : r.task === 'evaluate_measured' ? 'dpd_measured' : 'dpd_surrogate'} mock={r.is_mock} />
                 </TableCell>
                 <TableCell>{formatDateTime(r.created_at)}</TableCell>
               </TableRow>

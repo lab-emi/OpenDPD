@@ -45,8 +45,9 @@ and a `conditions.json` template:
 opendpd instruments dry-run --apply-run <apply-run-id> --out captures --workspace ws --arm "Your Name"
 ```
 
-Import the pair. `--mock` marks the result as mock evidence. The import also does this on its own when the session
-record next to a capture (`<capture>.session.json`) names the mock adapter and matches the samples:
+Import the pair. `--mock` marks the result as mock evidence. The import also does this on its own when the samples
+are those of a dry run: it compares them with the session record next to a capture (`<capture>.session.json`) and with
+the dry runs made in the same workspace, so a renamed or converted copy is recognised as well:
 
 ```bash
 opendpd measurements import --apply-run <apply-run-id> --with-dpd captures/with_dpd.npy --without-dpd captures/without_dpd.npy --conditions captures/conditions.json --mock --workspace ws
@@ -94,7 +95,9 @@ one period, fails the run with `capture_rejected` and the reason; nothing is
 scored.
 
 In the Studio the same import is the run page's **Import measured captures…**
-button on a succeeded `run_dpd` run.
+button on a succeeded `run_dpd` run. It takes CSV files. For the captures of a
+dry run, choose **Dry run with the mock adapter** as the source; if you do not,
+Studio says so when it recognises the samples, and marks the result MOCK.
 
 ## 4. Read the result
 

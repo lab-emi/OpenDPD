@@ -290,7 +290,7 @@
   "run.measure.help": "U hebt de geëxporteerde u = DPD(x) (en, onder dezelfde omstandigheden, x zelf) via een PA afgespeeld en de uitgang met een I/Q-analyser opgenomen. Upload de opnamen en beschrijf de opstelling. OpenDPD lijnt elke opname uit met het afgespeelde signaal (gehele vertraging, één complexe versterking), beoordeelt de opname onder elk profiel en slaat deze met de hashes op.",
   "run.measure.attestation": "Het resultaat wordt aangeduid als een door de gebruiker aangeleverde meting, niet onafhankelijk geverifieerd door OpenDPD. Houd uitgangsvermogen, golfvorm en werkpunt voor beide opnamen gelijk; niveauverschillen worden gerapporteerd en nooit weggenormaliseerd.",
   "run.measure.with": "Opname met DPD",
-  "run.measure.with.help": "PA-uitgang tijdens u = DPD(x). UTF-8 CSV met kolommen re,im of I_out,Q_out, maximaal 25 MiB. Verplicht.",
+  "run.measure.with.help": "PA-uitgang tijdens u = DPD(x). UTF-8 CSV met kolommen I,Q, re,im of I_out,Q_out, maximaal 25 MiB. Verplicht.",
   "run.measure.without": "Opname zonder DPD",
   "run.measure.without.help": "PA-uitgang bij rechtstreeks afspelen van x, onder dezelfde omstandigheden. Optioneel; wordt de gemeten basislijn.",
   "run.measure.file.none": "geen bestand gekozen",
@@ -1943,5 +1943,11 @@
   "arena.cancel": "Evaluatie annuleren",
   "arena.cancel.confirm": "Deze evaluatie annuleren? Ze eindigt zonder score en een nieuwe inzending begint opnieuw.",
   "arena.cancelled": "Geannuleerd door de gebruiker voordat de evaluatie klaar was.",
-  "arena.trainingOf": "Training {n} van {total}"
+  "arena.trainingOf": "Training {n} van {total}",
+  "run.measure.source": "Herkomst van de opnamen",
+  "run.measure.source.manual": "Opgenomen van een fysieke PA",
+  "run.measure.source.mock": "Proefronde met de mock-adapter, geen PA",
+  "run.measure.source.help": "Opnamen van een proefronde worden op dezelfde manier beoordeeld, maar het resultaat krijgt het merk MOCK en zegt niets over een PA.",
+  "run.measure.mockFound": "OpenDPD herkende deze samples: ze komen uit een proefronde met de mock-adapter in deze werkruimte, niet van een PA. Er is nog niets ingediend. Als u doorgaat, krijgt het resultaat het merk MOCK.",
+  "run.measure.submitMock": "Beoordelen en als MOCK merken"
 }

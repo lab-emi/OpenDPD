@@ -391,8 +391,9 @@ def experiments_validate(body: ValidateRequest, request: Request) -> Dict[str, A
 
 
 
-def _view(record: RunRecord) -> RunView:
-    return RunView(**record.model_dump(), heartbeat_stale=heartbeat_is_stale(record, utcnow(), HEARTBEAT_TIMEOUT))
+def _view(request: Request, record: RunRecord) -> RunView:
+    return RunView(**record.model_dump(), heartbeat_stale=heartbeat_is_stale(record, utcnow(), HEARTBEAT_TIMEOUT),
+                   is_mock=experiments.is_mock_run(_ws(request), record))
 
 
 
@@ -402,7 +403,7 @@ def runs_list(request: Request, status: Optional[RunStatus] = None, limit: int =
               offset: int = Query(0, ge=0, le=2 ** 53 - 1), q: Optional[str] = Query(None, max_length=200)):
     """One page of runs, newest first; ``q`` is a case-insensitive substring search over id, name, dataset and model."""
     request.app.state.supervisor.index_workspace()       # runs made by the CLI / Python API meanwhile
-    return [_view(r) for r in request.app.state.store.list_runs(status=status, limit=limit, offset=offset, q=q)]
+    return [_view(request, r) for r in request.app.state.store.list_runs(status=status, limit=limit, offset=offset, q=q)]
 
 
 @router.get("/runs/count", response_model=RunCount, tags=["runs"], dependencies=[Depends(require_session)])
@@ -420,14 +421,14 @@ def runs_submit(body: SubmitRunRequest, request: Request, response: Response):
         if existing is not None:
             experiments.require_same_config(_ws(request), existing, body.config)
             response.status_code = 200
-            return _view(existing)
+            return _view(request, existing)
     try:
         record = sup.submit(body.config, name=body.name, idempotency_key=body.idempotency_key)
     except WorkspaceError:
         raise                       # also a RuntimeError; it carries its own status and code (404, 409, 422)
     except RuntimeError as err:
         raise _error(503, "shutting_down", str(err))
-    return _view(record)
+    return _view(request, record)
 
 
 def _get_run(request: Request, run_id: str) -> RunRecord:
@@ -441,7 +442,7 @@ def _get_run(request: Request, run_id: str) -> RunRecord:
 
 @router.get("/runs/{run_id}", response_model=RunView, tags=["runs"], dependencies=[Depends(require_session)])
 def runs_get(run_id: str, request: Request):
-    return _view(_get_run(request, run_id))
+    return _view(request, _get_run(request, run_id))
 
 
 
@@ -483,7 +484,7 @@ def run_checkpoint_download(run_id: str, request: Request):
 @router.post("/runs/{run_id}/cancel", response_model=RunView, tags=["runs"], dependencies=[Depends(require_csrf)])
 def runs_cancel(run_id: str, request: Request):
     _get_run(request, run_id)
-    return _view(request.app.state.supervisor.cancel(run_id))
+    return _view(request, request.app.state.supervisor.cancel(run_id))
 
 
 @router.post("/runs/{run_id}/retry", response_model=RunView, status_code=201, tags=["runs"],
@@ -492,7 +493,7 @@ def runs_retry(run_id: str, request: Request):
     record = _get_run(request, run_id)
     if record.status not in TERMINAL_STATUSES:
         raise _error(409, "run_not_finished", "only finished runs can be retried")
-    return _view(request.app.state.supervisor.retry(run_id))
+    return _view(request, request.app.state.supervisor.retry(run_id))
 
 
 @router.get("/runs/{run_id}/config", response_model=ResolvedExperimentConfig, tags=["runs"],

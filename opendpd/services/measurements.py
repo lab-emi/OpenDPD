@@ -149,20 +149,41 @@ def stage_capture(ws: Workspace, path: Path) -> str:
     return target.relative_to(base).as_posix()
 
 
-def is_mock_capture(path: Path, columns: Optional[Tuple[str, str]] = None) -> bool:
-    """True when the session record next to a capture (``instruments dry-run``) names a mock adapter. The record is
-    matched by the hash of the samples, so a real capture saved over an old dry run is not marked mock."""
+def _mock_record(ws: Workspace, samples_sha256: str) -> Path:
+    return ws.imports_dir / "mock-captures" / f"{samples_sha256}.json"
+
+
+def remember_mock_capture(ws: Workspace, capture: Path) -> None:
+    """Keep the session record of a dry run in the workspace. A browser upload or a converted copy of the capture
+    has no record next to it, but it still has the same samples."""
+    record = read_json(Path(f"{capture}.session.json"))
+    target = _mock_record(ws, record["capture_sha256"])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(target, record)
+
+
+def is_mock_capture(path: Path, columns: Optional[Tuple[str, str]] = None, ws: Optional[Workspace] = None) -> bool:
+    """True when a session record (``instruments dry-run``) next to a capture, or one kept in the workspace, names a
+    mock adapter. The record is matched by the hash of the samples, so a real capture saved over an old dry run is
+    not marked mock."""
     path = Path(path).expanduser()
     record_path = Path(f"{path}.session.json")
-    if not record_path.is_file():
+    beside = record_path.is_file()
+    if not beside and (ws is None or not _mock_record(ws, "").parent.is_dir()):
         return False
+    recorded = None
+    if beside:
+        try:
+            record = read_json(record_path)
+            recorded = record["capture_sha256"] if record["mock"] is True else None
+        except (ValueError, KeyError, TypeError):
+            raise MeasurementError(f"{record_path} is not a readable session record, so the origin of {path.name} is unknown; "
+                                   "restore it, or remove it if the capture is a real measurement") from None
     try:
-        record = read_json(record_path)
-        mock, digest = record["mock"], record["capture_sha256"]
-    except (ValueError, KeyError, TypeError):
-        raise MeasurementError(f"{record_path} is not a readable session record, so the origin of {path.name} is unknown; "
-                               "restore it, or remove it if the capture is a real measurement") from None
-    return mock is True and digest == hashlib.sha256(to_iq(read_capture(path, columns)).tobytes()).hexdigest()
+        digest = hashlib.sha256(to_iq(read_capture(path, columns)).tobytes()).hexdigest()
+    except (MeasurementError, ValueError):
+        return False                    # no samples to compare; the run reports why the capture is unusable
+    return digest == recorded or (ws is not None and _mock_record(ws, digest).is_file())
 
 
 def bind_measurement(ws: Workspace, config: ExperimentConfig) -> ExperimentConfig:
@@ -191,6 +212,7 @@ def bind_measurement(ws: Workspace, config: ExperimentConfig) -> ExperimentConfi
     apply_resolved = load_resolved(ws, m.apply_run_id)
     dataset = ws.get_dataset(apply_resolved.dataset.id)
     refs: Dict[str, CaptureRef] = {}
+    mock = m.source == "mock_adapter"
     for role, ref in zip(_ROLES, (m.with_dpd, m.without_dpd)):
         if ref is None:
             continue
@@ -200,6 +222,10 @@ def bind_measurement(ws: Workspace, config: ExperimentConfig) -> ExperimentConfi
             raise ConfigError([ConfigIssue(f"measurement.{role}.sha256", f"imports/{ref.path} changed since it was "
                                                                            "referenced", "upload it again")])
         refs[role] = ref.model_copy(update={"sha256": digest})
+        try:
+            mock = mock or is_mock_capture(path, ref.columns, ws)
+        except MeasurementError as err:
+            raise ConfigError([ConfigIssue(f"measurement.{role}.path", str(err))]) from None
     fs_d = dataset.signal.sample_rate_hz
     if fs_d is not None and rate_ratio(m.conditions.sample_rate_hz, fs_d) is None:
         raise ConfigError([ConfigIssue("measurement.conditions.sample_rate_hz",
@@ -207,7 +233,8 @@ def bind_measurement(ws: Workspace, config: ExperimentConfig) -> ExperimentConfi
                                        f"{fs_d:g} Hz with a small rational ratio",
                                        "capture at the dataset rate or a rational multiple of it")])
     measurement = m.model_copy(update={"played_sha256": played[0].file.sha256, "with_dpd": refs["with_dpd"],
-                                       "without_dpd": refs.get("without_dpd")})
+                                       "without_dpd": refs.get("without_dpd"),
+                                       "source": "mock_adapter" if mock else "manual"})
     return config.model_copy(update={"measurement": measurement, "dataset": apply_resolved.dataset,
                                      "model": apply_resolved.model, "training": apply_resolved.training,
                                      "quantization": apply_resolved.quantization,

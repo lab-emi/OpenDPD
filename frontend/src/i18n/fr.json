@@ -290,7 +290,7 @@
   "run.measure.help": "Vous avez joué le u = DPD(x) exporté par cette exécution (et, dans les mêmes conditions, x lui-même) à travers un PA et acquis la sortie avec un analyseur I/Q. Téléversez les fichiers d'acquisition et déclarez le montage. OpenDPD aligne chaque acquisition sur ce qui a été joué (retard entier, un gain complexe), l'évalue telle qu'acquise sous chaque profil et stocke les acquisitions avec leurs empreintes.",
   "run.measure.attestation": "Le résultat sera étiqueté comme une mesure fournie par l'utilisateur, non vérifiée de manière indépendante par OpenDPD. Gardez la puissance de sortie, la forme d'onde et le point de fonctionnement identiques entre les deux acquisitions ; toute différence de niveau est signalée, jamais éliminée par normalisation.",
   "run.measure.with": "Acquisition avec DPD",
-  "run.measure.with.help": "Sortie PA pendant u = DPD(x). CSV UTF-8 avec colonnes re,im ou I_out,Q_out, 25 MiB maximum. Obligatoire.",
+  "run.measure.with.help": "Sortie PA pendant u = DPD(x). CSV UTF-8 avec colonnes I,Q, re,im ou I_out,Q_out, 25 MiB maximum. Obligatoire.",
   "run.measure.without": "Acquisition sans DPD",
   "run.measure.without.help": "Sortie du PA pendant que x était joué directement, dans les mêmes conditions. Facultatif ; elle devient la base de comparaison mesurée.",
   "run.measure.file.none": "aucun fichier choisi",
@@ -1943,5 +1943,11 @@
   "arena.cancel": "Annuler l’évaluation",
   "arena.cancel.confirm": "Annuler cette évaluation ? Elle se termine sans score et une nouvelle soumission repart du début.",
   "arena.cancelled": "Annulée par l’utilisateur avant la fin de l’évaluation.",
-  "arena.trainingOf": "Entraînement {n} sur {total}"
+  "arena.trainingOf": "Entraînement {n} sur {total}",
+  "run.measure.source": "Origine des acquisitions",
+  "run.measure.source.manual": "Acquises sur un PA réel",
+  "run.measure.source.mock": "Essai à blanc avec l’adaptateur mock, sans PA",
+  "run.measure.source.help": "Les acquisitions d’un essai à blanc sont évaluées de la même façon, mais le résultat est marqué MOCK et ne prouve rien sur un PA.",
+  "run.measure.mockFound": "OpenDPD a reconnu ces échantillons : ils proviennent d’un essai à blanc avec l’adaptateur mock dans cet espace de travail, pas d’un PA. Rien n’a encore été envoyé. Si vous continuez, le résultat sera marqué MOCK.",
+  "run.measure.submitMock": "Évaluer et marquer MOCK"
 }

@@ -290,7 +290,7 @@
   "run.measure.help": "You played this run's exported u = DPD(x) (and, under the same conditions, x itself) through a PA and captured the output with an I/Q analyser. Upload the capture files and declare the set-up. OpenDPD aligns each capture to what was played (integer delay, one complex gain), scores it as captured under every profile and stores the captures with their hashes.",
   "run.measure.attestation": "The result will be labelled as a user-provided measurement, not independently verified by OpenDPD. Keep the output power, waveform and operating point identical between the two captures; any level difference is reported, never normalised away.",
   "run.measure.with": "Capture with DPD",
-  "run.measure.with.help": "PA output while u = DPD(x) was played. UTF-8 CSV with re,im or I_out,Q_out columns, up to 25 MiB. Required.",
+  "run.measure.with.help": "PA output while u = DPD(x) was played. UTF-8 CSV with I,Q, re,im or I_out,Q_out columns, up to 25 MiB. Required.",
   "run.measure.without": "Capture without DPD",
   "run.measure.without.help": "PA output while x was played directly, same conditions. Optional; it becomes the measured baseline.",
   "run.measure.file.none": "no file chosen",
@@ -1943,5 +1943,11 @@
   "arena.cancel": "Cancel evaluation",
   "arena.cancel.confirm": "Cancel this evaluation? It ends without a score, and a new submission starts from the beginning.",
   "arena.cancelled": "Cancelled by the user before the evaluation completed.",
-  "arena.trainingOf": "Training {n} of {total}"
+  "arena.trainingOf": "Training {n} of {total}",
+  "run.measure.source": "Source of the captures",
+  "run.measure.source.manual": "Captured from a physical PA",
+  "run.measure.source.mock": "Dry run with the mock adapter, no PA",
+  "run.measure.source.help": "Captures of a dry run are scored in the same way, but the result is marked MOCK and is not evidence about a PA.",
+  "run.measure.mockFound": "OpenDPD recognised these samples: they are from a dry run with the mock adapter in this workspace, not from a PA. Nothing has been submitted yet. If you continue, the result is marked MOCK.",
+  "run.measure.submitMock": "Score and mark as MOCK"
 }

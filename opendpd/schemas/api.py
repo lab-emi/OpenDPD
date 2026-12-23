@@ -210,6 +210,7 @@ class SubmitRunRequest(StrictModel):
 
 class RunView(RunRecord):
     heartbeat_stale: bool = False
+    is_mock: bool = False                     # an evaluate_measured run on captures of the mock adapter
 
 class RunCount(StrictModel):
     count: int

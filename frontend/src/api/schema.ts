@@ -7554,6 +7554,11 @@ export interface components {
             /** Idempotency Key */
             idempotency_key?: string | null;
             /**
+             * Is Mock
+             * @default false
+             */
+            is_mock: boolean;
+            /**
              * Last Event Seq
              * @default 0
              */
