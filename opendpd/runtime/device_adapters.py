@@ -7,7 +7,7 @@ Parameters, state dicts and results are those of the original module, up to floa
 ``adapt(net, device)`` follows every ``net.to(device)``. It covers
 
 * CPU, PyTorch 2.16: oneDNN refuses an LSTM with batch size 1 outside autograd (pytorch#210121) and generates invalid
-  code for a depthwise convolution over more than 32,768 samples. Both calls run without oneDNN; the gradient of such a
+  code for a depthwise convolution over more than 32,768 samples. Such a call is repeated without oneDNN; the gradient of such a
   long convolution still fails, but no training frame is that long. An MPS net gets these replacements too, because
   parts of it return to the CPU with a plain ``.cpu()``. Remove them once the lowest supported PyTorch carries the fixes.
 * MPS: least-squares models need float64, ``gmp`` concatenates float with complex, and the GRU family has no native
@@ -39,6 +39,10 @@ def prepare_mps() -> None:
 # the net would then compute with the original's weights.
 def _without_onednn(applies, module, input, *args, **kwargs):
     if applies(input):
+        try:                                             # only some platforms and versions fail; the others stay as they are
+            return type(module).forward(module, input, *args, **kwargs)
+        except RuntimeError:
+            pass
         with torch.backends.mkldnn.flags(enabled=False, deterministic=None, allow_tf32=None, fp32_precision=None):
             return type(module).forward(module, input, *args, **kwargs)
     return type(module).forward(module, input, *args, **kwargs)

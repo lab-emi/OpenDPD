@@ -70,9 +70,14 @@ def test_onednn_is_only_off_during_the_affected_call():
     class Probe(torch.nn.Module):
         def forward(self, x):
             seen.append(torch.backends.mkldnn.enabled)
-    for affected in (True, False):
+            if x is not None and len(seen) == 1:
+                raise RuntimeError("could not create a primitive")
+    device_adapters._without_onednn(lambda x: True, Probe(), "fails with oneDNN")
+    assert seen == [state, False] and torch.backends.mkldnn.enabled == state
+    seen.clear()
+    for affected in (True, False):                              # where the call works, nothing changes
         device_adapters._without_onednn(lambda x: affected, Probe(), None)
-    assert seen == [False, state] and torch.backends.mkldnn.enabled == state
+    assert seen == [state, state]
 
 
 def test_gmp_replacement_is_the_same_function():
