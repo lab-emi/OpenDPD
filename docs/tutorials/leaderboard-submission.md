@@ -49,7 +49,8 @@ leaderboard README says.
 A run trained on a GPU reproduces to `1e-6` dB only on the same kind of GPU
 and with the same version of the kernels. Elsewhere it can differ by a few
 `1e-6` dB and fail this check. A submission trained on the CPU does not have
-this problem.
+this problem. For one trained on MPS with OpenDPD 2.4.3, set
+`OPENDPD_DISABLE_METAL_RNN=1` for the recomputation.
 
 ## 3. Seed a board version (maintainer)
 

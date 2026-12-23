@@ -214,6 +214,8 @@ def recompute(card: SubmissionCard, base_dir: Path, *, by: str, kind: str, works
     if worst is not None and worst > RECOMPUTE_TOLERANCE and devices != {"cpu"}:
         note += (f"; trained on {card.result.resources.device}, re-scored on {result.device}: an accelerator rounds differently "
                  "from the CPU and from other versions of its kernels, usually by less than 1e-5 dB")
+        if result.device == "mps":
+            note += "; OPENDPD_DISABLE_METAL_RNN=1 repeats the kernels of OpenDPD 2.4.3"
     return Recomputation(by=by, kind=kind, within_tolerance=within, max_abs_delta=worst, note=note)
 
 
