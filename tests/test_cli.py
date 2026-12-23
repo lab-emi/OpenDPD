@@ -90,6 +90,13 @@ TRAIN_SMOKE = [*TRAIN, "--dataset_name", SMOKE_DATASET]
     ([*TRAIN_SMOKE, "--PA_backbone", "gmp", "--K", "7"], "fixed at degree 5 and memory length 11"),
     ([*TRAIN_SMOKE, "--PA_backbone", "gmp", "--gmp_memory_length", "4"], "fixed at degree 5 and memory length 11"),
     (["--step", "train_dpd", *TRAIN_SMOKE[2:], "--DPD_backbone", "gmp", "--K", "7"], "fixed at degree 5"),
+    ([*TRAIN_SMOKE, "--n_epochs", "0"], "--n_epochs must be at least 1"),
+    ([*TRAIN_SMOKE, "--batch_size", "0"], "--batch_size must be at least 1"),
+    ([*TRAIN_SMOKE, "--PA_hidden_size", "0"], "--PA_hidden_size must be at least 1"),
+    ([*TRAIN_SMOKE, "--plot", "--plot_every", "0"], "--plot_every must be at least 1"),
+    ([*TRAIN_SMOKE, "--seed", "-1"], "--seed must be at least 0"),
+    ([*TRAIN_SMOKE, "--lr", "-1"], "--lr must be at least 0"),
+    ([*TRAIN_SMOKE, "--dataset_path", "good", "--dataset_name", "a/b"], "cannot name a results folder"),
     (["--step", "train_dpd", *TRAIN_SMOKE[2:]], "no checkpoint at save"),
 ])
 def test_user_errors_are_one_line_and_leave_no_results(tmp_path, monkeypatch, capsys, argv, message):
@@ -99,6 +106,8 @@ def test_user_errors_are_one_line_and_leave_no_results(tmp_path, monkeypatch, ca
 
     monkeypatch.chdir(tmp_path)
     (tmp_path / "bare.csv").write_text("I_in,Q_in,I_out,Q_out\n0,0,0,0\n")
+    if "good" in argv:
+        argv = [str(REPO_ROOT / "datasets" / SMOKE_DATASET) if a == "good" else a for a in argv]
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(arguments, "find_spec", lambda name: None)      # adabound may be installed here
     monkeypatch.setattr(sys, "argv", ["main.py", *argv])
@@ -110,6 +119,38 @@ def test_user_errors_are_one_line_and_leave_no_results(tmp_path, monkeypatch, ca
     assert not [p for p in tmp_path.rglob("*") if p.is_file() and p.name != "bare.csv"]
     if "no checkpoint" not in message:
         assert [p.name for p in tmp_path.iterdir()] == ["bare.csv"]     # no empty save/ or log/ either
+
+
+HEADER = "I_in,Q_in,I_out,Q_out\n"
+
+
+@pytest.mark.parametrize("spec, csv, message", [
+    ('{"input_signal_fs":', HEADER, "spec.json is not a valid dataset description: Expecting value"),
+    ('{"note": "x", "nperseg": 0}', HEADER, "nperseg: Input should be greater than 0; note: Extra inputs are not permitted"),
+    ("{}", None, "data.csv does not exist"),
+    ("{}", "a,b\n0,0\n", "columns expected but not found"),
+    ("{}", HEADER + "0,0,volt,0\n" * 500, "a value that is not a number"),
+    ("{}", HEADER + "0,1,0,1\n" * 100, "--frame_length 200 is longer than the training split (60 samples)"),
+    ('{"split_ratios": {"train": 1, "val": 0, "test": 0}}', HEADER + "0,1,0,1\n" * 500, "the validation split of dataset 'mine' is empty"),
+])
+def test_unusable_datasets_are_one_line(tmp_path, monkeypatch, capsys, spec, csv, message):
+    import json
+    import main
+
+    folder = tmp_path / "mine"
+    folder.mkdir()
+    description = dict(dataset_format="single_csv", input_signal_fs=800e6, bw_main_ch=200e6, n_sub_ch=1, nperseg=64)
+    complete = spec.endswith("}")
+    (folder / "spec.json").write_text(json.dumps({**description, **json.loads(spec)}) if complete else spec)
+    if csv is not None:
+        (folder / "data.csv").write_text(csv)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["main.py", *TRAIN, "--dataset_path", str(folder)])
+    with pytest.raises(SystemExit) as stop:
+        main.main()
+    assert stop.value.code == 2
+    error = capsys.readouterr().err.strip()
+    assert error.startswith("error: ") and "\n" not in error and message in error
 
 
 def test_gmp_accepts_only_what_the_backbone_builds(monkeypatch):

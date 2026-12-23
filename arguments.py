@@ -11,6 +11,9 @@ from opendpd.core.registry import legacy_choices
 # What backbones/gmp.py builds; models.py does not pass these two arguments on.
 GMP_FIXED = {'K': 5, 'gmp_memory_length': 11}
 UNUSED_ARGUMENTS = ('filename', 'use_segments', 'q_pretrain')
+SMALLEST = {'n_epochs': 1, 'batch_size': 1, 'batch_size_eval': 1, 'frame_length': 1, 'frame_stride': 1, 'plot_every': 1,
+            'PA_hidden_size': 1, 'PA_num_layers': 1, 'DPD_hidden_size': 1, 'DPD_num_layers': 1,
+            'n_bits_w': 2, 'n_bits_a': 2, 'seed': 0, 'lr': 0}
 _UNUSED_HELP = 'Deprecated: has no effect and will be removed in the next release.'
 
 
@@ -151,6 +154,9 @@ def build_parser():
 
 def check_arguments(args):
     """Refuse values that argparse accepts but the requested step cannot honour."""
+    for name, smallest in SMALLEST.items():
+        if getattr(args, name) < smallest:
+            raise UsageError(f"--{name} must be at least {smallest}, got {getattr(args, name)}")
     training = args.step in ('train_pa', 'train_dpd')
     backbones = [args.PA_backbone] if args.step == 'train_pa' else [args.PA_backbone, args.DPD_backbone]
     if 'gmp' in backbones and any(getattr(args, name) != value for name, value in GMP_FIXED.items()):

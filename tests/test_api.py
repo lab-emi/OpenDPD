@@ -111,6 +111,23 @@ class TestDocumentedUsage:
         assert (tmp_path / "save" / "MyPA" / "train_pa").is_dir()
         assert built_in_data() == shipped
 
+    def test_trainer_passes_folder_and_name_like_the_functions(self, monkeypatch):
+        """It once dropped the folder when a name was given, and trained on the built-in dataset of that name."""
+        from opendpd import api
+
+        received = []
+        for name in ("train_pa", "train_dpd", "run_dpd"):
+            monkeypatch.setattr(api, name, lambda **options: received.append(options))
+        trainer = api.OpenDPDTrainer(dataset_name="DPA_200MHz", dataset_path="mine", seed=3)
+        trainer.train_pa()
+        trainer.train_dpd()
+        trainer.run(seed=4)
+        source = dict(dataset_name="DPA_200MHz", dataset_path="mine")
+        assert received == [dict(source, seed=3), dict(source, seed=3), dict(source, seed=4)]
+
+        api.OpenDPDTrainer().train_pa(dataset_name="DPA_160MHz")
+        assert received[-1]["dataset_name"] == "DPA_160MHz"
+
     def test_later_steps_default_to_the_models_that_were_trained(self):
         def defaults(function):
             return {name: p.default for name, p in inspect.signature(function).parameters.items()

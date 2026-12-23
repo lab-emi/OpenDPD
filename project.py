@@ -65,7 +65,11 @@ class Project:
         self.resolve_device()
 
         # Create Folders
-        dir_paths = gen_dir_paths(self.args)
+        try:
+            dir_paths = gen_dir_paths(self.args)
+        except ValueError as error:
+            raise UsageError(f"dataset name '{self.dataset_name}' or label '{self.quant_dir_label}' cannot name a "
+                             f"results folder: {error}") from error
         self.path_dir_save, self.path_dir_log_hist, self.path_dir_log_best = dir_paths
         create_folder([self.path_dir_save, self.path_dir_log_hist, self.path_dir_log_best])
 
@@ -163,18 +167,22 @@ class Project:
 
         # Load the spec
         if path_spec and os.path.exists(path_spec):
-            with open(path_spec) as config_file:
-                spec = json.load(config_file)
+            from opendpd.schemas.legacy_spec import validate_spec
+            try:
+                with open(path_spec) as config_file:
+                    spec = validate_spec(json.load(config_file))
+            except ValueError as error:
+                fields = error.errors() if hasattr(error, 'errors') else []
+                reason = '; '.join(': '.join([*map(str, e['loc']), e['msg']]) for e in fields) or error
+                raise UsageError(f"{path_spec} is not a valid dataset description: {reason}") from error
         elif path_spec and hasattr(self, 'dataset_path') and self.dataset_path:
             raise MissingFileError(f"spec.json not found in dataset path: {self.dataset_path}")
         elif path_spec:
             raise MissingFileError(f"spec.json not found for dataset: {self.dataset_name}; "
                                    f"for a dataset outside {os.path.join(base_dir, 'datasets')} pass --dataset_path")
         
-        if spec:
-            from opendpd.schemas.legacy_spec import validate_spec
-            for k, v in validate_spec(spec).items():
-                self.add_arg(k, v)
+        for k, v in spec.items():
+            self.add_arg(k, v)
         if not self.dataset_name:
             self.add_arg('dataset_name', os.path.basename(self.dataset_path))
 
@@ -227,6 +235,10 @@ class Project:
             X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(dataset_path=self.dataset_path)
         else:
             X_train, y_train, X_val, y_val, X_test, y_test = load_dataset(dataset_name=self.dataset_name)
+
+        if len(X_train) < self.frame_length:
+            raise UsageError(f"--frame_length {self.frame_length} is longer than the training split "
+                             f"({len(X_train)} samples)")
 
         # Apply the PA Gain if training DPD
         self.target_gain = set_target_gain(X_train, y_train)
@@ -399,6 +411,9 @@ class Project:
         if missing:
             raise UsageError(f"spec.json of dataset '{self.dataset_name}' lacks {', '.join(missing)}; "
                              "the validation metrics need them")
+        if not self.validation_samples or (self.eval_test and not self.test_samples):
+            split = 'test' if self.validation_samples else 'validation'
+            raise UsageError(f"the {split} split of dataset '{self.dataset_name}' is empty; it is evaluated every epoch")
 
         # Timer
         start_time = time.time()
@@ -624,7 +639,7 @@ class Project:
         if self.plot and plot_dir is not None and metadata is not None:
             from utils.plotting import generate_dashboard_html
             try:
-                generate_dashboard_html(plot_dir, self.step, metadata)
+                generate_dashboard_html(plot_dir, self.step, metadata, epochs=epoch_plot_cache)
             except Exception as e:
                 print(f"Warning: Dashboard generation failed: {e}")
 
@@ -632,7 +647,7 @@ class Project:
         if self.plot and plot_dir is not None:
             from utils.plotting import generate_epoch_gifs
             try:
-                generate_epoch_gifs(plot_dir, gif_duration=self.gif_duration)
+                generate_epoch_gifs(plot_dir, gif_duration=self.gif_duration, epochs=epoch_plot_cache)
             except Exception as e:
                 print(f"Warning: GIF generation failed: {e}")
 

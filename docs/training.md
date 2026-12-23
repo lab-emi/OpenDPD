@@ -34,7 +34,7 @@ When changing a model, keep the PA checkpoint, dataset, seed and framing setting
 
 `--dataset_path FOLDER` trains on a dataset outside the package. The folder needs a `spec.json`; results are stored under the folder name unless you also pass `--dataset_name`. A single CSV has no sample rate or channel plan and is refused: turn it into a folder first with [`opendpd.create_dataset`](api.md), including `input_signal_fs` and `bw_main_ch`.
 
-Some options are checked before training starts, and the command stops with one line and exit code 2:
+Options and data are checked before training starts. The command stops with one line and exit code 2 when a number is out of range, `spec.json` or a CSV cannot be used, or a split is too short, and in these cases:
 
 - The `gmp` backbone is fixed at degree 5 and memory length 11. Other values of `--K` and `--gmp_memory_length` are refused. The [least-squares GMP baseline](#classical-baselines) has configurable orders.
 - `--eval_val 0` cannot be used for training, because the validation metric selects the checkpoint and drives the learning-rate schedule.
@@ -72,7 +72,7 @@ python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --DP
 python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu --DPD_backbone qgru --quant --n_bits_w 16 --n_bits_a 16 --quant_dir_label w16a16
 ```
 
-If the quantized model cannot be built, for example because the float checkpoint is missing or the backbone has no layer that can be quantized (`gmp`, `tcn`), the command stops; it does not continue with a float model. `--quant` applies to the DPD only. Keep the backbone, bit widths and label consistent when applying the quantized checkpoint. For paper-specific settings use the [reproduction scripts](reproducing.md); for a checked fixed-point C99 package see [deployment export](tutorials/deployment-export.md).
+If the quantized model cannot be built, for example because the float checkpoint is missing or the backbone has no layer that can be quantized (`gmp`, `tcn`), the command stops; it does not continue with a float model. `--quant` converts linear and GRU layers only; a warning states how many parameters stay in floating point, which is most of `lstm`, `vdlstm` and `mcldnn` and the small input filter of the `tres_` models. `--quant` applies to the DPD only. Keep the backbone, bit widths and label consistent when applying the quantized checkpoint. For paper-specific settings use the [reproduction scripts](reproducing.md); for a checked fixed-point C99 package see [deployment export](tutorials/deployment-export.md).
 
 ## Inspect training
 

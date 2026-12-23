@@ -481,7 +481,8 @@ class OpenDPDTrainer:
         
         Args:
             dataset_name: Name of the dataset
-            dataset_path: Folder made by `create_dataset`, used when no dataset_name is given
+            dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+                under the folder name unless `dataset_name` is given too.
             **kwargs: Additional configuration parameters
         """
         self.dataset_name = dataset_name
@@ -492,11 +493,7 @@ class OpenDPDTrainer:
         
     def train_pa(self, **kwargs):
         """Train PA model"""
-        config = {**self.config, **kwargs}
-        if self.dataset_name:
-            config['dataset_name'] = self.dataset_name
-        elif self.dataset_path:
-            config['dataset_path'] = self.dataset_path
+        config = {'dataset_name': self.dataset_name, 'dataset_path': self.dataset_path, **self.config, **kwargs}
         
         result = train_pa(**config)
         self.pa_trained = True
@@ -508,11 +505,7 @@ class OpenDPDTrainer:
             print("Warning: PA model not trained yet. Training PA model first...")
             self.train_pa()
         
-        config = {**self.config, **kwargs}
-        if self.dataset_name:
-            config['dataset_name'] = self.dataset_name
-        elif self.dataset_path:
-            config['dataset_path'] = self.dataset_path
+        config = {'dataset_name': self.dataset_name, 'dataset_path': self.dataset_path, **self.config, **kwargs}
         
         result = train_dpd(**config)
         self.dpd_trained = True
@@ -523,10 +516,6 @@ class OpenDPDTrainer:
         if not self.dpd_trained:
             raise RuntimeError("DPD model not trained yet. Call train_dpd() first.")
         
-        config = {**self.config, **kwargs}
-        if self.dataset_name:
-            config['dataset_name'] = self.dataset_name
-        elif self.dataset_path:
-            config['dataset_path'] = self.dataset_path
+        config = {'dataset_name': self.dataset_name, 'dataset_path': self.dataset_path, **self.config, **kwargs}
         
         return run_dpd(**config)
