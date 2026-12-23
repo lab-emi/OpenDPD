@@ -20,6 +20,8 @@ permissions:
 jobs:
   build:
     name: Build distribution
+    outputs:
+      artifact_id: ${{ steps.distribution.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -76,9 +78,11 @@ jobs:
           python scripts/check_distribution.py
 
       - name: Upload distribution artifacts
+        id: distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-package-distributions
+          if-no-files-found: error
           path: dist/
 
   publish:
@@ -106,13 +110,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -I scripts/maintain_dependencies.py --check --sha "$GITHUB_SHA"
 
+      # A rerun may have older artifacts with the same name. Require this build's ID.
+      - name: Verify the distribution artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
       # An artifact can be missing from the listing for a moment after its upload: a failed download is tried once more.
       - name: Download distribution artifacts
         id: download
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: python-package-distributions
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: dist/
       - name: Wait before the second download
         if: steps.download.outcome == 'failure'
@@ -121,7 +130,7 @@ jobs:
         if: steps.download.outcome == 'failure'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: python-package-distributions
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: dist/
 
       - name: Publish to PyPI
