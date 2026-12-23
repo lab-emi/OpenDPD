@@ -835,5 +835,6 @@
   "Equal carrier bands of width bandwidth_hz / n_sub_ch. Negative leakage dBc; lower is better.": "各载波频带等宽，宽度为带宽除以子信道数。泄漏以负 dBc 表示；越低越好。",
   "Data-aided (known symbols); single FFT timing position; see the protocol for deviations from TS 36.104 Annex E.": "数据辅助（符号已知）；单一 FFT 定时位置；与 TS 36.104 附录 E 的差异见协议。",
   "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_L and is not reported.": "泄漏约定：邻道与主信道之比，负 dBc；正的抑制约定等于 -ACLR_L，不另外报告。",
-  "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.": "泄漏约定：邻道与主信道之比，负 dBc；正的抑制约定等于 -ACLR_R，不另外报告。"
+  "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.": "泄漏约定：邻道与主信道之比，负 dBc；正的抑制约定等于 -ACLR_R，不另外报告。",
+  "SYNTHETIC Studio research fixture: three normalized drive settings and independent random realizations. No RF measurement, dBm, power efficiency, hardware cost or standard EVM evidence.": "合成的 Studio 研究示例：三个归一化驱动水平，随机实现相互独立。不含射频实测、dBm、功率效率、硬件成本或标准 EVM 证据。"
 }

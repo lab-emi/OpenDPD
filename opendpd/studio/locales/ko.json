@@ -835,5 +835,6 @@
   "Equal carrier bands of width bandwidth_hz / n_sub_ch. Negative leakage dBc; lower is better.": "Equal carrier bands of width bandwidth_hz / n_sub_ch. Negative leakage dBc; lower is better.",
   "Data-aided (known symbols); single FFT timing position; see the protocol for deviations from TS 36.104 Annex E.": "Data-aided (known symbols); single FFT timing position; see the protocol for deviations from TS 36.104 Annex E.",
   "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_L and is not reported.": "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_L and is not reported.",
-  "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.": "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported."
+  "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.": "Leakage convention: adjacent over main, negative dBc; the positive suppression convention equals -ACLR_R and is not reported.",
+  "SYNTHETIC Studio research fixture: three normalized drive settings and independent random realizations. No RF measurement, dBm, power efficiency, hardware cost or standard EVM evidence.": "합성 Studio 연구 예제: 정규화된 세 가지 구동 수준과 독립적인 난수 실현. RF 측정, dBm, 전력 효율, 하드웨어 비용, 표준 EVM 증거는 없습니다."
 }

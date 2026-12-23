@@ -1,5 +1,6 @@
 """Presentation-only localization must retain scientific values and command text."""
 import ast
+import json
 import re
 from pathlib import Path
 
@@ -72,6 +73,7 @@ def test_notes_of_signals_and_metrics_are_translated():
     """Studio shows these under a generated or uploaded signal and next to a metric."""
     root = Path(opendpd.__file__).parent
     found = [m.notes for p in list_profiles() for m in p.metrics if m.notes]
+    found += [spec["description"] for spec in (json.loads(p.read_text(encoding="utf-8")) for p in root.parent.glob("dataset/synthetic/*/*/dataset.json"))]
     for name in ("core/waveforms/generator.py", "core/waveforms/nr_tm/plan.py", "services/signal_import.py"):
         for node in ast.walk(ast.parse((root / name).read_text(encoding="utf-8"))):
             values = []
