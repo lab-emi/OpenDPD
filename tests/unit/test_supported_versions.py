@@ -50,3 +50,8 @@ def test_exported_simulator_asks_for_versions_the_package_supports():
 def test_install_commands_name_this_release():
     for path in ("README.md", "docs/install.md"):
         assert set(re.findall(r'"opendpd==([\d.]+)"', text(path))) == {PROJECT["version"]}, path
+
+
+def test_frontend_states_the_node_version_and_the_lock_file_repeats_it():
+    engines = json.loads(text("frontend/package.json"))["engines"]
+    assert engines["node"] and json.loads(text("frontend/package-lock.json"))["packages"][""]["engines"] == engines
