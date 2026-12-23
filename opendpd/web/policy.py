@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from opendpd.core.registry import get_model
 from opendpd.runtime.arena_limits import ARENA_MAX_RUNTIME_SECONDS
 from opendpd.schemas import ExperimentConfig
+from opendpd.web.run_limits import DEFAULT_RUN_SECONDS, FLEX_RUN_COUNT, FLEX_RUN_SECONDS
 
 from opendpd.schemas.common import SLUG_PATTERN as SLUG, FILE_ID_PATTERN as FILE_ID
 # New local routes are NOT automatically published. In particular: no path imports,
@@ -89,7 +90,8 @@ class WebConfig:
     max_pending_global: int = 128
     max_pending: int = 2
     max_parallel: int = 1
-    max_runtime_seconds: int = 1800
+    max_runtime_seconds: int = DEFAULT_RUN_SECONDS
+    flexible_runs: bool = False
     arena_max_runtime_seconds: int = ARENA_MAX_RUNTIME_SECONDS
     max_workspace_bytes: int = 256 * 1024 * 1024
     max_body: int = 64 * 1024
@@ -109,7 +111,19 @@ class WebConfig:
     # Drain before each independent reset at 11:59 / 23:59 UTC.
     drain_seconds: int = 300
 
+    @property
+    def ordinary_run_limit(self) -> int:
+        return FLEX_RUN_COUNT if self.flexible_runs else self.runs_per_session
+
+    @property
+    def ordinary_timeout(self) -> int:
+        return FLEX_RUN_SECONDS if self.flexible_runs else self.max_runtime_seconds
+
     def __post_init__(self):
+        # The flexible allowance accounts for one occupied slot at a time.
+        if self.flexible_runs and (self.max_parallel != 1 or self.runs_per_session != 8
+                                   or self.max_runtime_seconds != DEFAULT_RUN_SECONDS):
+            raise ValueError("flexible runs require the standard serial compute budget")
         if (type(self.arena_max_runtime_seconds) is not int
                 or not 1 <= self.arena_max_runtime_seconds <= ARENA_MAX_RUNTIME_SECONDS):
             raise ValueError("Arena runtime guard must be between one second and 7 days")

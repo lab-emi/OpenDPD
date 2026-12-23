@@ -1,6 +1,6 @@
 # Installation
 
-[Use the hosted Studio](https://opendpd.com/studio/) without installation, or run OpenDPD **2.4.3** locally. It needs Python 3.11 or newer: Python 3.12 is the recommended starting point, and the compute suite covers 3.11–3.15.
+[Use the hosted Studio](https://opendpd.com/studio/) without installation, or run OpenDPD **2.5.0** locally. It needs Python 3.11 or newer: Python 3.12 is the recommended starting point, and the compute suite covers 3.11–3.15.
 
 ## Install uv
 
@@ -26,14 +26,10 @@ These commands work on macOS, Linux and Windows; activation is unnecessary becau
 mkdir opendpd-lab
 cd opendpd-lab
 uv venv --python 3.12
-uv pip install --python .venv "opendpd==2.4.3" --torch-backend=auto
+uv pip install --python .venv "opendpd==2.5.0" --torch-backend=auto
 uv run --no-project --python .venv opendpd doctor
 uv run --no-project --python .venv opendpd gui
 ```
-
-!!! note "This site describes the `main` branch"
-    It can be ahead of the released package. [Changes since 2.4.3](releases/unreleased.md) lists the commands and options that
-    2.4.3 does not have yet; for those, install from source.
 
 The package installs PyTorch, the API server, the prebuilt Studio frontend, and pywebview. The old `[gui]` and `[desktop]` extras remain compatible aliases. A released wheel does not require Node.js. Local datasets and runs persist in `~/opendpd-workspace`; change this with `opendpd gui --workspace PATH`.
 
@@ -86,7 +82,7 @@ A browser-open failure is nonfatal: Studio continues serving its URL. The launch
 Standard pip installs all Python dependencies too:
 
 ```sh
-python -m pip install "opendpd==2.4.3"
+python -m pip install "opendpd==2.5.0"
 opendpd gui
 ```
 

@@ -105,6 +105,10 @@ class Admission:
 class WebSupervisor(Supervisor):
     def __init__(self, workspace, store, *, manager, ip_key, expires_at, **kwargs):
         self.manager, self.ip_key, self.expires_at = manager, ip_key, expires_at
+        # A session lives only in this process. Count occupied time, including
+        # cancellation and failed jobs, without charging time in the FIFO.
+        self._budget = (manager.config.runs_per_session * manager.config.max_runtime_seconds, None, None)
+        self.admitted_runs = 0
         cache = workspace.root / "cache"
         tmp = cache / "tmp"
         tmp.mkdir(parents=True, exist_ok=True)
@@ -133,8 +137,29 @@ class WebSupervisor(Supervisor):
         return ('opendpd.web.gpu_proxy' if record.device in {'cuda', 'cuda:0'} and self.manager.config.gpu_token
                 else super().worker_module_for(record))
 
+    def remaining_seconds(self):
+        seconds, start, _ = self._budget
+        elapsed = 0 if start is None else time.monotonic() - start
+        return max(0, int(seconds - elapsed))
+
+    def _finalize(self, active, shutdown=False):
+        # A previous settlement may be retried after another job took the slot.
+        seconds, start, owner = self._budget
+        if start is not None and owner == active.run_id:
+            self._budget = (max(0, seconds - (time.monotonic() - start)), None, None)
+        super()._finalize(active, shutdown=shutdown)
+
     def _spawn(self, record):
+        if self.manager.config.flexible_runs:
+            # The preceding job may have consumed the last seconds after
+            # this one entered the queue. Do not start a zero-length lease.
+            self.max_runtime_seconds = min(self.remaining_seconds(), self.manager.config.ordinary_timeout)
+            if self.max_runtime_seconds < 1:
+                self._mark_interrupted(record.run_id, "temporary workspace compute time exhausted")
+                return
         super()._spawn(record)
+        if self.manager.config.flexible_runs and record.run_id in self._active:
+            self._budget = (self._budget[0], time.monotonic(), record.run_id)
         if record.device in {"cuda", "cuda:0"} and self.manager.config.gpu_token and record.run_id in self._active:
             self.manager.gpu.enqueue(self, record)
 
@@ -171,7 +196,9 @@ class WebSupervisor(Supervisor):
                 return super().submit(config, **kwargs)         # outside the quota; refuses another configuration
             records = self.store.list_runs(limit=10000)
             arena = getattr(self, "arena_controller", None)
-            if len(records) + (arena.admitted_units if arena else 0) >= self.manager.config.runs_per_session:
+            if self.manager.config.flexible_runs and self.remaining_seconds() < 1:
+                reject(429, "run_quota", "this temporary workspace has used its compute time")
+            if len(records) + (arena.admitted_units if arena else 0) >= self.manager.config.ordinary_run_limit:
                 reject(429, "run_quota", "this temporary workspace has reached its run limit")
             if (sum(r.status not in TERMINAL_STATUSES for r in records)
                     + (arena.pending_count() if arena else 0) >= self.manager.config.max_pending):
@@ -184,6 +211,7 @@ class WebSupervisor(Supervisor):
             if ip_runs >= self.manager.config.runs_per_ip or self.manager.total_runs >= self.manager.config.runs_per_day:
                 reject(429, "run_quota", "the shared compute budget for this service interval has been reached")
             record = super().submit(config, **kwargs)
+            self.admitted_runs = len(records) + 1
             self.manager.ip_runs[self.ip_key] = ip_runs + 1
             self.manager.total_runs += 1
             self.manager.scheduled.add(self)

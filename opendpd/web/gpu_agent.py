@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from opendpd.web.gpu_archive import MAX_BYTES, pack, unpack, read_regular
+from opendpd.web.run_limits import DEFAULT_RUN_SECONDS, FLEX_RUN_SECONDS, flexible_runs_enabled
 from opendpd.runtime.arena_limits import ARENA_MAX_RUNTIME_SECONDS
 
 LABEL = "opendpd.gpu-worker=true"
@@ -27,7 +28,8 @@ def container_timeout_seconds(kind, expires_at, now=None):
         raise ValueError("invalid GPU job kind")
     if not math.isfinite(expires_at):
         raise ValueError("invalid GPU job runtime")
-    ceiling = ARENA_MAX_RUNTIME_SECONDS if kind == "arena" else 1800
+    ordinary = FLEX_RUN_SECONDS if flexible_runs_enabled() else DEFAULT_RUN_SECONDS
+    ceiling = ARENA_MAX_RUNTIME_SECONDS if kind == "arena" else ordinary
     return int(min(ceiling, expires_at - (time.time() if now is None else now)))
 
 

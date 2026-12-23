@@ -10,7 +10,10 @@ export const API_ORIGIN = WEB_MODE ? String(import.meta.env.VITE_API_ORIGIN).rep
 export const API = `${API_ORIGIN}/api/v1`
 const SESSION_KEY = `opendpd-web-session:${API_ORIGIN}`
 const QUEUE_KEY = `opendpd-web-queue:${API_ORIGIN}`
-export type WebSessionInfo = SessionInfo & { mode?: 'web'; expires_at?: string; idle_expires_at?: string; server_time?: string; inactivity_seconds?: number; access_token?: string }
+export type WebSessionInfo = SessionInfo & {
+  compute_budget?: { remaining_runs: number; run_seconds: number; remaining_seconds: number }
+  mode?: 'web'; expires_at?: string; idle_expires_at?: string; server_time?: string; inactivity_seconds?: number; access_token?: string
+}
 export type WebQueueInfo = WebSessionInfo & { authenticated: false; status: 'queued'; queue_position: number; waiting: number; reason: 'capacity' | 'cleanup' | 'storage'; retry_after_seconds: number; admission_resumes_at: string | null }
 export type WebAdmissionInfo = WebSessionInfo | WebQueueInfo
 const CSRF_HEADER = 'X-OpenDPD-CSRF'

@@ -37,6 +37,8 @@ OpenDPD is a PyTorch framework for power amplifier (PA) modeling and digital pre
 ## What's new
 
 <!-- --8<-- [start:studio-features] -->
+**OpenDPD 2.5.0** supports Python 3.11–3.15, accelerates recurrent models on Apple silicon and adds resumable comparisons of selected DPD models across random seeds. Studio reports training speed and changes in output power. See the [five-seed example](https://lab-emi.github.io/OpenDPD/tutorials/headless-cli/#compare-dpd-models-across-seeds) and [upgrade notes](https://lab-emi.github.io/OpenDPD/releases/2.5.0/).
+
 **OpenDPD 2.4.3** adds **Jeffrey’s Test Signals** to the Signal Generator. Load and preview 16 published 5G NR, Wi-Fi and single-carrier QAM reference waveforms, download the input dataset, or use it in Virtual PA. See the [signal generator guide](https://lab-emi.github.io/OpenDPD/guides/signal-generator/#jeffreys-test-signals) and [2.4.3 release notes](https://lab-emi.github.io/OpenDPD/releases/2.4.3/).
 
 **OpenDPD 2.4.2** reduces hosted VM memory residency while retaining the same 8 GiB guest capacity, compute limits and numerical behavior. See the [2.4.2 release notes](https://lab-emi.github.io/OpenDPD/releases/2.4.2/).
@@ -76,7 +78,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 mkdir opendpd-lab
 cd opendpd-lab
 uv venv --python 3.12
-uv pip install --python .venv "opendpd==2.4.3" --torch-backend=auto
+uv pip install --python .venv "opendpd==2.5.0" --torch-backend=auto
 uv run --no-project --python .venv opendpd gui
 ```
 

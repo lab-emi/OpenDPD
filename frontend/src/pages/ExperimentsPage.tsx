@@ -1,3 +1,4 @@
+import { WebComputeBudget } from '@/components/WebComputeBudget'
 import { RunTable } from '@/components/RunTable'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
@@ -106,6 +107,7 @@ export function ExperimentsPage() {
       <Stack sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }} direction="row" useFlexGap>
         <Typography variant="h1">{t('experiments.title')}</Typography>
       </Stack>
+      {WEB_MODE && <WebComputeBudget />}
       <ExperimentTasks />
       {!WEB_MODE && <Button component={RouterLink} to="/sweeps" sx={{ alignSelf: 'flex-start' }}>{t('sweep.title')}</Button>}
       <ImportPackage />

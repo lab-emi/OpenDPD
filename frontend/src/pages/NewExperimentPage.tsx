@@ -1,3 +1,5 @@
+import { WEB_MODE } from '@/api/client'
+import { WebComputeBudget } from '@/components/WebComputeBudget'
 import Accordion from '@mui/material/Accordion'
 import AccordionDetails from '@mui/material/AccordionDetails'
 import AccordionSummary from '@mui/material/AccordionSummary'
@@ -406,6 +408,7 @@ function ExperimentForm({ task, ilcRequested, loaded }: { task: ExperimentTask; 
         </Button>
       </Typography>}
       {(config?.task === 'evaluate_pa' || config?.task === 'run_dpd' || testing) && <TestingSampleSummary datasetId={config?.dataset.id ?? form.datasetId} version={config?.dataset.preprocessing_version ?? (form.dataVersion || 'raw-v1')} />}
+      {WEB_MODE && <WebComputeBudget />}
       <WorkflowSteps active={step} labels={[t('workflow.data'), t(displayTesting ? 'workflow.testConfigure' : 'workflow.configure'), t('workflow.review')]} completed={completed} onChange={setStep} canOpen={canOpen} />
       <Stack sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, '& .MuiButton-root': { flexShrink: 0 } }} direction="row">
         {step > 0 && <Button startIcon={<ArrowBackIcon />} onClick={() => setStep(step - 1)}>{t('workflow.back')}</Button>}

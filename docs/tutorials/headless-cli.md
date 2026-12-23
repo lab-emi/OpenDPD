@@ -5,10 +5,6 @@ without a browser. [Install OpenDPD](../install.md) first and activate its
 Python environment. Everything lands in a **workspace** directory you choose;
 nothing is written into the installed package.
 
-!!! note "This site describes the `main` branch"
-    It can be ahead of the released package. [Changes since 2.4.3](../releases/unreleased.md) lists the commands and options that
-    2.4.3 does not have yet; for those, install from source.
-
 ## 1. Create a workspace and register data
 
 ```bash
@@ -152,6 +148,23 @@ or set `dataset.preprocessing_version` in the experiment configuration. Raw data
 versions record their fitted range. See the [Dataset Doctor and split
 protocol](../protocols/dataset-doctor.md) for the exact rules.
 
+## Compare DPD models across seeds
+
+Pick the six model keys that match your study. This example uses a different GRU PA for each of five seeds. The six DPD models at a given seed all use that same PA checkpoint. There are 30 DPD fits and five PA fits. A comparison that holds a single PA fixed across **all** seeds answers a different question.
+
+```bash
+opendpd datasets import-builtin DPA_200MHz --workspace ./study
+opendpd benchmark plan --workspace ./study --dataset dpa-200mhz --tier gpu_full --device cuda --dpd-models gru,tres_gru,lstm,tcn,rvtdcnn,tres_deltagru --seeds 0,1,2,3,4 --out study.json
+opendpd benchmark run study.json --workspace ./study
+opendpd benchmark report study.json --workspace ./study --out results.json --markdown results.md
+```
+
+For a pipeline check, use a separate plan with `--tier cpu_regression --device cpu`. Its short training schedule is unsuitable for a paper. For research, review the sealed plan's models, budgets, data splits, metric profile and sample alignment before running. Report individual seeds and the sample standard deviation. These are predictions through PA models. They do not measure a physical amplifier.
+
+The CLI runs one fit at a time. On a machine with persistent storage, repeat the same `benchmark run` command after an interruption. Completed cells are reused, interrupted cells start a fresh attempt and failures require `--retry-failed`. Check the report for missing seeds and verify that each reported metric has `n = 5` in the JSON aggregate. Only finite values enter the summary. Changing a model or training budget requires a new plan. Never edit a sealed plan in place.
+
+On the public Studio site, use **Experiments** and work one seed at a time. Train a PA, select it for each DPD model, and match the seed and frame length. Use distinct names such as `gru-s3`. Download each result and checkpoint before cleanup. If memory is tight, try a smaller batch in a pilot and hold the chosen batch size constant across the experiment. Check the displayed compute allowance and expiry before starting the next seed. A hosted workspace cannot be resumed after cleanup. The commands above use a separate persistent workspace.
+
 ## Look after runs and datasets
 
 ```bash
@@ -213,7 +226,7 @@ existing data do not create a workspace: only `datasets import-builtin`, `datase
 ## Compatibility
 
 `python main.py ...` and `opendpd-cli` run the original pipeline; the
-[list of changes](../releases/unreleased.md) names what moved or became
+[list of changes](../releases/2.5.0.md) names what moved or became
 stricter there. The `provenance.json` of every run contains the equivalent legacy command line, and the
 integration test `tests/integration/test_cli_run.py` checks that both paths
 produce the same numbers for the same resolved configuration.

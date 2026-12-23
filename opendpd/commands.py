@@ -877,8 +877,11 @@ def cmd_benchmark(args) -> int:
 
     text = sys.stderr if getattr(args, "json", False) else sys.stdout
     if args.benchmark_command == "plan":
+        entries = None
+        if args.dpd_models is not None:
+            entries = bm.dpd_entries(args.tier, [key.strip() for key in args.dpd_models.split(",")])
         plan = bm.make_plan(args.dataset, tier=args.tier, seeds=args.seeds or bm.DEFAULT_SEEDS, profile_id=args.profile, device=args.device,
-                            preprocessing_version=args.version,
+                            preprocessing_version=args.version, entries=entries,
                             ws=Workspace.open(Path(args.workspace)) if args.workspace else None)
         bm.write_plan(plan, Path(args.out))
         print(f"plan {plan.plan_sha256[:12]} written to {args.out}: {len(plan.entries)} entries x "
@@ -1432,6 +1435,8 @@ def build_parser() -> argparse.ArgumentParser:
     q = bm.add_parser("plan", help="write a pre-registered plan: the tier's model matrix x seeds under a fixed budget")
     q.add_argument("--dataset", required=True, help="workspace dataset id")
     q.add_argument("--tier", choices=["cpu_regression", "gpu_full"], default="cpu_regression")
+    q.add_argument("--dpd-models", help="comma-separated DPD model keys to compare through one GRU PA per seed "
+                                         "instead of the default tier matrix")
     q.add_argument("--seeds", type=_seeds, default=None, help="comma-separated seeds, at least 3 (default 0,1,2)")
     q.add_argument("--profile", default="legacy-opendpd-v1")
     q.add_argument("--device", default="cpu")

@@ -4,10 +4,10 @@ Run PA and DPD experiments from MATLAB using the same workspace, queue and
 results as OpenDPD Studio. Training runs in Python/PyTorch. MATLAB receives
 ordinary structs and complex signal vectors.
 
-This toolbox ships with OpenDPD **2.4.0** (SDK protocol **1**). Install the matching
-Python package with `python -m pip install "opendpd==2.4.0"` and download
-`OpenDPD-2.4.0.mltbx` from the
-[GitHub release](https://github.com/lab-emi/OpenDPD/releases/tag/v2.4.0).
+This toolbox ships with OpenDPD **2.5.0** (SDK protocol **1**). Install the matching
+Python package with `python -m pip install "opendpd==2.5.0"` and download
+`OpenDPD-2.5.0.mltbx` from the
+[GitHub release](https://github.com/lab-emi/OpenDPD/releases/tag/v2.5.0).
 The Python wheel includes Studio; a packaged installation does not need Node.js.
 The toolbox is distributed through GitHub, not MATLAB Add-On Explorer or File Exchange.
 
@@ -327,7 +327,7 @@ buildtool test
 buildtool package
 ```
 
-The package task runs tests first and writes `dist/OpenDPD-2.4.0.mltbx`.
+The package task runs tests first and writes `dist/OpenDPD-2.5.0.mltbx`.
 The archive contains MATLAB source, tests, examples, help and the Apache-2.0
 license; Python and model weights remain in the selected environment/workspace.
 Install it with `matlab.addons.toolbox.installToolbox`, then select Python

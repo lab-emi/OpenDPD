@@ -14701,7 +14701,7 @@
             "title": "Csrf Token"
           },
           "version": {
-            "default": "2.4.3",
+            "default": "2.5.0",
             "title": "Version",
             "type": "string"
           }
@@ -17306,7 +17306,7 @@
   },
   "info": {
     "title": "OpenDPD Studio API",
-    "version": "2.4.3"
+    "version": "2.5.0"
   },
   "openapi": "3.1.0",
   "paths": {

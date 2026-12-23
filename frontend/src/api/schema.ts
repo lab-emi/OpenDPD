@@ -7703,7 +7703,7 @@ export interface components {
             csrf_token?: string | null;
             /**
              * Version
-             * @default 2.4.3
+             * @default 2.5.0
              */
             version: string;
         };

@@ -35,6 +35,14 @@ def session_info(tenant=None, token=None, *, manager=None):
         if manager:
             result['idle_expires_at'] = datetime.fromtimestamp(manager.idle_deadline(tenant.ip_key), timezone.utc).isoformat()
             result['inactivity_seconds'] = manager.config.inactivity_seconds
+            if manager.config.flexible_runs:
+                state = tenant.app.state
+                used = state.supervisor.admitted_runs + state.arena.admitted_units
+                result['compute_budget'] = {
+                    'remaining_runs': max(0, manager.config.ordinary_run_limit - used),
+                    'run_seconds': manager.config.ordinary_timeout,
+                    'remaining_seconds': state.supervisor.remaining_seconds(),
+                }
     if token:
         result["access_token"] = token
     return result
