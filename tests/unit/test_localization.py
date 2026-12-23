@@ -118,6 +118,18 @@ def test_the_reason_of_a_cancelled_training_is_translated(reason):
     assert "停止" in localize(text, "zh") and "stopped" not in localize(text, "zh")
 
 
+def test_the_progress_of_an_arena_evaluation_is_translated():
+    root, found = Path(opendpd.__file__).parent, []
+    for node in ast.walk(ast.parse((root / "core" / "arena_runner.py").read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "emit":
+            found += _texts(node.args[2])
+    found = [text.replace("7 · epoch", "a · ≤250 parameters · seed 0 · epoch").replace("7 · det", "a · ≤250 parameters · seed 0 · det").replace("test: 7", "test: a · ≤250 parameters · seed 0")
+             for text in found]
+    assert len(found) == 5
+    for text in found:
+        assert not re.search("epoch|parameters|seed|fit|test|data|complete", localize(text, "zh")), text
+
+
 @pytest.mark.parametrize("change", [
     {"training": {"epochs": 0}}, {"training": {"epochs": 1.5}}, {"training": {"epochs": "many"}}, {"training": {"learning_rate": -1}},
     {"training": {"loss": "huber"}}, {"training": {"dropout": 1}}, {"task": "train"}, {"execution": {"device": "tpu"}}, {"dataset": {}},

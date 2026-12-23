@@ -8,6 +8,7 @@ import measuredMock from '@mocks/result_dpd_measured_mock.json'
 import reportMock from '@mocks/adaptation_report_mock.json'
 import type { EvaluationResult } from '@/api/types'
 import { taskLabel } from '@/components/ExperimentTasks'
+import { MatlinkResults } from '@/components/MatlinkResults'
 import { MeasurementSessions } from '@/components/MeasurementSessions'
 import { RFFactsPanel } from '@/components/RFFactsPanel'
 import { SignalGeneratorPlots } from '@/components/SignalGeneratorPlots'
@@ -18,6 +19,7 @@ import { mockApi, renderWithProviders } from '@/test/utils'
 import { ComparePage } from './ComparePage'
 import { DatasetDetailPage } from './DatasetDetailPage'
 import { HardwareCostsPage } from './HardwareCostsPage'
+import { ResultDetailPage } from './ResultDetailPage'
 import { RobustnessPage } from './RobustnessPage'
 import { SweepBoardPage } from './SweepBoardPage'
 
@@ -139,4 +141,19 @@ test('the traces, the recorded facts and the task of a measured result are Chine
   expect(document.body).toHaveTextContent('合成 PA 输出')
   expect(screen.getByTestId('rf-facts')).toHaveTextContent('normalized')  // what a user typed stays
   expect(taskLabel('evaluate_measured')).toBe('实测评分')
+})
+
+test('the reference of a measured result explains its gain in Chinese', async () => {
+  mockApi({ 'GET /api/v1/results/run-meas-0001': () => measuredMock.data, 'GET /api/v1/results/run-meas-0001/profiles': () => [], 'GET /api/v1/metrics/profiles': () => [] })
+  renderWithProviders(<ResultDetailPage />, { route: '/results/run-meas-0001', path: '/results/:runId' })
+  const reference = (await screen.findByRole('heading', { name: '参考' })).parentElement!
+  expect(reference).toHaveTextContent('复数最小二乘增益 = 2.31')
+  expect(reference).not.toHaveTextContent('complex gain')
+})
+
+test('MATLINK names a built-in dataset like the other pages', async () => {
+  const run = { run_id: 'run-a', name: 'A', task: 'train_pa', status: 'succeeded', model_key: 'gru', dataset_id: dataset.data.dataset_id, created_at: '2026-12-23T07:00:00Z' }
+  mockApi({ 'GET /api/v1/runs': () => [run], 'GET /api/v1/runs/count': () => ({ total: 1 }), 'GET /api/v1/runs/run-a': () => run, 'GET /api/v1/datasets': () => [dataset.data] })
+  renderWithProviders(<MatlinkResults connected={false} transfers={[]} busy={false} send={() => undefined} />)
+  expect(await screen.findByText(/（内置实测数据）$/)).toBeVisible()
 })

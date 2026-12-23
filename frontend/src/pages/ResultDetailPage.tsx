@@ -598,7 +598,7 @@ export function ResultView({ result, profile, stored = [], onProfile, runName }:
             </Typography>
             <Typography>
               <strong>{REFERENCE[result.reference.kind](synthetic)}</strong> — {message(synthetic ? reference.replace(/^measured PA output/, 'synthetic PA output') : reference)}
-              {result.reference.gain_rule ? ` (${result.reference.gain_rule}${typeof result.reference.gain_value === 'number' ? ` = ${result.reference.gain_value}` : ''})` : ''}
+              {result.reference.gain_rule ? ` (${message(result.reference.gain_rule)}${typeof result.reference.gain_value === 'number' ? ` = ${result.reference.gain_value}` : ''})` : ''}
             </Typography>
           </Paper>
         </Grid>

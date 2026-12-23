@@ -877,5 +877,10 @@
   "stopped before the least-squares fit; no usable checkpoint had been saved yet": "在最小二乘拟合之前停止；尚未保存可用的检查点",
   "stopped before the least-squares solve; no usable checkpoint had been saved yet": "在最小二乘求解之前停止；尚未保存可用的检查点",
   "stopped while the test split was being scored": "在测试分区评分期间停止",
-  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "在测试分区评分期间停止；目前最佳的检查点保存为 artifact checkpoint-best"
+  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "在测试分区评分期间停止；目前最佳的检查点保存为 artifact checkpoint-best",
+  "{condition} · ≤{budget} parameters · seed {seed} · epoch {epoch}/{epochs}": "{condition} · 参数量 ≤{budget} · 随机种子 {seed} · 第 {epoch}/{epochs} 轮",
+  "{condition} · ≤{budget} parameters · seed {seed} · deterministic fit completed": "{condition} · 参数量 ≤{budget} · 随机种子 {seed} · 确定性拟合已完成",
+  "Frozen PA cascade test: {condition} · ≤{budget} parameters · seed {seed}": "冻结 PA 级联测试：{condition} · 参数量 ≤{budget} · 随机种子 {seed}",
+  "Verifying frozen PA and training/validation data: {condition}": "正在校验冻结的 PA 与训练/验证数据：{condition}",
+  "Evaluation complete": "评测完成"
 }

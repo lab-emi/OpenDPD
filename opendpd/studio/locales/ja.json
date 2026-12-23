@@ -877,5 +877,10 @@
   "stopped before the least-squares fit; no usable checkpoint had been saved yet": "stopped before the least-squares fit; no usable checkpoint had been saved yet",
   "stopped before the least-squares solve; no usable checkpoint had been saved yet": "stopped before the least-squares solve; no usable checkpoint had been saved yet",
   "stopped while the test split was being scored": "stopped while the test split was being scored",
-  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best"
+  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best",
+  "{condition} · ≤{budget} parameters · seed {seed} · epoch {epoch}/{epochs}": "{condition} · パラメータ数 ≤{budget} · シード {seed} · エポック {epoch}/{epochs}",
+  "{condition} · ≤{budget} parameters · seed {seed} · deterministic fit completed": "{condition} · パラメータ数 ≤{budget} · シード {seed} · 決定的フィット完了",
+  "Frozen PA cascade test: {condition} · ≤{budget} parameters · seed {seed}": "固定 PA のカスケードテスト: {condition} · パラメータ数 ≤{budget} · シード {seed}",
+  "Verifying frozen PA and training/validation data: {condition}": "固定 PA と訓練/検証データを確認中: {condition}",
+  "Evaluation complete": "評価が完了しました"
 }

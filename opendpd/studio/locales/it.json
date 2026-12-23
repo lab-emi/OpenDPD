@@ -877,5 +877,10 @@
   "stopped before the least-squares fit; no usable checkpoint had been saved yet": "stopped before the least-squares fit; no usable checkpoint had been saved yet",
   "stopped before the least-squares solve; no usable checkpoint had been saved yet": "stopped before the least-squares solve; no usable checkpoint had been saved yet",
   "stopped while the test split was being scored": "stopped while the test split was being scored",
-  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best"
+  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best",
+  "{condition} · ≤{budget} parameters · seed {seed} · epoch {epoch}/{epochs}": "{condition} · ≤{budget} parametri · seed {seed} · epoca {epoch}/{epochs}",
+  "{condition} · ≤{budget} parameters · seed {seed} · deterministic fit completed": "{condition} · ≤{budget} parametri · seed {seed} · adattamento deterministico completato",
+  "Frozen PA cascade test: {condition} · ≤{budget} parameters · seed {seed}": "Test in cascata con PA congelato: {condition} · ≤{budget} parametri · seed {seed}",
+  "Verifying frozen PA and training/validation data: {condition}": "Verifica del PA congelato e dei dati di addestramento/validazione: {condition}",
+  "Evaluation complete": "Valutazione completata"
 }

@@ -25,7 +25,7 @@ import type { SpectrumData } from '@/components/ResultCharts'
 import { SpectrumPanels } from '@/components/SpectrumPanels'
 import { ErrorState, LoadingState } from '@/components/StateBlock'
 import { StatusChip } from '@/components/StatusChip'
-import { formatDateTime, message, t } from '@/i18n'
+import { datasetLabel, formatDateTime, message, t } from '@/i18n'
 
 type Send = (action: MatlinkAction, payload: MatlinkRequest['payload']) => void
 const title = (run: RunView) => run.name || `${taskLabel(run.task)} · ${run.model_key ?? ''}`
@@ -44,6 +44,7 @@ export function MatlinkResults({ session, connected, transfers, busy, send }: { 
   const datasets = useDatasets()
   const id = params.get('run') ?? runs.data?.[0]?.run_id ?? ''
   const selected = useRun(id, !!id)
+  const datasetName = (datasetId?: string | null) => { const dataset = datasets.data?.find(d => d.dataset_id === datasetId); return dataset ? datasetLabel(dataset) : datasetId }
   const select = (runId: string) => setParams(previous => { const next = new URLSearchParams(previous); next.set('run', runId); return next }, { replace: true })
   return <Paper component="section" aria-labelledby="matlink-results-heading" variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
     <Typography variant="overline" color="primary.main">02 · Studio → MATLAB</Typography>
@@ -58,7 +59,7 @@ export function MatlinkResults({ session, connected, transfers, busy, send }: { 
         <Stack spacing={1.5} sx={{ maxHeight: { xs: 280, lg: 660 }, overflowY: 'auto', p: .25 }}>
         {runs.data?.map(run => <ButtonBase key={run.run_id} onClick={() => select(run.run_id)} aria-pressed={id === run.run_id} sx={{ display: 'block', textAlign: 'left', p: 1.75, border: 1, borderRadius: 1.5, borderColor: id === run.run_id ? 'primary.main' : 'divider', bgcolor: id === run.run_id ? 'action.selected' : 'transparent', '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main' } }}>
           <Typography sx={{ fontWeight: 650, overflowWrap: 'anywhere' }}>{title(run)}</Typography>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ overflowWrap: 'anywhere', my: .75 }}>{datasets.data?.find(d => d.dataset_id === run.dataset_id)?.display_name ?? run.dataset_id}</Typography>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ overflowWrap: 'anywhere', my: .75 }}>{datasetName(run.dataset_id)}</Typography>
           <Stack direction="row" useFlexGap sx={{ gap: .75, flexWrap: 'wrap', alignItems: 'center' }}><StatusChip status={run.status} />
             {transfers.some(x => x.action === 'import_result' && x.payload.run_id === run.run_id && x.status === 'succeeded') && <CheckCircleOutlineIcon fontSize="small" color="success" titleAccess={t('matlink.inMatlab')} />}
           </Stack>

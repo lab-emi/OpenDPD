@@ -877,5 +877,10 @@
   "stopped before the least-squares fit; no usable checkpoint had been saved yet": "stopped before the least-squares fit; no usable checkpoint had been saved yet",
   "stopped before the least-squares solve; no usable checkpoint had been saved yet": "stopped before the least-squares solve; no usable checkpoint had been saved yet",
   "stopped while the test split was being scored": "stopped while the test split was being scored",
-  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best"
+  "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best": "stopped while the test split was being scored; the best checkpoint so far is kept as artifact checkpoint-best",
+  "{condition} · ≤{budget} parameters · seed {seed} · epoch {epoch}/{epochs}": "{condition} · 파라미터 ≤{budget} · 시드 {seed} · 에폭 {epoch}/{epochs}",
+  "{condition} · ≤{budget} parameters · seed {seed} · deterministic fit completed": "{condition} · 파라미터 ≤{budget} · 시드 {seed} · 결정적 피팅 완료",
+  "Frozen PA cascade test: {condition} · ≤{budget} parameters · seed {seed}": "고정 PA 캐스케이드 테스트: {condition} · 파라미터 ≤{budget} · 시드 {seed}",
+  "Verifying frozen PA and training/validation data: {condition}": "고정 PA와 학습/검증 데이터 확인 중: {condition}",
+  "Evaluation complete": "평가 완료"
 }
