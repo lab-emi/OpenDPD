@@ -153,8 +153,6 @@ class Project:
                                  "input_signal_fs=..., bw_main_ch=...) and pass that folder")
             elif os.path.isdir(dataset_path):
                 path_spec = os.path.join(dataset_path, 'spec.json')
-                if not self.dataset_name:
-                    self.add_arg('dataset_name', os.path.basename(dataset_path))
             else:
                 raise UsageError(f"Invalid dataset path, not a dataset folder: {self.dataset_path}")
         elif not self.dataset_name:
@@ -177,6 +175,8 @@ class Project:
             from opendpd.schemas.legacy_spec import validate_spec
             for k, v in validate_spec(spec).items():
                 self.add_arg(k, v)
+        if not self.dataset_name:
+            self.add_arg('dataset_name', os.path.basename(self.dataset_path))
 
     def add_arg(self, key: str, value: Any):
         setattr(self, key, value)
