@@ -41,7 +41,7 @@ dependencies = [
     # depend on it explicitly since we import PIL ourselves.
     "pillow>=13.0.0",
     "tqdm>=4.66.3",
-    "rich>=10.0.0",
+    "rich>=12.0.0",
     # Versioned data contracts (opendpd/schemas) shared by CLI, API and GUI.
     # See docs/architecture/adr/0001-studio-technical-stack.md.
     # Before 2.12 pydantic ignores exclude_if, which gives some configurations another

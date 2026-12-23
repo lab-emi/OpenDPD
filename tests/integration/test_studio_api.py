@@ -283,7 +283,10 @@ def test_cancel_through_api(client, session):
 def test_openapi_is_exportable_and_committed(client):
     schema = client.app.openapi()
     assert "/api/v1/runs/{run_id}/events" in schema["paths"]
+    import pydantic
     from pathlib import Path
+    if tuple(map(int, pydantic.VERSION.split(".")[:2])) < (2, 13):
+        pytest.skip("pydantic 2.12 names the input and output variants of some schemas apart; the document is generated with 2.13 or newer")
     target = Path(__file__).resolve().parents[2] / "docs" / "contracts" / "openapi.json"
     committed = json.loads(target.read_text())
     assert committed == json.loads(json.dumps(schema)), "docs/contracts/openapi.json is stale; run scripts/export_openapi.py"
