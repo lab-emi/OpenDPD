@@ -55,7 +55,8 @@ opendpd adaptation plan card.sealed.json --workspace ws --pa-recipe pa-gru-smoke
 
 The plan fixes the entries, the tasks (`zero_update`, `few_shot` per budget,
 `full_retrain`), the seeds, the profile and the target rule, and is sealed by
-its hash. Every cell's run is keyed by that hash. Use three or more seeds for a
+its hash. A profile, device, recipe or target metric that does not exist is
+refused before the plan is sealed. Every cell's run is keyed by that hash. Use three or more seeds for a
 report whose seed spread means something; the smoke recipes here are for the
 flow, not for numbers.
 

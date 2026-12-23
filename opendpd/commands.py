@@ -678,10 +678,13 @@ def cmd_benchmark(args) -> int:
         if args.benchmark_command == "plan":
             seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else bm.DEFAULT_SEEDS
             plan = bm.make_plan(args.dataset, tier=args.tier, seeds=seeds, profile_id=args.profile, device=args.device,
-                                preprocessing_version=args.version)
+                                preprocessing_version=args.version,
+                                ws=Workspace.open(Path(args.workspace)) if args.workspace else None)
             bm.write_plan(plan, Path(args.out))
             print(f"plan {plan.plan_sha256[:12]} written to {args.out}: {len(plan.entries)} entries x "
                   f"{len(plan.seeds)} seeds, tier {plan.tier}, dataset {plan.dataset.id}")
+            if not args.workspace:
+                print("note: the dataset and its version were not looked up; --workspace does it before the plan is sealed", file=sys.stderr)
             return 0
         if args.benchmark_command == "run":
             plan = bm.load_plan(Path(args.plan))
@@ -729,8 +732,8 @@ def cmd_benchmark(args) -> int:
             print(f"draft baseline written to {args.out}; it blocks nothing until approved_by / approved_on are filled "
                   "by a maintainer")
             return 0
-    except (WorkspaceError, ValidationError, ValueError, KeyError) as err:
-        print(f"error: {err}", file=sys.stderr)
+    except (WorkspaceError, ValidationError, ValueError, KeyError, OSError) as err:
+        print(f"error: {err.args[0] if isinstance(err, KeyError) else err}", file=sys.stderr)
         return 2
     return 2
 
@@ -881,8 +884,8 @@ def cmd_adaptation(args) -> int:
                 for lim in report.limitations:
                     print(f"  - {lim}")
             return 0
-    except (WorkspaceError, ValidationError, ValueError) as err:
-        print(f"error: {err}", file=sys.stderr)
+    except (WorkspaceError, ValidationError, ValueError, KeyError, OSError) as err:
+        print(f"error: {err.args[0] if isinstance(err, KeyError) else err}", file=sys.stderr)
         return 2
     return 2
 
@@ -1207,6 +1210,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--profile", default="legacy-opendpd-v1")
     q.add_argument("--device", default="cpu")
     q.add_argument("--version", default="raw-v1", help="dataset preprocessing version")
+    q.add_argument("--workspace", default=None, help="look the dataset and its version up here before the plan is sealed")
     q.add_argument("--out", required=True)
     q = bm.add_parser("run", help="execute every (entry, seed) of a plan in this process; finished runs are reused")
     q.add_argument("plan")

@@ -120,6 +120,10 @@ def make_plan(ws: Workspace, card: ConditionSet, *, pa_recipe: str, dpd_recipe: 
               seeds: Optional[List[int]] = None, budgets: Optional[List[int]] = None,
               tasks: Optional[List[AdaptationTask]] = None, profile_id: str = "legacy-opendpd-v1",
               device: str = "cpu", target: Optional[TargetRule] = None) -> AdaptationPlan:
+    metrics = [m.name for m in get_profile(profile_id).metrics]
+    ExecutionConfig(device=device)
+    if target is not None and target.metric not in metrics:
+        raise WorkspaceError(f"target metric '{target.metric}' is not in profile '{profile_id}' (it has {', '.join(metrics)})")
     card = seal_card(card)
     audit_card(ws, card)
     entries = [_entry("pa", pa_recipe)]
@@ -128,7 +132,6 @@ def make_plan(ws: Workspace, card: ConditionSet, *, pa_recipe: str, dpd_recipe: 
     plan = AdaptationPlan(condition_set=card, entries=entries, tasks=list(tasks or ALL_TASKS),
                           budgets=list(budgets or [2000]), seeds=list(seeds or [0]), metric_profile_id=profile_id,
                           device=device, target=target)
-    get_profile(profile_id)
     return plan.model_copy(update={"plan_sha256": plan.compute_sha256()})
 
 
