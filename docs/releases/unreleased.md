@@ -47,7 +47,9 @@ This page becomes the release notes when a version number is chosen. It follows 
 - New commands: `opendpd --version`, `opendpd runs list|show|delete` and `opendpd datasets edit|delete`. The [headless guide](../tutorials/headless-cli.md) lists every command and exit code.
 - A mistake in a command is one line with a next step and exit code 2. A traceback now means a defect.
 - The training page shows the speed and the time left. Without CUDA the quick trial is selected first. A stored configuration opens in the form instead of as JSON. The mouse wheel scrolls the page over a plot; Ctrl or Cmd zooms.
-- The Chinese interface translates configuration problems, field names, states and notes.
+- A DPD run whose seed or frame length does not match its PA run says so at the button and takes the values with one click. Compare shows the names of the runs. A page left open after Studio stopped says that Studio does not answer.
+- A queued or running Arena evaluation counts as a running job. The page of a scored measurement shows whether the capture is mock.
+- The Chinese interface translates configuration problems, field names, states, notes, and the reasons why a run stopped or a file was refused.
 
 ## For contributors
 
