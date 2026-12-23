@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import ipaddress
-import json
 import logging
 import re
 import secrets
@@ -440,10 +439,10 @@ class PublicBoundary:
             raw = b""
         try:
             if scope["path"] == '/_gpu/resources' and request.method == 'POST':
-                broker.record_resources(json.loads(raw))
+                broker.record_resources(loads_limited(raw))
                 result = {'ok': True}
             elif scope["path"] == "/_gpu/poll" and request.method == "POST":
-                body = json.loads(raw)
+                body = loads_limited(raw)
                 result = {"job": broker.poll(body["name"], arena_protocol_sha256=body.get("arena_protocol_sha256"))}
             else:
                 if len(path) != 5 or path[2] != "jobs":
@@ -455,9 +454,9 @@ class PublicBoundary:
                     await Response(data, media_type="application/zip")(scope, receive, send)
                     return
                 if path[4] == "update" and request.method == "POST":
-                    result = broker.update(job, json.loads(raw))
+                    result = broker.update(job, loads_limited(raw))
                 elif path[4] == 'checkpoint' and request.method == 'POST':
-                    result = await asyncio.to_thread(broker.checkpoint, job, json.loads(raw))
+                    result = await asyncio.to_thread(broker.checkpoint, job, loads_limited(raw))
                 elif path[4] == "result" and request.method == "POST":
                     code = int(headers.get("x-opendpd-exit", "1"))
                     if code not in {0, 1, 3}:

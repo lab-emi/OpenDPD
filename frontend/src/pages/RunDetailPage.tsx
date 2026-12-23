@@ -53,6 +53,13 @@ const RELATION: Record<LineageRelation, MessageKey> = {
   initialised_from: 'run.lineage.relation.initialised_from',
 }
 
+/** The step of a run that failed, as the worker names it. */
+const STAGE: Partial<Record<string, MessageKey>> = {
+  prepare: 'run.stage.prepare', train: 'run.stage.train', apply: 'run.stage.apply', measure: 'run.stage.measure',
+  evaluate: 'run.stage.evaluate', run: 'run.stage.run', spawn: 'run.stage.spawn', finalize: 'run.stage.finalize',
+}
+const stageName = (stage: string | null | undefined) => { const key = STAGE[stage ?? '']; return key ? t(key) : stage ?? '?' }
+
 const NEXT_STEP: Partial<Record<RunView['status'], MessageKey>> = {
   failed: 'run.next.failed',
   interrupted: 'run.next.interrupted',
@@ -163,7 +170,7 @@ export function RunDetailPage() {
       {r.error && (
         <Alert severity="error" data-testid="run-error">
           <AlertTitle>
-            {t('run.error.stage', { stage: message(r.error.stage ?? '?') })}: {message(r.error.message)}
+            {t('run.error.stage', { stage: stageName(r.error.stage) })}: {message(r.error.message)}
           </AlertTitle>
           {r.error.hint && (
             <Typography variant="body2">
