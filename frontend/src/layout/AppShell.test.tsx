@@ -95,6 +95,15 @@ test('the top bar counts running and stopping runs separately and a run seen in 
   await waitFor(() => expect(screen.getByTestId('now-running')).toHaveTextContent(/^1 running · 1 stopping$/))
 })
 
+test('the top bar does not repeat old counts while Studio does not answer', async () => {
+  mockApi({
+    'GET /api/v1/system/capabilities': () => ({ workspace: '/reset-test', version: 'test' }),
+    'GET /api/v1/runs': () => { throw new TypeError('Failed to fetch') },
+  })
+  renderWithProviders(<Routes><Route element={<AppShell />}><Route path="*" element={<Page />} /></Route></Routes>, { route: '/settings' })
+  await waitFor(() => expect(screen.getByTestId('now-running')).toHaveTextContent('Studio does not answer'))
+})
+
 test.each(['queued', 'running'])('the top bar shows a %s Arena evaluation', async (status) => {
   mockApi({
     'GET /api/v1/system/capabilities': () => ({ workspace: '/reset-test', version: 'test' }),

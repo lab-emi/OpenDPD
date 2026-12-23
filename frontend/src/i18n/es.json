@@ -1993,5 +1993,8 @@
   "form.paMatch.apply": "Usar los valores del modelo PA",
   "form.paMatch.field": "El modelo PA se entrenó con {value}.",
   "form.paRun.choose": "Elija un modelo PA para continuar. El entrenamiento de DPD necesita una ejecución de PA completada sobre el mismo conjunto de datos.",
-  "topbar.arena": "{count} evaluación de Arena"
+  "topbar.arena": "{count} evaluación de Arena",
+  "state.disconnected.local": "Studio no responde; reconectando… Última actualización {time}. Una ejecución continúa solo mientras Studio está en marcha. Si Studio se detuvo, esta ejecución ha terminado: inicie Studio de nuevo y abra la URL que muestra.",
+  "status.lastKnown": "Último estado conocido: {status}",
+  "topbar.unreachable": "Studio no responde"
 }

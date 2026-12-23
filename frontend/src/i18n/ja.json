@@ -1993,5 +1993,8 @@
   "form.paMatch.apply": "PA モデルの値を使用",
   "form.paMatch.field": "PA モデルは {value} で学習されています。",
   "form.paRun.choose": "続けるには PA モデルを選択してください。DPD の学習には、同じデータセットで成功した PA 実行が必要です。",
-  "topbar.arena": "Arena 評価 {count} 件"
+  "topbar.arena": "Arena 評価 {count} 件",
+  "state.disconnected.local": "Studio が応答しません。再接続中… 最終更新 {time}。実行は Studio の動作中にのみ継続します。Studio を停止した場合、この実行も終了しています。Studio を再起動し、表示された URL を開いてください。",
+  "status.lastKnown": "最後の状態: {status}",
+  "topbar.unreachable": "Studio が応答しません"
 }

@@ -1993,5 +1993,8 @@
   "form.paMatch.apply": "Waarden van het PA-model overnemen",
   "form.paMatch.field": "Het PA-model is getraind met {value}.",
   "form.paRun.choose": "Kies een PA-model om verder te gaan. DPD-training vereist een geslaagde PA-uitvoering op dezelfde dataset.",
-  "topbar.arena": "{count} Arena-evaluatie"
+  "topbar.arena": "{count} Arena-evaluatie",
+  "state.disconnected.local": "Studio antwoordt niet; opnieuw verbinden… Laatste update {time}. Een uitvoering gaat alleen door zolang Studio draait. Als Studio is gestopt, is ook deze uitvoering beëindigd: start Studio opnieuw en open de URL die wordt weergegeven.",
+  "status.lastKnown": "Laatst bekend: {status}",
+  "topbar.unreachable": "Studio antwoordt niet"
 }

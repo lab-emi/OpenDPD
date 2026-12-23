@@ -1993,5 +1993,8 @@
   "form.paMatch.apply": "PA 모델의 값 사용",
   "form.paMatch.field": "PA 모델은 {value}(으)로 학습되었습니다.",
   "form.paRun.choose": "계속하려면 PA 모델을 선택하세요. DPD 학습에는 같은 데이터셋에서 성공한 PA 실행이 필요합니다.",
-  "topbar.arena": "Arena 평가 {count}개"
+  "topbar.arena": "Arena 평가 {count}개",
+  "state.disconnected.local": "Studio가 응답하지 않습니다. 다시 연결하는 중… 마지막 업데이트 {time}. 실행은 Studio가 실행 중일 때만 계속됩니다. Studio를 중지했다면 이 실행도 종료되었습니다. Studio를 다시 시작하고 출력된 URL을 여세요.",
+  "status.lastKnown": "마지막 상태: {status}",
+  "topbar.unreachable": "Studio가 응답하지 않습니다"
 }

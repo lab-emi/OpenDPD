@@ -1993,5 +1993,8 @@
   "form.paMatch.apply": "采用 PA 模型的值",
   "form.paMatch.field": "PA 模型训练时使用的值为 {value}。",
   "form.paRun.choose": "请选择一个 PA 模型以继续。DPD 训练需要同一数据集上一次成功的 PA 运行。",
-  "topbar.arena": "{count} 个 Arena 评估"
+  "topbar.arena": "{count} 个 Arena 评估",
+  "state.disconnected.local": "Studio 没有响应，正在重新连接…上次更新 {time}。只有 Studio 在运行时，实验才会继续。如果 Studio 已停止，此运行也已结束：请重新启动 Studio，并打开它打印的 URL。",
+  "status.lastKnown": "最后状态：{status}",
+  "topbar.unreachable": "Studio 没有响应"
 }

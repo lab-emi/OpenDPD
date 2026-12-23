@@ -212,7 +212,11 @@ export function useRunStream(runId: string, enabled: boolean): StreamState & { r
     sourceRef.current = source
     dispatch({ kind: 'connection', connection: 'connecting' })
     source.onopen = () => dispatch({ kind: 'connection', connection: 'live' })
-    source.onerror = () => dispatch({ kind: 'connection', connection: 'disconnected' })
+    source.onerror = () => {
+      dispatch({ kind: 'connection', connection: 'disconnected' })
+      // an EventSource does not say why it failed; this request finds out whether Studio still runs and knows this session
+      void qc.invalidateQueries({ queryKey: keys.run(runId), exact: true })
+    }
     let pending: RunEvent[] = []
     let timer: number | undefined
     const flush = () => {

@@ -27,20 +27,21 @@ export function statusLabel(status: RunStatus): string {
   return t(`status.${status}`)
 }
 
-export function StatusChip({ status, stale = false, size = 'small' }: { status: RunStatus; stale?: boolean; size?: 'small' | 'medium' }) {
+/** `unreachable`: the server does not answer, so the status is the last one it reported. */
+export function StatusChip({ status, stale = false, unreachable = false, size = 'small' }: { status: RunStatus; stale?: boolean; unreachable?: boolean; size?: 'small' | 'medium' }) {
   const { tone, Icon } = STATUS[status]
   const colors = useStudioColors()
   const color = colors.status[tone]
   const chip = (
     <Chip
       size={size}
-      icon={stale ? <WifiOffIcon fontSize="small" aria-hidden /> : <Icon fontSize="small" aria-hidden />}
-      label={statusLabel(status)}
+      icon={stale || unreachable ? <WifiOffIcon fontSize="small" aria-hidden /> : <Icon fontSize="small" aria-hidden />}
+      label={unreachable ? t('status.lastKnown', { status: statusLabel(status) }) : statusLabel(status)}
       data-status={status}
       data-stale={stale ? 'true' : undefined}
       sx={{ color, borderColor: color, fontWeight: 600, '& .MuiChip-icon': { color } }}
       variant="outlined"
     />
   )
-  return stale ? <Tooltip title={t('status.stale')}>{chip}</Tooltip> : chip
+  return stale && !unreachable ? <Tooltip title={t('status.stale')}>{chip}</Tooltip> : chip
 }

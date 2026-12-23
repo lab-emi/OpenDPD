@@ -1993,5 +1993,8 @@
   "form.paMatch.apply": "Usa i valori del modello PA",
   "form.paMatch.field": "Il modello PA è stato addestrato con {value}.",
   "form.paRun.choose": "Scegli un modello PA per continuare. L’addestramento DPD richiede un’esecuzione PA completata sullo stesso dataset.",
-  "topbar.arena": "{count} valutazione Arena"
+  "topbar.arena": "{count} valutazione Arena",
+  "state.disconnected.local": "Studio non risponde; riconnessione… Ultimo aggiornamento {time}. Un’esecuzione prosegue solo finché Studio è attivo. Se Studio è stato arrestato, anche questa esecuzione è terminata: riavvia Studio e apri l’URL mostrato.",
+  "status.lastKnown": "Ultimo stato noto: {status}",
+  "topbar.unreachable": "Studio non risponde"
 }

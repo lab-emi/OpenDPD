@@ -73,11 +73,11 @@ function authorizationHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+/** Without a session every request fails: the hosted workspace is gone, or the local Studio was started again. SessionGate takes over. */
 function expired(response: Response): void {
-  if (WEB_MODE && response.status === 401) {
-    clearWebSession()
-    window.dispatchEvent(new Event('opendpd-session-expired'))
-  }
+  if (response.status !== 401) return
+  if (WEB_MODE) clearWebSession()
+  window.dispatchEvent(new Event('opendpd-session-expired'))
 }
 
 export function setCsrfToken(token: string | null): void {

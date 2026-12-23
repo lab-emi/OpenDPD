@@ -1993,5 +1993,8 @@
   "form.paMatch.apply": "Use the values of the PA model",
   "form.paMatch.field": "The PA model was trained with {value}.",
   "form.paRun.choose": "Choose a PA model to continue. DPD training needs a succeeded PA run on the same dataset.",
-  "topbar.arena": "{count} Arena evaluation"
+  "topbar.arena": "{count} Arena evaluation",
+  "state.disconnected.local": "Studio does not answer; reconnecting… Last update {time}. A run continues only while Studio is running. If Studio was stopped, this run has ended: start Studio again and open the URL that it prints.",
+  "status.lastKnown": "Last known: {status}",
+  "topbar.unreachable": "Studio does not answer"
 }
