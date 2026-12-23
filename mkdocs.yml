@@ -58,14 +58,12 @@ nav:
       - DPD Arena: guides/dpd-arena.md
       - Arena evaluation protocol: protocols/dpd-arena-v6.md
       - Hosted Arena setup: guides/arena-hosted.md
-      - Server load and cleanup: guides/server-load.md
+      - Compute limits and cleanup: guides/server-load.md
       - Headless CLI: tutorials/headless-cli.md
       - Python examples & Colab: examples.md
   - Core workflow:
       - PA and DPD training: training.md
-      - Studio CUDA performance: performance/studio-2.2.1.md
       - Apple silicon: performance/apple-silicon.md
-      - Signal tools validation: performance/studio-2.2.9.md
       - Datasets: datasets.md
       - Visualization: visualization.md
       - Signal-chain PSD plots: guides/signal-chain-spectra.md
@@ -73,6 +71,7 @@ nav:
       - MATLAB toolbox: tutorials/matlab-toolbox.md
   - Research & deployment:
       - Choose a workflow: advanced.md
+      - Compare models across seeds: tutorials/multi-seed.md
       - Research review: guides/research-review.md
       - Benchmark: benchmark/index.md
       - Reproduce published results: reproducing.md
@@ -84,7 +83,9 @@ nav:
       - Deployment export: tutorials/deployment-export.md
       - Leaderboard submission: tutorials/leaderboard-submission.md
   - Project:
-      - What's new: whats-new.md
+      - Release notes and upgrades: releases/2.5.0.md
+      - Platform support: releases/support-matrix.md
+      - Release history: whats-new.md
       - Team and research: about.md
       - Citation: community/citation.md
       - FAQ: faq.md
@@ -142,11 +143,7 @@ exclude_docs: |
 # Auxiliary references remain available through links from the Studio guides.
 # Keep the primary navigation focused on the user workflows above.
 not_in_nav: |
-  performance/studio-2.2.4.md
-  performance/studio-2.2.5.md
-  performance/studio-2.2.6.md
-  performance/studio-2.2.7.md
-  performance/studio-2.2.8.md
+  performance/studio-*.md
   performance/arena-*.md
   performance/pa-identification-comparison.md
   performance/matlab-parity.md

@@ -360,9 +360,9 @@ pre-activation, a 40-bit accumulator, coarser tables), both with a C99 verdict o
 (5,582 samples per package, outputs and states); a production-size package (24 hidden units, 72,448 golden samples) verifies in
 1.3 s (about 18 us per sample); the kernel equals an independent scalar `int64` implementation of the specification on 24
 random sets of formats and weights; the kernel builds with MATLAB Coder and the MEX function reproduces the golden vectors of both packages.
-Seeded faults in the arithmetic, the reader and the entry points were each caught by at least one test (see the 2.4.0 release
-notes for the count). Not checked: other MATLAB releases and operating systems, a `fi` or HDL Coder implementation (none is provided),
-packages whose weights come from a run that was trained longer than the fixtures' one epoch, and any hardware.
+Seeded faults in the arithmetic, the reader and the entry points were each caught by at least one test.
+This comparison was limited to the named platform and one-epoch fixtures. It did not cover longer training, other MATLAB
+releases or operating systems, or hardware. No `fi` or HDL Coder implementation is provided.
 
 ## Measured captures: `opendpd.lab`
 

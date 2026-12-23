@@ -50,9 +50,11 @@ The build checks internal links, anchors and snippet paths. It does not validate
 
 The existing **Docs** workflow builds PRs and publishes the site from `main`. No separate copy or manual edit of generated `site/` files is needed.
 
-## Refresh the Studio screenshot
+## Refresh Studio screenshots
 
 Use the current app with a separate clean workspace, English selected, the light theme active and no private paths, captures or user run names visible. Capture the real Home page after it has loaded, with **Get Started** visible, and replace `pics/studio-home.png`. Keep browser diagnostics and session files out of Git. The README and site will both pick up the same image.
+
+Keep related screenshots consistent. The [signal generator](guides/signal-generator.md), [NR test models](guides/nr-test-models.md), [analyzer](guides/signal-analyzer.md) and [PA library](guides/virtual-pa-library.md) should show the corresponding actions in the released interface. For the [compute budget](guides/server-load.md), use a disposable web session configured like the public deployment. Check that the time and run limits in the image match the text and the API.
 
 ## Update the brand logos
 
@@ -60,10 +62,10 @@ Reuse the transparent SVGs from `frontend/src/assets/`, including their light an
 
 The README's `brand` snippet uses GitHub-compatible `<picture class="brand-logo">` elements, each with a dark `source` and a light fallback `img`. Keep these child tags self-closing. During the site build, `docs/hooks/assets.py` converts them to Material's `#only-light` / `#only-dark` images, so the site's own theme toggle works independently of the system theme. Check both themes and a narrow viewport when changing this section.
 
-## Release 2.2.5 screenshot set
+## Publish a release update
 
-Refresh `pics/studio-home.png`, `studio-signal-generator.png`, `studio-pa-library.png`, `studio-psd-chain.png`, and `studio-ilc.png` from the actual current GUI. Use a disposable synthetic workspace, record exact sample counts and real worker outcomes, and inspect chart legends at desktop and mobile sizes. Current guides link to these shared assets. Older release and performance directories remain historical evidence and are not overwritten as if they represented the new version.
-
-## Release 2.2.6 screenshots
-
-Refresh Home and add `pics/studio-server-load.png` from the current local GUI with a disposable workspace. Server-load readings in this image describe that local machine, not the public VM. Preserve the historical 2.2.5 waveform/ILC screenshots because those views are unchanged. Verify the public top bar at desktop and narrow sizes; keep session tokens and private paths out of screenshots and evidence.
+1. Check the version in `pyproject.toml`, the wheel, `opendpd --version`, the frontend and the MATLAB toolbox. Verify the supported Python range against the package metadata and CI.
+2. Update the install commands in the README, [installation](install.md), the examples and the notebook. Pin notebook downloads to the matching tag. Run the notebook from a fresh kernel without committing its outputs.
+3. Put upgrade instructions in `docs/releases/<version>.md`. Point the primary navigation and user guides at that file. Move the previous release link into [release history](whats-new.md) and update the [support matrix](releases/support-matrix.md) with scoped evidence.
+4. Keep dated reports and previous release URLs intact. The asset hook marks older release pages, review records and Studio performance snapshots as archived and excludes them from site search. Check `site/search/search_index.json` after a strict build. The current release and platform support should both appear.
+5. Check published pages after the Docs workflow deploys. The [homepage and public Studio](architecture/public-studio.md#publish-the-frontend) have their own publication process.

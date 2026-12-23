@@ -17,11 +17,11 @@ See the [Studio walkthrough](tutorials/gui-quickstart.md) for the guided flow. E
 
 The original pipeline can generate plots during training and save figures, animations and an HTML dashboard. These are separate from Studio's live preview controls.
 
-Train the PA first, then enable plotting for DPD:
+In the [installed environment](install.md), train the PA first, then enable plotting for DPD.
 
 ```bash
-python main.py --dataset_name DPA_200MHz --step train_pa --accelerator cpu
-python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --plot --plot_every 10 --gif_duration 10.0
+opendpd-cli --dataset_name DPA_200MHz --step train_pa --accelerator cpu
+opendpd-cli --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --plot --plot_every 10 --gif_duration 10.0
 ```
 
 `--plot_every N` controls **epochs** between saved plot sets. Saving a set every epoch (`N=1`) adds work; a larger interval is useful for long runs. `--gif_duration` sets the animation duration in seconds.
@@ -39,13 +39,26 @@ After training, saved epoch plots are re-rendered with consistent axis limits fo
 
 ![Example DPD training animation](../pics/overview_test.gif)
 
+## Find saved figures
+
+The original pipeline groups plots by dataset and model. The bracketed directory appears only for quantized runs.
+
+| Step | Directory |
+| --- | --- |
+| Train a PA | `plots/<dataset>/train_pa/<PA>/` |
+| Train a DPD | `plots/<dataset>/train_dpd/<PA>/[quantization label/]<DPD>/` |
+| Apply a DPD with plotting enabled | `plots/<dataset>/run_dpd/<PA>/[quantization label/]<DPD>/` |
+| Compare the PA with and without DPD | `plots/<dataset>/compare/<PA>/[quantization label/]<DPD>/` |
+
+Use the returned paths when scripting. The CSV and plot directories use different forms of the PA identifier.
+
 ## Compare without and with DPD
 
 After training and exporting DPD output, generate the comparison figures:
 
 ```bash
-python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu
-python main.py --dataset_name DPA_200MHz --step plot --accelerator cpu
+opendpd-cli --dataset_name DPA_200MHz --step run_dpd --accelerator cpu
+opendpd-cli --dataset_name DPA_200MHz --step plot --accelerator cpu
 ```
 
 The comparison includes PSD, AM/AM, AM/PM, constellation, waveform and a metric summary. A comparison produced through a learned PA model remains simulation evidence.
@@ -58,12 +71,13 @@ import opendpd
 # A matching PA checkpoint must already exist.
 opendpd.train_dpd(dataset_name="DPA_200MHz", n_epochs=100,
                   plot=True, plot_every=10)
-opendpd.run_dpd(dataset_name="DPA_200MHz")
-opendpd.plot_dpd(dataset_name="DPA_200MHz")
+result = opendpd.run_dpd(dataset_name="DPA_200MHz", plot=True)
+comparison = opendpd.plot_dpd(dataset_name="DPA_200MHz")
+print(result["output_path"], comparison["plot_dir"])
 ```
 
 See [training](training.md) for the stage dependencies and [API reference](api.md) for all parameters.
 
-## Studio 2.2.4 signal-chain plots
+## Signal-chain plots in Studio
 
 Studio separates PSD charts at DPD Input (x), DPD Output / PA Input (u), and PA Output (y). PA-only datasets and Virtual PA simulation show input and output charts. Output references and no-DPD baselines share only the output chart. These layouts also apply to saved publication figures and generated reports. See [the illustrated PSD guide](guides/signal-chain-spectra.md). The numerical Welch arrays and all metric definitions remain unchanged.

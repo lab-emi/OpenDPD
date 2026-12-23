@@ -79,8 +79,10 @@ are refused with the reason. The same run always gives the same bytes. In MATLAB
 a stream by default, the other models the way the run was scored; `Execution=` chooses explicitly).
 
 A finished run does not need the accelerator it was trained on. `opendpd evaluate` scores it on the CPU when the
-device is absent, and the result names `cpu` as its device and says so in its limitations; `export-model`,
-`deploy` and the SDK's `apply_waveform` always load the weights on the CPU.
+device is absent. The result names `cpu` and records this fallback in its limitations. `export-model` and
+`deploy` load the weights on the CPU. The SDK's `Job.apply` defaults to CPU. With
+`execution="offline_segmented"` it also accepts an accelerator for supported models. Streaming and
+least-squares application use the CPU. Check the returned metadata for the device and execution mode.
 
 ## 3. Write your own configuration
 
@@ -150,7 +152,7 @@ protocol](../protocols/dataset-doctor.md) for the exact rules.
 
 ## Compare DPD models across seeds
 
-Pick the six model keys that match your study. This example uses a different GRU PA for each of five seeds. The six DPD models at a given seed all use that same PA checkpoint. There are 30 DPD fits and five PA fits. A comparison that holds a single PA fixed across **all** seeds answers a different question.
+Run these commands in a persistent workspace on a machine with CUDA. This example trains a GRU PA at each of five seeds and reuses it across six DPD models at that seed. The 35 jobs run sequentially. See [study design and hosted limits](multi-seed.md) before choosing a training budget.
 
 ```bash
 opendpd datasets import-builtin DPA_200MHz --workspace ./study
@@ -159,11 +161,15 @@ opendpd benchmark run study.json --workspace ./study
 opendpd benchmark report study.json --workspace ./study --out results.json --markdown results.md
 ```
 
-For a pipeline check, use a separate plan with `--tier cpu_regression --device cpu`. Its short training schedule is unsuitable for a paper. For research, review the sealed plan's models, budgets, data splits, metric profile and sample alignment before running. Report individual seeds and the sample standard deviation. These are predictions through PA models. They do not measure a physical amplifier.
+For a short CPU check, use a fresh directory and change the plan options to `--tier cpu_regression --device cpu`. Both tiers accept at least three distinct seeds. Specify the models explicitly to replace the default tier matrix. Check the sealed plan before running it. The plans above use the default `legacy-opendpd-v1` metric profile.
 
-The CLI runs one fit at a time. On a machine with persistent storage, repeat the same `benchmark run` command after an interruption. Completed cells are reused, interrupted cells start a fresh attempt and failures require `--retry-failed`. Check the report for missing seeds and verify that each reported metric has `n = 5` in the JSON aggregate. Only finite values enter the summary. Changing a model or training budget requires a new plan. Never edit a sealed plan in place.
+**Resume.** Repeat the `benchmark run` command with the same plan and workspace. Completed cells are reused. Interrupted or cancelled cells get a fresh attempt. To retry failed fits after resolving the cause, run the command below.
 
-On the public Studio site, use **Experiments** and work one seed at a time. Train a PA, select it for each DPD model, and match the seed and frame length. Use distinct names such as `gru-s3`. Download each result and checkpoint before cleanup. If memory is tight, try a smaller batch in a pilot and hold the chosen batch size constant across the experiment. Check the displayed compute allowance and expiry before starting the next seed. A hosted workspace cannot be resumed after cleanup. The commands above use a separate persistent workspace.
+```bash
+opendpd benchmark run study.json --workspace ./study --retry-failed
+```
+
+If you already exported a report, use fresh filenames for the updated report. Check [seed coverage and sample counts](multi-seed.md#check-the-report) before comparing means. Register a new plan if you change the study design. For temporary sessions on opendpd.com, follow [the Studio steps](multi-seed.md#run-one-seed-in-studio).
 
 ## Look after runs and datasets
 

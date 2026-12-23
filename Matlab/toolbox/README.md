@@ -334,28 +334,18 @@ Install it with `matlab.addons.toolbox.installToolbox`, then select Python
 with `opendpd.setup`. Uninstalling it leaves Python environments and experiment
 workspaces intact.
 
-The tests of `opendpd.generateCode` and of the fixed-point kernel that need MATLAB Coder with a C compiler, or Simulink
-(the MEX and MATLAB System block checks), are skipped, not failed, where those products are missing. The GitHub workflow below installs base
-MATLAB only, so it skips them; they ran on a development machine that has the products (R2026a, Linux).
-
-The **MATLAB toolbox** GitHub workflow runs on pull requests that touch the toolbox,
-SDK, MATLINK or `apply`, and can be started by hand for another MATLAB release. It runs
-the Python SDK tests (including the `apply` parity tests), the MATLAB tests, builds the
-package, then installs it and runs the example in a fresh MATLAB session, on Linux and
-on Windows (Windows reports without blocking until it has been seen to pass). It
-uploads a workflow artifact; it does not publish a release or submit anything to File
-Exchange.
-
 ## Verification status
 
-Current changes should pass their MATLAB, server and frontend checks before
-packaging. Validation records live in `docs/performance/` and `docs/releases/`.
+The [MATLAB toolbox workflow](https://github.com/lab-emi/OpenDPD/blob/main/.github/workflows/matlab-toolbox.yml) runs for PRs targeting `main`. It checks the Python SDK, runs MATLAB tests, builds the toolbox, then installs the package and runs the example in a fresh MATLAB session. It uploads artifacts for review. The [2.5.0 release checks](https://github.com/lab-emi/OpenDPD/actions/runs/51430447786) passed on both platforms with MATLAB R2026a.
 
-MATLAB R2024b, R2025b, R2026b, Windows, macOS and CUDA bridge workflows still need
-release/platform-specific execution. The package declares R2024b as a candidate
-minimum. If a fresh batch MATLAB profile reports that its installation path is
-not accessible, set a writable Add-Ons folder in MATLAB Settings. The installation
-check uses a temporary folder for its own session.
+| Job | Scope |
+| --- | --- |
+| Linux, required | Simulink, Communications, LTE, RF, Signal Processing and DSP System Toolbox checks, including all 115 registered LTE v2 comparisons. Tests that require MATLAB Coder may skip. |
+| Windows, advisory | Base MATLAB, with product-dependent tests skipped when unavailable. The registered LTE comparison runs on Linux. |
+
+The MATLAB Coder MEX checks were exercised separately on a Linux development machine with the necessary license and compiler. For product-specific evidence, see the [performance reports](https://github.com/lab-emi/OpenDPD/tree/main/docs/performance).
+
+R2024b is a candidate minimum. Other MATLAB releases, macOS and CUDA bridge workflows require separate verification. If a fresh batch MATLAB profile reports that its installation path is inaccessible, select a writable Add-Ons folder in MATLAB Settings. The installation check uses a temporary folder for its own session.
 
 MATLAB's [Python interface](https://www.mathworks.com/help/matlab/matlab_external/ways-to-call-python-from-matlab.html)
 and [ToolboxOptions](https://www.mathworks.com/help/matlab/ref/matlab.addons.toolbox.toolboxoptions.html)

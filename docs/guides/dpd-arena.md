@@ -1,7 +1,9 @@
-# DPD Arena in Studio 2.3
+# DPD Arena
 
 Open **DPD Arena** in the navigation. **Rank**, **Submit** and **Rules** share
 one measured-source benchmark: **APA_200MHz_b** (200 MHz, 256-QAM). The result table and all four Pareto plots use this dataset.
+
+For a custom comparison with your own seeds, use a [multi-seed study](../tutorials/multi-seed.md). Arena uses its own fixed protocol. The shared service has [additional admission limits](arena-hosted.md).
 
 Rank compares actual **backbone × parameter configuration** points. The main
 score combines complete-symbol EVM, PA-output ACLR and DPD complexity:

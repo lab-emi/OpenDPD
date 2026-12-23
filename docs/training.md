@@ -15,20 +15,20 @@ A good surrogate result does not establish measured PA performance. For hardware
 
 ## Original CLI: train, apply, plot
 
-Run these commands in order from the repository root after [installation](install.md). This example uses the built-in `DPA_200MHz` dataset on CPU and the original default models:
+After [installation](install.md), activate the Python environment and run these commands from a new working directory. They use the built-in `DPA_200MHz` dataset on CPU and the original CLI defaults.
 
 ```bash
-python main.py --dataset_name DPA_200MHz --step train_pa --accelerator cpu
-python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu
-python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu
-python main.py --dataset_name DPA_200MHz --step plot --accelerator cpu
+opendpd-cli --dataset_name DPA_200MHz --step train_pa --accelerator cpu
+opendpd-cli --dataset_name DPA_200MHz --step train_dpd --accelerator cpu
+opendpd-cli --dataset_name DPA_200MHz --step run_dpd --accelerator cpu
+opendpd-cli --dataset_name DPA_200MHz --step plot --accelerator cpu
 ```
 
-For an installed core package, substitute `opendpd-cli` for `python main.py`. Without `--accelerator` the pipeline takes CUDA if present, else the Apple GPU for the models it does not slow down, else the CPU, and prints its choice. A device you name but do not have is refused before any folder is created. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
+In a source checkout, `python main.py` accepts the same options as `opendpd-cli`. Without `--accelerator` the pipeline takes CUDA if present, else the Apple GPU for the models it does not slow down, else the CPU, and prints its choice. A device you name but do not have is refused before any folder is created. The defaults are research runs; use the workspace CLI's smoke recipes for a shorter first check.
 
-The original pipeline writes checkpoints under `save/`, logs under `log/` and the predistorted I/Q signal to `dpd_out/<dataset>/<PA model>/[quantization label/]<DPD model>.csv`. Versions up to 2.4.3 wrote `dpd_out/[quantization label/]<DPD model>.csv`, so another dataset or PA replaced the file. The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
+The original pipeline writes checkpoints under `save/`, logs under `log/` and the predistorted I/Q signal to `dpd_out/<dataset>/<PA model>/[quantization label/]<DPD model>.csv`. When using Python, read `opendpd.run_dpd()["output_path"]`. For scripts that expect an earlier directory layout, see [upgrade notes](releases/2.5.0.md#read-before-upgrading). The workspace service runs this same pipeline inside each run directory and records the resolved configuration and provenance. See the [CLI artifact table](tutorials/headless-cli.md#2-run-a-reference-recipe).
 
-When changing a model, keep the PA checkpoint, dataset, seed and framing settings consistent between stages. Studio and `opendpd run` validate these references for you. Query `opendpd models` for the current registry and `opendpd recipes` for preset experiments; the [model guide](tutorials/adding-a-model.md) explains how backbones are registered.
+When changing a model, keep the PA checkpoint, dataset, seed and framing settings consistent between stages. Studio and `opendpd run` validate these references. Shared parameters such as `thx`, `thh` and `num_dvr_units` must agree when both models use them. For a comparison, keep the same PA within each seed group and follow the [multi-seed guide](tutorials/multi-seed.md). Query `opendpd models` for the current registry and `opendpd recipes` for preset experiments; the [model guide](tutorials/adding-a-model.md) explains how backbones are registered.
 
 ### Your own data and option limits
 
@@ -61,15 +61,15 @@ for comparisons under a shared budget and reference.
 Quantization-aware training fine-tunes a compatible DPD model with fixed-point weight and activation constraints. First train the **float model of the same quantization-capable backbone**:
 
 ```bash
-python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --DPD_backbone qgru
+opendpd-cli --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --DPD_backbone qgru
 ```
 
 Then set `FLOAT_CHECKPOINT` to that run's actual `DPD_*_M_QGRU_*.pt` checkpoint under `save/`. The following is a shell template; replace the path before running it:
 
 ```bash
 FLOAT_CHECKPOINT="/path/to/float-qgru-checkpoint.pt"
-python main.py --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --DPD_backbone qgru --quant --n_bits_w 16 --n_bits_a 16 --pretrained_model "$FLOAT_CHECKPOINT" --quant_dir_label w16a16
-python main.py --dataset_name DPA_200MHz --step run_dpd --accelerator cpu --DPD_backbone qgru --quant --n_bits_w 16 --n_bits_a 16 --quant_dir_label w16a16
+opendpd-cli --dataset_name DPA_200MHz --step train_dpd --accelerator cpu --DPD_backbone qgru --quant --n_bits_w 16 --n_bits_a 16 --pretrained_model "$FLOAT_CHECKPOINT" --quant_dir_label w16a16
+opendpd-cli --dataset_name DPA_200MHz --step run_dpd --accelerator cpu --DPD_backbone qgru --quant --n_bits_w 16 --n_bits_a 16 --quant_dir_label w16a16
 ```
 
 If the quantized model cannot be built, for example because the float checkpoint is missing or the backbone has no layer that can be quantized (`gmp`, `tcn`), the command stops; it does not continue with a float model. `--quant` converts linear and GRU layers only; a warning states how many parameters stay in floating point, which is most of `lstm`, `vdlstm` and `mcldnn` and the small input filter of the `tres_` models. `--quant` applies to the DPD only. Keep the backbone, bit widths and label consistent when applying the quantized checkpoint. For paper-specific settings use the [reproduction scripts](reproducing.md); for a checked fixed-point C99 package see [deployment export](tutorials/deployment-export.md).
@@ -79,15 +79,15 @@ If the quantized model cannot be built, for example because the float checkpoint
 Studio shows live task metrics, signal comparisons and worker output; see [visualization](visualization.md). In the original CLI, Rich tables display run information and train/validation/test metrics. Set their precision with `--log_precision`:
 
 ```bash
-python main.py --dataset_name DPA_200MHz --step train_pa --log_precision 4
+opendpd-cli --dataset_name DPA_200MHz --step train_pa --log_precision 4
 ```
 
 Python users can call `train_pa`, `train_dpd`, `run_dpd` and `plot_dpd`; see the [examples](examples.md) and [API reference](api.md).
 
-## Starting in Studio 2.2.4
+## From a generated input to a paired dataset
 
 A [generated signal](guides/signal-generator.md) is a **PA Input Dataset**, not a training pair. Use the [Virtual PA Library](guides/virtual-pa-library.md) to explicitly synthesize y, or supply measured input/output pairs. The Virtual PA is the mathematical simulation device; PA Model Training subsequently learns a separate surrogate from its dataset. PA and DPD each combine Training and Testing tabs. Live DPD previews include x, u and PA(u) from the same bounded validation forward pass, with [separate PSD panels](guides/signal-chain-spectra.md).
 
 ## ILC linearization reference
 
-Studio 2.2.5 adds `dpd-ilc-ila-v1` (`ilc_dpd`): bounded gain-inverse waveform learning through a trained PA surrogate, followed by a training-only ILA memory-polynomial fit. PA and DPD pages expose this workflow, including conservative default hyperparameters and a separate Ideal test-waveform reference. See [ILC and ILA DPD](guides/ilc-dpd.md) for equations, convergence, artifacts and evidence limits.
+The `dpd-ilc-ila-v1` recipe (`ilc_dpd`) uses bounded gain-inverse waveform learning through a trained PA surrogate, followed by a training-only ILA memory-polynomial fit. PA and DPD pages expose this workflow, including conservative default hyperparameters and a separate Ideal test-waveform reference. See [ILC and ILA DPD](guides/ilc-dpd.md) for equations, convergence, artifacts and evidence limits.

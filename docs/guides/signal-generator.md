@@ -1,7 +1,7 @@
 # Studio Signal Generator
 
 Open **Signal Generator** in the sidebar, or choose **Get Started → Signal Generator**.
-The sidebar expands to **Generate** and **Preview** while Signal Generator is open. Generate is the default page. The first visit selects a private NR standard test model (NR-FR1-TM1.1, FDD, one 30 kHz carrier of 20 MHz). Generation starts only when requested. The **5G NR**, **Wi-Fi 6**, **Wi-Fi 7**, and **Custom** families share the **Signal setup** form. **Jeffrey’s Test Signals** loads published PA benchmark inputs.
+The sidebar expands to **Generate** and **Preview** while Signal Generator is open. Generate is the default page. The first visit selects an NR standard test model (NR-FR1-TM1.1, FDD, one 30 kHz carrier of 20 MHz). Generation starts only when requested. The **5G NR**, **Wi-Fi 6**, **Wi-Fi 7**, and **Custom** families share the **Signal setup** form. **Jeffrey’s Test Signals** loads published PA benchmark inputs.
 
 **5G NR** opens on **Standard 5G NR test model** (3GPP TS 38.141-1, clause 4.9.2). Choose one of the eleven NR FR1 test models and set the duplex mode, carriers, bandwidths and the other parameters of the model that the standard leaves open and that a baseband stimulus can express; the [NR standard test models guide](nr-test-models.md) lists the parameters, what the standard fixes and [what Studio cannot set](nr-test-models.md#what-you-cannot-set). The text that the server writes for test models (descriptions, the table of fixed parameters, validation messages, warnings and notes) is English only in every interface language. The generic preset **matrix** of earlier releases is behind **Generic numerology matrix…** below the panel: select one or more compact cells, where bandwidth runs horizontally, QAM vertically, and each group has a different OFDMA channel count; its numerology buttons switch FR1/FR2 and subcarrier spacing. Wi-Fi 6 and Wi-Fi 7 show the matrix directly. Test models and matrix presets share one selection of up to 16 signals. The signal that the page opens with leaves the selection when you open another family card before choosing anything; signals you chose stay. **Generate & preview** needs at least one selected signal of the open card. Selected chips let you edit or preview each signal. Sample count, duration and the optional default filter apply to the highlighted matrix preset; a test model sets its own length (capture length and oversampling are in its panel). Press **Generate & preview** once for the whole selection.
 
@@ -167,23 +167,23 @@ verify that one session cannot access another session's generated signals or dat
 
 `scripts/verify_signal_generator.mjs` exercises a real local browser at three viewports (1366×768, 1920×1080 and 390×844). Each run generates three heterogeneous captures in one batch, one from each way a signal enters the selection: the default NR test model (shortened to two subframes), a preset of the generic numerology matrix and a Wi-Fi 7 preset. It then checks formula highlighting, one Virtual PA simulation, automatic dataset navigation, CSV/ZIP downloads, per-capture visualization and the restored selection. A bootstrap token opens exactly one browser session and every viewport is a new browser context, so `OPENDPD_BOOTSTRAP_TOKEN` takes one token per viewport, three comma-separated tokens (`token1,token2,token3`). Integration tests replay both captures through the exported Python script for all nine Virtual PA families and check tenant isolation, resource limits, rollback and real CPU training. These are software/numerical checks, not physical RF or full standards-conformance evidence.
 
-## Studio 2.2.11 preview
+## Inspect the generated input
 
-![PA input waveform and its independent PSD](../../pics/studio-signal-generator.png)
+![Preview of a published 16-QAM input waveform](../../pics/studio-signal-generator.png)
 
-The screenshot was taken with Studio 2.2.11 and shows the preset matrix, which since 2.4.1 is no longer the first view of the 5G NR tab.
+This example uses **Jeffrey’s Test Signals** and a 16-QAM waveform at 10 MBd. The input has 40,000 samples at 40 MS/s. Use **Open in Signal Analyzer** to inspect the signal or **Choose Virtual PA** to simulate the response.
 
 The PSD here is labelled **PA Input**. It contains only the generated x signal; PA output appears after explicit simulation in PA Library. See [signal-chain spectra](signal-chain-spectra.md).
 
-## Explicit generation and shared channels (2.2.5)
+## Explicit generation and shared channels
 
-Opening the generator no longer creates a saved default waveform. Choose a preset and click **Generate & preview**. Generated sources remain PA Input Datasets until explicitly paired with an output.
+Choose a preset and click **Generate & preview**. Generated sources remain PA Input Datasets until explicitly paired with an output.
 
 **Use the same settings for all channels** is checked by default for equal allocations. One set of subcarrier-count, modulation and power fields then controls every channel; a newly added channel inherits it. Uncheck to edit those parameters independently. Importing unequal channel settings keeps them independent. Re-enabling sharing applies channel 1's settings to every channel. The number of channels remains visible. FFT timing, cyclic prefix and the global pilot-bin allocation share the OFDM grid.
 
 Configuration JSON records the sharing choice together with every channel's resolved settings. Generated CSV/metadata downloads and the next-step PA Library button are above advanced parameters.
 
-## Repeatable payloads and envelope controls (2.2.9)
+## Repeatable payloads and envelope controls
 
 Choose seeded random bits, PRBS9/PRBS15 with all-ones initial state, or an editable repeating bit sequence of up to 4,096 digits. Bits are grouped most-significant first into Gray-labeled QAM/PSK symbols. Payload and generic pilot sequences are distinct. One seed does not specify a protocol packet or a coded transport block.
 
@@ -191,12 +191,8 @@ Custom choices add 8-PSK (editable to 2/4/8/16/32-PSK), binary continuous-phase 
 
 Burst envelopes repeat on/idle intervals with optional raised-cosine ramps. The underlying payload remains continuous. RMS is normalized before gating, so idle samples reduce the measured mean power; DC offsets and noise are added after gating. Constant phase rotation and independent Gaussian phase jitter precede IQ mismatch. Phase jitter is not a frequency-dependent oscillator noise mask.
 
-RRC **span** denotes the total span: `span × samples_per_symbol + 1` taps. This corrects the previous half-span interpretation. Source identities include the generator, modulation and preset implementations, so regeneration produces a new record. Existing saved waveforms remain readable.
+RRC **span** denotes the total span: `span × samples_per_symbol + 1` taps. Source identities include the generator, modulation and preset implementations, so regeneration produces a new record. Existing saved waveforms remain readable.
 
 **EVM trends** shows errors by OFDM symbol and data subcarrier from at most 16 complete symbols. It uses the exact known transmitted grid without phase/gain fitting; these diagnostic values are not conformance measurements.
 
 **Open in Signal Analyzer** sends the saved input directly to the [analysis workspace](signal-analyzer.md) for configurable PSD, spectrogram, amplitude statistics, eyes, aligned reference errors and report exports.
-
-![Custom signal controls](../../pics/studio-signal-generator-custom.png)
-
-![Selecting a subdataset and downloading its CSV or the complete collection](../../pics/studio-dataset-presets.png)

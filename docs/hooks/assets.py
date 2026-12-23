@@ -7,6 +7,7 @@ repository-relative paths so their Markdown also works directly on GitHub.
 from __future__ import annotations
 
 import re
+import tomllib
 from copy import deepcopy
 from pathlib import Path
 from xml.etree import ElementTree
@@ -14,6 +15,9 @@ from xml.etree import ElementTree
 from mkdocs.structure.files import File, Files
 
 ROOT = Path(__file__).resolve().parents[2]
+with (ROOT / "pyproject.toml").open("rb") as metadata:
+    VERSION = tomllib.load(metadata)["project"]["version"]
+
 ASSET_DIRS = ["pics"]
 ASSET_FILES = [
     "frontend/src/assets/opendpd-studio-logo.svg",
@@ -41,8 +45,21 @@ def _theme_logo(match):
 
 
 def on_page_markdown(markdown, page, **kwargs):
-    """Drop only the extra hop out of docs/ in Markdown links to root pics/."""
-    depth = page.file.src_uri.count("/")
+    """Mark dated reports for readers and resolve pictures shared with GitHub."""
+    path = page.file.src_uri
+    depth = path.count("/")
+    archive = path.startswith(("reviews/", "performance/studio-")) or (
+        path.startswith("releases/") and path not in {f"releases/{VERSION}.md", "releases/support-matrix.md"}
+    )
+    if archive:
+        page.meta["search"] = {**(page.meta.get("search") or {}), "exclude": True}
+        home = "../" * depth + "index.md"
+        markdown = (
+            '!!! note "Archived document"\n'
+            f"    This page records an earlier release or review. See the [current guide]({home}) "
+            "for installation, service limits and supported workflows.\n\n" + markdown
+        )
+
     repo_prefix = "../" * (depth + 1) + "pics/"
     site_prefix = "../" * depth + "pics/"
     return re.sub(r"(?<=\]\()" + re.escape(repo_prefix), site_prefix, markdown)

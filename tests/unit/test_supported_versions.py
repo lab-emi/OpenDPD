@@ -48,8 +48,18 @@ def test_exported_simulator_asks_for_versions_the_package_supports():
 
 
 def test_install_commands_name_this_release():
-    for path in ("README.md", "docs/install.md"):
+    for path in ("README.md", "docs/install.md", "Matlab/toolbox/README.md", "Matlab/toolbox/docs/index.md"):
         assert set(re.findall(r'"opendpd==([\d.]+)"', text(path))) == {PROJECT["version"]}, path
+
+
+def test_tutorial_and_release_navigation_follow_the_package():
+    version = PROJECT["version"]
+    cells = json.loads(text("examples/OpenDPD_Tutorial.ipynb"))["cells"]
+    code = "\n".join("".join(cell["source"]) for cell in cells if cell["cell_type"] == "code")
+    assert set(re.findall(r'"opendpd==([\d.]+)"', code)) == {version}
+    assert f"OpenDPD/v{version}/examples/single_csv_format_example.csv" in code
+    assert f"releases/{version}.md" in text("mkdocs.yml")
+    assert (ROOT / "docs" / "releases" / f"{version}.md").is_file()
 
 
 def test_frontend_states_the_node_version_and_the_lock_file_repeats_it():

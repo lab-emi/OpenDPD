@@ -1,6 +1,6 @@
 # Installation
 
-[Use the hosted Studio](https://opendpd.com/studio/) without installation, or run OpenDPD **2.5.0** locally. It needs Python 3.11 or newer: Python 3.12 is the recommended starting point, and the compute suite covers 3.11–3.15.
+[Use the hosted Studio](https://opendpd.com/studio/) without installation, or run OpenDPD **2.5.0** locally. Use Python 3.11–3.15. The examples below use 3.12. See the [support matrix](releases/support-matrix.md) for what was tested on your platform.
 
 ## Install uv
 
@@ -27,11 +27,28 @@ mkdir opendpd-lab
 cd opendpd-lab
 uv venv --python 3.12
 uv pip install --python .venv "opendpd==2.5.0" --torch-backend=auto
+uv run --no-project --python .venv opendpd --version
 uv run --no-project --python .venv opendpd doctor
 uv run --no-project --python .venv opendpd gui
 ```
 
-The package installs PyTorch, the API server, the prebuilt Studio frontend, and pywebview. The old `[gui]` and `[desktop]` extras remain compatible aliases. A released wheel does not require Node.js. Local datasets and runs persist in `~/opendpd-workspace`; change this with `opendpd gui --workspace PATH`.
+The package installs PyTorch, the API server, the prebuilt Studio frontend, and pywebview. No GUI extra or Node.js build is required for the wheel. Local datasets and runs persist in `~/opendpd-workspace`; change this with `opendpd gui --workspace PATH`.
+
+## Upgrade an existing environment
+
+Stop local Studio and any SDK or MATLINK services before replacing packages. Keep a copy of the workspace if you need to open it again with an older release. New DPD results include an output-power field that older readers reject. See [upgrade notes](releases/2.5.0.md#read-before-upgrading) for changed export paths, accelerator selection and model defaults.
+
+For a supported Python environment, run these commands from its project folder.
+
+```sh
+uv pip install --python .venv --upgrade "opendpd==2.5.0" --torch-backend=auto
+uv run --no-project --python .venv opendpd --version
+uv run --no-project --python .venv opendpd doctor
+```
+
+Expect `opendpd 2.5.0`. If your environment uses an earlier Python, create a separate environment using the [fresh installation steps](#create-your-project-environment). MATLAB users should install the [matching toolbox](tutorials/matlab-toolbox.md) and point it at this interpreter.
+
+The remaining guides use `opendpd` directly. Activate the environment with `source .venv/bin/activate` on macOS or Linux, or `.\.venv\Scripts\Activate.ps1` in PowerShell. You can also keep using the `uv run --no-project --python .venv` prefix.
 
 ## Platform and accelerator selection
 
@@ -42,7 +59,7 @@ The package installs PyTorch, the API server, the prebuilt Studio frontend, and 
 | Linux | pywebview installs Qt, PyQt6 and Qt WebEngine | uv selects a compatible detected GPU backend; Studio supports CUDA/ROCm through `cuda`, otherwise CPU |
 | Windows | pywebview installs pythonnet and uses WebView2 | uv selects CUDA with a compatible NVIDIA driver, otherwise CPU |
 
-`--torch-backend=auto` is uv's hardware-aware installation option; it is not a pip feature. See [uv's PyTorch guide](https://docs.astral.sh/uv/guides/integration/pytorch/) and the [PyTorch installation selector](https://pytorch.org/get-started/locally/). A Python package cannot install an operating-system GPU driver, manufacture accelerator support on incompatible hardware, or guarantee every model supports every device. Intel XPU is not an OpenDPD execution target. `opendpd doctor` and Studio's device selector report what is actually available.
+`--torch-backend=auto` is uv's hardware-aware installation option; it is not a pip feature. See [uv's PyTorch guide](https://docs.astral.sh/uv/guides/integration/pytorch/) and the [PyTorch installation selector](https://pytorch.org/get-started/locally/). Install a compatible GPU driver separately. OpenDPD chooses a device that suits both the PA and DPD model. Streaming inference and least-squares fitting use the CPU. Intel XPU is not an OpenDPD execution target. `opendpd doctor` and Studio's device selector report what is actually available.
 
 If PyTorch was already installed with an unsuitable backend, repair only that environment:
 
@@ -56,7 +73,7 @@ Linux still needs a graphical session and the system libraries Qt uses (typicall
 
 DeltaGRU uses fused Triton kernels for supported NVIDIA CUDA configurations. Triton needs a C compiler and development headers for the Python interpreter in use. On Ubuntu with the distribution's default Python, install them with `sudo apt-get install gcc python3-dev`; for another Python version, use matching development headers.
 
-Starting in 2.2.12, a missing C compiler produces one warning per layer and training continues with PyTorch on the same device. To choose the PyTorch path explicitly, set `OPENDPD_DISABLE_TRITON_DELTAGRU=1` before launching Studio or the CLI. Other compiler, driver and CUDA failures still report their underlying error.
+A missing C compiler produces one warning per layer and training continues with PyTorch on the same device. To choose the PyTorch path explicitly, set `OPENDPD_DISABLE_TRITON_DELTAGRU=1` before launching Studio or the CLI. Other compiler, driver and CUDA failures still report their underlying error.
 
 ## SSH or another computer
 
@@ -68,7 +85,7 @@ ssh -N -L 8765:127.0.0.1:8765 USER@SERVER
 
 Replace `USER@SERVER` with your server login. Keep both this tunnel and the terminal running `opendpd gui --no-browser --port 8765` open. Open the **bootstrap URL printed by that running server** in the Mac browser. If Studio chose a different port, use that port on both sides of `-L`. You may choose another local port if 8765 is occupied; then change only the browser URL's port to match it. Do not publish the bootstrap token.
 
-A browser-open failure is nonfatal: Studio continues serving its URL. The launcher now explains local addresses and prints forwarding guidance when SSH is detected. Its loopback health checks bypass system HTTP proxies. The service stays bound to loopback; opening it on a LAN is unnecessary.
+A browser-open failure is nonfatal: Studio continues serving its URL. The launcher prints forwarding guidance when it detects SSH. Its loopback health checks bypass system HTTP proxies. The service stays bound to loopback; opening it on a LAN is unnecessary.
 
 ## Troubleshooting connection refused
 

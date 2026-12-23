@@ -4,7 +4,9 @@ Hosted Arena submissions use the existing private GPU broker and its pinned,
 isolated worker image. They share FIFO scheduling, the global compute semaphore,
 session/IP/service run budgets, and workspace expiry with ordinary Studio jobs.
 An Arena evaluation trains a backbone at up to four parameter budgets, so it has
-a **7-day wall-clock guard**; ordinary Studio jobs retain their 30-minute limit.
+a **7-day wall-clock guard**. A public session still ends at its inactivity or
+scheduled cleanup deadline, even during evaluation. See [ordinary job limits](server-load.md#check-your-allowance)
+for hosted training and inference.
 This operational allowance does not change the frozen 240 complete epochs and
 94,320 optimizer updates per seed and configuration on APA_200MHz_b, the data,
 seeds, validation policy, or scoring gates. The API VM does not run Arena training.
@@ -46,7 +48,13 @@ trains up to four models per unit and can occupy the shared worker for up to
 the 7-day guard. Operators who enable hosted submissions should size
 `runs_per_session`, `runs_per_ip` and `runs_per_day` with that in mind. A
 request for a stale protocol or an unknown backbone is refused before any
-budget is charged. Both ordinary runs and
+budget is charged.
+
+With flexible runs enabled, the 36-submission allowance extends ordinary
+experiments only. Arena admission still checks the original eight-unit workspace
+ceiling against ordinary submissions plus Arena units already spent. An Arena
+entry can therefore be refused even if the Experiments banner shows runs left.
+Arena units also reduce the number of ordinary submissions available. Both ordinary runs and
 Arena entries count toward the same pending-job limits; opening another session
 does not reset the IP or service budget.
 
