@@ -210,6 +210,16 @@ def test_unsupported_calls_stay_with_pytorch(monkeypatch, change):
     assert not calls
 
 
+def test_a_batch_too_large_for_one_step_of_a_deeper_layer_stays_with_pytorch(monkeypatch):
+    """The input of a second layer is as wide as the layer, so one step of it can cost more than one of the first."""
+    net = adapt(torch.nn.GRU(1, 40, 2, batch_first=True).to("mps"), "mps")
+    monkeypatch.setattr(metal_gru, "MAX_DISPATCH_US", 1.01 * metal_gru.step_us(3, 1, 40, backward=True))
+    calls = fused_calls(monkeypatch)
+    out = net(torch.randn(3, 5, 1, device="mps"))[0]
+    out.sum().backward()
+    assert torch.isfinite(out).all() and not calls
+
+
 def test_second_order_gradients_are_refused_instead_of_wrong():
     net = adapt(torch.nn.GRU(3, 4, batch_first=True).to("mps"), "mps")
     x = torch.randn(1, 5, 3, device="mps", requires_grad=True)
