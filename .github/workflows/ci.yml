@@ -262,16 +262,35 @@ jobs:
           test "${pkg_version}" = "${wheel_version}"
 
       - name: Exercise the release artifact upload
+        id: distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-distribution-roundtrip
+          if-no-files-found: error
           path: dist/
           retention-days: 1
 
+      # A rerun may have older artifacts with the same name. Require this build's ID.
+      - name: Verify the distribution artifact ID
+        env:
+          ARTIFACT_ID: ${{ steps.distribution.outputs.artifact-id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
+      # An artifact can be missing from the listing for a moment after its upload: a failed download is tried once more.
       - name: Exercise the release artifact download
+        id: download
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ci-distribution-roundtrip
+          artifact-ids: ${{ steps.distribution.outputs.artifact-id }}
+          path: .ci-distribution-roundtrip/
+      - name: Wait before the second download
+        if: steps.download.outcome == 'failure'
+        run: rm -rf .ci-distribution-roundtrip/ && sleep 45
+      - name: Exercise the release artifact download (second attempt)
+        if: steps.download.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.distribution.outputs.artifact-id }}
           path: .ci-distribution-roundtrip/
 
       - name: Artifact transfer preserves every distribution byte

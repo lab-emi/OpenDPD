@@ -86,7 +86,7 @@ jobs:
           python scripts/build_matlab_docs.py --check
           python -m pytest tests/unit/test_metrics_ofdm_v2.py tests/unit/test_sdk_iq.py tests/unit/test_sdk_metrics.py tests/unit/test_model_export.py tests/unit/test_matlab_toolbox_metadata.py tests/unit/test_fixed_point_package.py tests/unit/test_studio_navigation.py tests/unit/test_matlink.py tests/integration/test_matlink_api.py tests/integration/test_matlink_sdk.py tests/integration/test_sdk_matlab.py tests/integration/test_sdk_fit.py tests/integration/test_apply_parity.py -q
           python -c 'import os, sys; open(os.environ["GITHUB_ENV"], "a").write("OPENDPD_MATLAB_PYTHON=" + sys.executable + "\n")'
-      - uses: matlab-actions/setup-matlab@561cd5a9cb2e0fad85552fa38f63101ac36c8e17 # v3
+      - uses: matlab-actions/setup-matlab@31e8a613854930ab264642ff7484d4461689f95c # v3
         with:
           release: ${{ inputs.release || 'R2026a' }}
           products: ${{ matrix.products }}
@@ -100,7 +100,7 @@ jobs:
           python scripts/matlab_parity_v2.py --work "$RUNNER_TEMP/lte-parity-v2" --prepare-only
       - name: Measure registered LTE signals with MATLAB
         if: matrix.experimental == false
-        uses: matlab-actions/run-command@3a38b0a384acc7d5809d8ba153596caa17e91ae8 # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         env:
           MATLAB_PREFDIR: ${{ runner.temp }}/lte-parity-v2-prefs
         with:
@@ -128,11 +128,11 @@ jobs:
             ${{ runner.temp }}/lte-parity-v2/matlab.log
           if-no-files-found: error
       - name: Run MATLAB tests and build toolbox
-        uses: matlab-actions/run-command@3a38b0a384acc7d5809d8ba153596caa17e91ae8 # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         with:
           command: cd(fullfile('Matlab','toolbox')); buildtool package
       - name: Install package and run example in a fresh MATLAB session
-        uses: matlab-actions/run-command@3a38b0a384acc7d5809d8ba153596caa17e91ae8 # v3
+        uses: matlab-actions/run-command@6ae2bf9f18a9a17cac2dea4f3b7c57b15ab36fde # v3
         with:
           command: >-
             packages = dir(fullfile(pwd,'Matlab','toolbox','dist','*.mltbx'));
