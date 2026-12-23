@@ -92,11 +92,13 @@ def build_namespace(resolved: ResolvedExperimentConfig, *, dataset_dir: Path,
     ns.cuda_graph_training = e.cuda_graph_training
 
     role = "pa" if resolved.task in (TaskType.train_pa, TaskType.evaluate_pa) else "dpd"
-    _apply_model(ns, resolved.model.key, resolved.model.parameters, role)
     if role == "dpd":
         assert resolved.pa_reference is not None and resolved.pa_reference.model is not None
         pa = resolved.pa_reference.model
-        _apply_model(ns, pa.key, pa.parameters, "pa", skip_shared=True)
+        # Preserve PA-only options. Resolution rejects conflicting values for
+        # parameters the legacy trainer shares between both networks.
+        _apply_model(ns, pa.key, pa.parameters, "pa")
+    _apply_model(ns, resolved.model.key, resolved.model.parameters, role)
 
     q = resolved.quantization
     if q is not None and q.enabled:
@@ -107,16 +109,13 @@ def build_namespace(resolved: ResolvedExperimentConfig, *, dataset_dir: Path,
     return ns
 
 
-def _apply_model(ns: argparse.Namespace, key: str, parameters: Dict, role: str, skip_shared: bool = False) -> None:
+def _apply_model(ns: argparse.Namespace, key: str, parameters: Dict, role: str) -> None:
     model = get_model(key)
     setattr(ns, "PA_backbone" if role == "pa" else "DPD_backbone", model.legacy_backbone)
     for spec in model.params:
         target = spec.legacy_arg.get(role)
         if target is None:
             continue
-        shared = spec.legacy_arg.get("pa") == spec.legacy_arg.get("dpd")
-        if skip_shared and shared:
-            continue   # thx/thh/num_dvr_units are global in the legacy parser; the primary model wins
         setattr(ns, target, parameters.get(spec.name, spec.default))
 
 

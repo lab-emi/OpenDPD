@@ -116,6 +116,9 @@ def resolve_device(key: str, device: str, execution: str) -> str:
             raise InferenceError("unsupported_device", f"streaming_stateful runs on the CPU only, not on {device}; "
                                  "use execution='offline_segmented' to compute there")
         return "cpu"
+    if key in {"mp_ls", "gmp_ls"}:
+        # The polynomial module computes the entire prediction in NumPy.
+        return "cpu"
     if device == "auto":
         return recommended_device([key])
     if not device_available(device):
@@ -188,6 +191,7 @@ def apply_waveform(ws: Workspace, run_id: str, x: Any, *, execution: str = OFFLI
             streams = ", ".join(sorted(m.weights_from for m in streaming_variants()))
             raise InferenceError("no_streaming_variant", f"'{key}' has no registered streaming variant (models with one: "
                                  f"{streams}); use execution='offline_segmented', which is how the run was scored")
+    requested_device = device
     device = resolve_device(key, device, execution)
     artifact = _checkpoint(ws, run_id)
     result = load_result(ws, run_id)
@@ -228,6 +232,9 @@ def apply_waveform(ws: Workspace, run_id: str, x: Any, *, execution: str = OFFLI
         input_scaling="as supplied; use the training dataset's preprocessing and sample rate",
         output_role="predistorted_pa_input" if run.task == TaskType.train_dpd else "modeled_pa_output",
         limitations=_limitations(key, execution, nperseg, streaming_notes), evidence=EVIDENCE)
+    if requested_device not in {"auto", device}:
+        meta["device_requested"] = requested_device
+        meta["limitations"].append(f"{key} computes on the CPU in double precision.")
     if reason:
         meta["execution_reason"] = reason
     return y, meta

@@ -147,4 +147,3 @@ def adapt(net: nn.Module, device) -> nn.Module:
         elif name in (("backbones.tres_deltagru", "DeltaGRULayer"), ("backbones.deltagru", "DeltaGRULayer")):
             _replace(module, _deltagru_forward)
     return net
-

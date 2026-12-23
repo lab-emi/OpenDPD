@@ -475,6 +475,7 @@ def plan_run(ws: Workspace, config: ExperimentConfig, key: str, last: Optional[R
     stays on disk and the cell gets a new attempt; any other attempt is the cell's run, bound to the plan by its key."""
     if last is None:
         return create_run(ws, config, idempotency_key=key)
+    require_same_config(ws, last, config)
     if not is_abandoned(last) and not (retry_failed and last.status == RunStatus.failed):
         return last
     if last.status not in TERMINAL_STATUSES:

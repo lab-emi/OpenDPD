@@ -139,8 +139,17 @@ def test_apply_on_the_apple_gpu_matches_the_cpu_and_says_where_it_ran(runs, wave
         pytest.skip("needs an Apple GPU")
     expected, reference = runs[key][role].apply(waveform, execution="offline_segmented")
     actual, meta = runs[key][role].apply(waveform, execution="offline_segmented", device="mps")
-    assert (reference["device"], meta["device"]) == ("cpu", "mps")
+    assert (reference["device"], meta["device"]) == ("cpu", "cpu" if key in {"mp_ls", "gmp_ls"} else "mps")
     np.testing.assert_allclose(actual, expected, atol=2e-5)
+
+
+@pytest.mark.parametrize("key", ["mp_ls", "gmp_ls"])
+def test_polynomial_apply_records_where_the_calculation_ran(runs, waveform, key):
+    expected, _ = runs[key][0].apply(waveform, execution="offline_segmented")
+    actual, meta = runs[key][0].apply(waveform, execution="offline_segmented", device="cuda")
+    assert meta["device"] == "cpu" and meta["device_requested"] == "cuda"
+    assert any("CPU in double precision" in item for item in meta["limitations"])
+    np.testing.assert_array_equal(actual, expected)
 
 
 def test_a_device_that_cannot_run_the_request_is_refused(monkeypatch, runs, waveform):

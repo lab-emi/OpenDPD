@@ -268,3 +268,26 @@ def test_the_cli_walks_plan_run_report_check_and_exits_nonzero_on_a_blocked_rele
     check = json.loads(capsys.readouterr().out)
     nmse = next(i for i in check["items"] if i["entry_id"] == "pa-gru" and i["metric"] == "NMSE")
     assert rc == 1 and check["blocking"] and nmse["status"] == "degraded"
+
+
+def test_a_key_collision_cannot_substitute_another_seed_or_enter_a_report(ws):
+    from opendpd.services.experiments import create_run
+    from opendpd.services.workspace import Conflict
+    entry = bm.default_entries("cpu_regression")[0]
+    plan = bm.make_plan("dpa-200mhz", seeds=(10, 20, 30), entries=[entry])
+    key = bm.run_key(plan, entry.entry_id, 10)
+    create_run(ws, bm.entry_config(plan, entry, 20, None), idempotency_key=key)
+    for action in (bm.run_plan, bm.build_report):
+        with pytest.raises(Conflict, match="different configuration"):
+            action(ws, plan)
+
+
+def test_the_benchmark_leaves_studio_owned_queue_entries_alone(ws, monkeypatch):
+    from opendpd.services.experiments import create_run
+    entry = bm.default_entries("cpu_regression")[0]
+    plan = bm.make_plan("dpa-200mhz", seeds=(11, 21, 31), entries=[entry])
+    for seed in plan.seeds:
+        create_run(ws, bm.entry_config(plan, entry, seed, None), idempotency_key=bm.run_key(plan, entry.entry_id, seed))
+    monkeypatch.setattr(bm, "is_indexed", lambda *_: True)
+    monkeypatch.setattr(bm, "execute_run", lambda *_: pytest.fail("the queue belongs to Studio"))
+    assert [r.status for r in bm.run_plan(ws, plan).values()] == [RunStatus.queued] * 3

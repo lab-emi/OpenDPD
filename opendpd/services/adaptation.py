@@ -44,7 +44,8 @@ from opendpd.schemas.benchmark import MetricStats
 from opendpd.schemas.conditions import ALL_TASKS, MIN_CONDITIONS_FOR_EVIDENCE, PROTOCOL_ID, AdaptationTask
 from opendpd.services.benchmark import _machine, stats
 from opendpd.services.config import ConfigError
-from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run
+from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run, require_same_config
+from opendpd.services.removal import is_indexed
 from opendpd.services.recipes import get_recipe
 from opendpd.services.workspace import Workspace, WorkspaceError, read_json, read_model, software_provenance, write_json_atomic
 
@@ -242,7 +243,7 @@ def run_plan(ws: Workspace, plan: AdaptationPlan, *, retry_failed: bool = False,
             except ConfigError as err:
                 refusals[key] = "; ".join(f"{i.field}: {i.message}" for i in err.issues)
                 continue
-            if record.status == RunStatus.queued:
+            if record.status == RunStatus.queued and not is_indexed(ws, record.run_id):
                 record = execute_run(ws, record.run_id)
             runs[key] = record
             if on_cell is not None:
@@ -257,8 +258,18 @@ def run_plan(ws: Workspace, plan: AdaptationPlan, *, retry_failed: bool = False,
 
 def find_runs(ws: Workspace, plan: AdaptationPlan) -> Dict[str, RunRecord]:
     """The latest attempt of every cell that has one, by cell key."""
-    prefix = f"adapt-{plan.plan_sha256[:12]}-"
-    return {key: record for key, record in latest_attempts(ws).items() if key.startswith(prefix)}
+    latest = latest_attempts(ws)
+    runs = {}
+    for seed, (entry, task, condition, budget) in itertools.product(plan.seeds, cells_of(plan)):
+        key = cell_key(plan, entry.entry_id, task, condition.condition_id, budget, seed)
+        if key in latest:
+            try:
+                config = _config(plan, entry, task, condition, budget, seed, latest)
+            except KeyError as err:
+                raise WorkspaceError(f"missing dependency for {key}: {err.args[0]}") from err
+            require_same_config(ws, latest[key], config)
+            runs[key] = latest[key]
+    return runs
 
 
 # --- reports ------------------------------------------------------------------------------------

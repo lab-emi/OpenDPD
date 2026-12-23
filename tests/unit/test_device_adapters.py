@@ -60,7 +60,10 @@ def test_a_net_adapted_for_mps_still_works_after_a_plain_cpu(monkeypatch, backbo
     if mps_usable():
         returned = returned.to("mps").cpu()
     with torch.no_grad():
-        expected = reference(x.repeat(2, 1, 1))[:1] if steps < 1000 else adapt(reference, "cpu")(x)
+        # Only LSTMs need the batch-one oneDNN workaround. Changing batch geometry
+        # on DeltaGRU also changes CPU rounding over the recurrent steps.
+        expected = (reference(x.repeat(2, 1, 1))[:1] if backbone in {"lstm", "vdlstm"}
+                    else adapt(reference, "cpu")(x))
         assert torch.allclose(returned(x), expected, atol=1e-6)
 
 

@@ -139,14 +139,13 @@ def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = No
                     update={"model": pa_reference.model.model_copy(update={"parameters": pa_params})})
             except RegistryError as err:
                 issues.append(ConfigIssue(f"pa_reference.{err.field}", err.message, err.hint))
-            if config.model.key in ("tres_deltagru", "deltagru", "deltajanet") and pa_reference.model is not None:
-                for name in ("thx", "thh"):
-                    if name in params and name in pa_reference.model.parameters \
-                            and params[name] != pa_reference.model.parameters[name]:
-                        warn.append(ConfigIssue(f"model.parameters.{name}",
-                                                f"the legacy trainer applies one {name} to both the DPD and the "
-                                                f"frozen PA model; the PA was trained with "
-                                                f"{pa_reference.model.parameters[name]}"))
+            if role == "dpd":
+                for name in ("thx", "thh", "num_dvr_units"):
+                    pa_params = pa_reference.model.parameters
+                    if name in params and name in pa_params and params[name] != pa_params[name]:
+                        issues.append(ConfigIssue(f"model.parameters.{name}",
+                                                  f"the trainer shares {name} with the frozen PA",
+                                                  f"set {name} to the PA value {pa_params[name]} or choose another PA"))
 
     selection = SELECTION_METRIC[config.task]
     requested = config.evaluation.checkpoint_selection_metric

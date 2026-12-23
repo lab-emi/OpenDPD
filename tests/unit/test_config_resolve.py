@@ -121,3 +121,16 @@ def test_training_defaults_have_one_source():
 def test_run_dpd_selection_metric_not_applicable():
     from opendpd.services.config import SELECTION_METRIC
     assert SELECTION_METRIC[TaskType.run_dpd] == "not_applicable"
+
+
+def test_frozen_pa_keeps_delta_parameters_with_a_gru_dpd(tmp_path):
+    from opendpd.services.legacy_adapter import build_namespace
+    cfg = experiment_train_dpd_smoke()
+    cfg.pa_reference.model = ModelSpec(key="deltagru", parameters={"thx": .075, "thh": .04})
+    cfg.pa_reference.checkpoint_sha256 = "a" * 64
+    args = build_namespace(resolve(cfg), dataset_dir=tmp_path, dataset_name="dpa-200mhz")
+    assert (args.thx, args.thh) == (.075, .04)
+    cfg.model = ModelSpec(key="tres_deltagru", parameters={"thx": .075, "thh": .01})
+    with pytest.raises(ConfigError) as exc:
+        resolve(cfg)
+    assert [issue.field for issue in exc.value.issues] == ["model.parameters.thh"]

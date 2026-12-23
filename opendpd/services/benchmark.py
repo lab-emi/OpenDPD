@@ -41,7 +41,8 @@ from opendpd.schemas.benchmark import (
     RegressionItem,
     SeedScore,
 )
-from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run
+from opendpd.services.experiments import execute_run, latest_attempts, load_artifacts, load_result, plan_run, require_same_config
+from opendpd.services.removal import is_indexed
 from opendpd.services.recipes import get_recipe
 from opendpd.services.workspace import (
     Workspace,
@@ -153,7 +154,7 @@ def run_plan(ws: Workspace, plan: BenchmarkPlan, *, retry_failed: bool = False,
             continue
         record = plan_run(ws, entry_config(plan, entry, seed, pa_run.run_id if pa_run else None),
                           run_key(plan, entry.entry_id, seed), latest.get((entry.entry_id, seed)), retry_failed=retry_failed)
-        if record.status == RunStatus.queued:
+        if record.status == RunStatus.queued and not is_indexed(ws, record.run_id):
             record = execute_run(ws, record.run_id)
         runs[(entry.entry_id, seed)] = record
         if on_run is not None:
@@ -210,6 +211,11 @@ def build_report(ws: Workspace, plan: BenchmarkPlan) -> BenchmarkReport:
         fit = None
         for seed in plan.seeds:
             record = runs.get((entry.entry_id, seed))
+            if record is not None:
+                pa = runs.get((entry.pa_entry, seed))
+                if entry.pa_entry and pa is None:
+                    raise WorkspaceError(f"missing PA for {entry.entry_id} seed {seed}")
+                require_same_config(ws, record, entry_config(plan, entry, seed, pa.run_id if pa else None))
             result = load_result(ws, record.run_id, plan.metric_profile_id) \
                 if record is not None and record.status == RunStatus.succeeded else None
             if result is None:
