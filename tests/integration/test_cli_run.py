@@ -593,6 +593,15 @@ def test_ctrl_c_ends_the_run_at_every_stage(workspace, pa_run, tmp_path, monkeyp
     assert record.status == RunStatus.cancelled and record.finished_at and "interrupted by the user" in record.status_reason
 
 
+def test_an_interrupted_stream_command_exits_like_the_other_run_commands(workspace, pa_run, monkeypatch, capsys):
+    def interrupted(*_, **__):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("opendpd.services.evaluation.predict_test_split", interrupted)
+    assert studio_main(["stream", pa_run.run_id, "--workspace", str(workspace.root), "--json"]) == 130
+    assert json.loads(capsys.readouterr().out)["run"]["status"] == "cancelled"
+
+
 def test_ctrl_c_reports_both_transitions_and_never_changes_a_finished_run(workspace, pa_run, monkeypatch):
     config = rescoring_config(pa_run)
     seen = []

@@ -568,6 +568,7 @@ def cmd_stream(args) -> int:
     """Score a finished PA or DPD run's weights under streaming semantics (its registered streaming variant)."""
     import contextlib
 
+    from opendpd.schemas import RunStatus
     from opendpd.services.config import ConfigError
     from opendpd.services.experiments import create_run, execute_run, load_result
     from opendpd.services.streaming import describe, stream_config
@@ -598,7 +599,7 @@ def cmd_stream(args) -> int:
             _print_output_power(result)
             for lim in result.limitations:
                 print(f"  - {lim}")
-    return 0 if record.status.value == "succeeded" else 1
+    return {RunStatus.succeeded: 0, RunStatus.cancelled: 130}.get(record.status, 1)
 
 
 def cmd_export(args) -> int:
