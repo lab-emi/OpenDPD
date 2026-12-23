@@ -317,9 +317,10 @@ class SweepController:
                     if not cell.run_id:
                         continue
                     run = self.supervisor.store.get_run(cell.run_id)
-                    if run is None:
-                        cell.status, cell.reason = "interrupted", "run record missing"
-                        changed = True
+                    if run is None:                       # deleted; said once, not written again on every tick
+                        gone = ("interrupted", "run record missing")
+                        changed |= (cell.status, cell.reason) != gone
+                        cell.status, cell.reason = gone
                         continue
                     runs[run.run_id] = run
                     if cell.status != run.status.value:
