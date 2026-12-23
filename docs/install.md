@@ -31,6 +31,10 @@ uv run --no-project --python .venv opendpd doctor
 uv run --no-project --python .venv opendpd gui
 ```
 
+!!! note "This site describes the `main` branch"
+    It can be ahead of the released package. [Changes since 2.4.3](releases/unreleased.md) lists the commands and options that
+    2.4.3 does not have yet; for those, install from source.
+
 The package installs PyTorch, the API server, the prebuilt Studio frontend, and pywebview. The old `[gui]` and `[desktop]` extras remain compatible aliases. A released wheel does not require Node.js. Local datasets and runs persist in `~/opendpd-workspace`; change this with `opendpd gui --workspace PATH`.
 
 ## Platform and accelerator selection

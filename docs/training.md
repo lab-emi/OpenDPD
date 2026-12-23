@@ -40,7 +40,7 @@ Options and data are checked before training starts. The command stops with one 
 - `--eval_val 0` cannot be used for training, because the validation metric selects the checkpoint and drives the learning-rate schedule.
 - `--opt_type adabound` needs an extra package: `pip install "opendpd[adabound]"`.
 
-`--filename`, `--use_segments` and `--q_pretrain` have no effect. They still parse, with a deprecation warning, and will be removed in the next release.
+`--filename`, `--use_segments`, `--q_pretrain` and `--window_size` have no effect. They still parse, with a deprecation warning, and will be removed in the next release.
 
 ## Classical baselines
 

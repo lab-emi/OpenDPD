@@ -12,7 +12,8 @@ python datasets/DPA_200MHz/plot_dataset.py
 ```python
 # Load a dataset via the Python API
 import opendpd
-X_train, y_train, X_val, y_val, X_test, y_test = opendpd.load_dataset('DPA_200MHz')
+data = opendpd.load_dataset('datasets/DPA_200MHz')          # the folder, relative to the working directory
+X_train, y_train = data['X_train'], data['y_train']         # likewise X_val, y_val, X_test, y_test
 ```
 
 ## Directory Structure
@@ -178,7 +179,7 @@ The signal is a standard LTE waveform (TM3.1a) generated at 491.52 MHz with SCS 
 
 ### DPA_100MHz
 
-5-carrier LTE 20MHz signal through a DPA device.
+Not included in this repository; the results of OpenDPDv1 use it. 5-carrier LTE 20MHz signal through a DPA device.
 
 | Parameter | Value |
 |-----------|-------|

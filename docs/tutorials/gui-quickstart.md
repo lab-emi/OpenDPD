@@ -89,7 +89,7 @@ For classical MP/GMP fits, streaming and deployment, continue to [Advanced guide
 
 The language menu offers **English, Dutch and Chinese first**, followed by French, German, Italian, Japanese, Korean and Spanish. Your choice is stored in the workspace. Interface text and generated report prose are localized; raw worker logs, commands, configuration keys, user text and GitHub messages retain their original text for provenance.
 
-Select a light, dark or system theme in **Settings**. The layout adapts to the window size. The mouse wheel always scrolls the page, also over a plot; hold **Ctrl** or **Cmd** (or pinch) to zoom a plot, drag to pan and double-click to fit. An automatic fit recovers views that have moved too far from the data.
+Studio follows the light or dark appearance of your system. The layout adapts to the window size. The mouse wheel always scrolls the page, also over a plot; hold **Ctrl** or **Cmd** (or pinch) to zoom a plot, drag to pan and double-click to fit. An automatic fit recovers views that have moved too far from the data.
 
 **Reset page** restarts the current page's workflow after a confirmation explaining what progress will be removed. **Cancel** keeps it; continue only when you want to start that page again. **Reset Studio** has a broader scope and its own confirmation.
 

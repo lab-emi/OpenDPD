@@ -5,6 +5,10 @@ without a browser. [Install OpenDPD](../install.md) first and activate its
 Python environment. Everything lands in a **workspace** directory you choose;
 nothing is written into the installed package.
 
+!!! note "This site describes the `main` branch"
+    It can be ahead of the released package. [Changes since 2.4.3](../releases/unreleased.md) lists the commands and options that
+    2.4.3 does not have yet; for those, install from source.
+
 ## 1. Create a workspace and register data
 
 ```bash
@@ -25,7 +29,7 @@ opendpd run --recipe pa-gru-smoke-v1 --dataset dpa-200mhz --workspace ./my-works
 ```
 
 The command prints the run id, the evidence type, the metric profile and the
-test-split metrics with their limitations (a 3-epoch smoke run says so).
+test-split metrics with their limitations (a 10-epoch smoke run says so).
 Results live in `my-workspace/runs/<run_id>/`:
 
 | File | Content |
@@ -36,7 +40,7 @@ Results live in `my-workspace/runs/<run_id>/`:
 | `run.json` | status, timestamps, worker identity, error (if any) |
 | `artifacts.json` | registered files with SHA-256 (checkpoint, logs, outputs) |
 | `result.json` | the formal `EvaluationResult` (metrics, evidence, reference, limitations) |
-| `save/`, `log/`, `dpd_out/` | the unchanged legacy layout, confined to this run |
+| `save/`, `log/`, `dpd_out/` | the layout of the original pipeline, confined to this run |
 
 Ctrl+C stops the run at any stage. Its status becomes `cancelled`, what it already wrote stays in the run
 directory, and the command exits with code 130.
@@ -116,8 +120,7 @@ core (see the [performance report](../releases/performance-report.md)).
 
 ## Use your own data
 
-Studio upload is currently disabled. The local CLI still supports importing your
-own captures; the dataset format is documented in [Datasets](../datasets.md).
+Studio imports captures too (**Datasets**, **Upload CSV**). The dataset format is documented in [Datasets](../datasets.md).
 This example assumes four columns `I_in`, `Q_in`, `I_out`, `Q_out` and the
 signal metadata shown below. Replace those values with your actual capture
 metadata before running:
@@ -206,7 +209,8 @@ existing data do not create a workspace: only `datasets import-builtin`, `datase
 
 ## Compatibility
 
-`python main.py ...` and `opendpd-cli` are unchanged. The `provenance.json`
-of every run contains the equivalent legacy command line, and the
+`python main.py ...` and `opendpd-cli` run the original pipeline; the
+[list of changes](../releases/unreleased.md) names what moved or became
+stricter there. The `provenance.json` of every run contains the equivalent legacy command line, and the
 integration test `tests/integration/test_cli_run.py` checks that both paths
 produce the same numbers for the same resolved configuration.

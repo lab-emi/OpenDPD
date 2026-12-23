@@ -7,7 +7,9 @@ This page becomes the release notes when a version number is chosen. It follows 
 - **Python 3.10 is no longer supported.** PyTorch dropped it in 2.15. OpenDPD is tested on 3.11 to 3.15. The lower bounds of pandas, Matplotlib, SciPy, Pillow and Pydantic rose; see [installation](../install.md).
 - **`main.py --accelerator` defaults to `auto`**, not `cuda`. CUDA is still taken where it exists. Elsewhere the old default stopped with an error.
 - **Training on an Apple GPU uses new kernels.** Results are within float32 rounding of the CPU, but not bit-identical to earlier MPS runs. `OPENDPD_DISABLE_METAL_RNN=1` restores the old path.
-- **`run_dpd` writes to `dpd_out/<dataset>/<PA>/…`.** The old file name did not contain the dataset or the PA, so a second run replaced the first signal without a word. Scripts that read `dpd_out/*.csv` need the new path. The figures below `plots/<dataset>/run_dpd/` and `plots/<dataset>/compare/` moved for the same reason. `opendpd.run_dpd()` returns the path of the file.
+- **`run_dpd` writes to `dpd_out/<dataset>/<PA>/…`.** The old file name did not contain the dataset or the PA, so a second run replaced the first signal without a word. Scripts that read `dpd_out/*.csv` need the new path. The figures below `plots/<dataset>/run_dpd/` and `plots/<dataset>/compare/`, and those of quantised training, moved for the same reason. `opendpd.run_dpd()` returns the path of the file.
+- **`opendpd.run_dpd()` assumes the PA model of `train_pa()` and `train_dpd()`**, a GRU with 23 units. It used to assume the TRes-GRU with 27 units of the command line. After training with the defaults of `main.py`, pass `PA_backbone='tres_gru', PA_hidden_size=27`.
+- **`--filename`, `--use_segments`, `--q_pretrain` and `--window_size` are deprecated.** They never had an effect, print a warning now, and will be removed in the next release.
 - **Quantisation that cannot be set up is an error.** It used to train a floating-point model and store it in the quantised folder. `--quant` also names the layers it leaves in floating point, for example an LSTM.
 - **DPD results cannot be read by 2.4.3.** They carry a new field, the change in output power, and older versions refuse unknown fields. Older results load unchanged.
 - **More input is refused** instead of guessed or ignored: CSV files whose columns are not named, a reused idempotency key with another configuration, `--config` together with `--seed`, `--device`, `--dataset`, `--recipe` or `--pa-run`, datasets with NaN or all-zero samples, gradient training without validation, an accelerator for streaming variants, unknown names in benchmark and adaptation plans, and `--K` or `--gmp_memory_length` values that `gmp` never used.
@@ -17,7 +19,7 @@ This page becomes the release notes when a version number is chosen. It follows 
 ## Apple silicon
 
 - One fused Metal kernel each for the GRU and the DeltaGRU recurrence, forward and backward; the training set stays on the GPU. See [Apple silicon](../performance/apple-silicon.md) for measurements and limits.
-- `gmp` and the least-squares models run on MPS; models with 3 or 4 hidden units no longer hang, also with PyTorch 2.13; LSTM models can be evaluated on one sequence and `tcn` on long captures on the CPU with PyTorch 2.16.
+- `gmp` runs on MPS. The least-squares models are accepted with `--device mps`, but computed on the CPU in double precision, and the result says so. Models with 3 or 4 hidden units no longer hang, also with PyTorch 2.13; LSTM models can be evaluated on one sequence and `tcn` on long captures on the CPU with PyTorch 2.16.
 - Studio and the original CLI preselect a device that suits the model, and `opendpd run --recipe … --device auto` does too. `Job.apply(device=…)` computes on the GPU. `opendpd doctor` checks MPS with a time limit.
 - The SDK and MATLINK services start on macOS again.
 
@@ -29,6 +31,8 @@ This page becomes the release notes when a version number is chosen. It follows 
 - DPD results show the change in output power next to the linearisation figures. If the power falls by more than 0.5 dB, the result says that part of the improvement may be back-off.
 - Captures of the mock instrument are recognised by their samples in the CLI, the HTTP API and Studio, and marked as mock. Synthetic datasets are labelled synthetic.
 - Run records name the device and the PyTorch version that produced the numbers.
+- Two runs with the same idempotency key, for example an imported one, no longer keep Studio from starting. `opendpd run` no longer executes a run that waits in Studio.
+- Infinite or NaN training values are refused when a run is submitted.
 - A run trained on a GPU can be evaluated, exported and applied on a machine without one.
 
 ## Control and recovery
