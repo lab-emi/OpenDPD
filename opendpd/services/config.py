@@ -13,6 +13,7 @@ from opendpd import __version__
 from opendpd.core.metric_profiles import PROFILES
 from opendpd.core.registry import RegistryError, get_model, validate_parameters
 from opendpd.schemas import SCHEMA_VERSION, ExperimentConfig, ResolvedExperimentConfig, ResolutionInfo, TaskType
+from opendpd.services.capabilities import model_info
 
 RESOLVER_VERSION = "config-resolver-v1"
 
@@ -101,6 +102,11 @@ def validate(config_data: Any, warnings: Optional[List[ConfigIssue]] = None) -> 
     return report
 
 
+def least_squares_device_note(model: str, device: str) -> str:
+    return (f"model '{model}' is fitted and applied on the CPU in double precision; "
+            f"{device} only runs the other models of the chain")
+
+
 def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = None) -> ResolvedExperimentConfig:
     """Fill every result-affecting default and freeze the configuration.
 
@@ -133,14 +139,13 @@ def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = No
                     update={"model": pa_reference.model.model_copy(update={"parameters": pa_params})})
             except RegistryError as err:
                 issues.append(ConfigIssue(f"pa_reference.{err.field}", err.message, err.hint))
-            if config.model.key in ("tres_deltagru", "deltagru", "deltajanet") and pa_reference.model is not None:
-                for name in ("thx", "thh"):
-                    if name in params and name in pa_reference.model.parameters \
-                            and params[name] != pa_reference.model.parameters[name]:
-                        warn.append(ConfigIssue(f"model.parameters.{name}",
-                                                f"the legacy trainer applies one {name} to both the DPD and the "
-                                                f"frozen PA model; the PA was trained with "
-                                                f"{pa_reference.model.parameters[name]}"))
+            if role == "dpd":
+                for name in ("thx", "thh", "num_dvr_units"):
+                    pa_params = pa_reference.model.parameters
+                    if name in params and name in pa_params and params[name] != pa_params[name]:
+                        issues.append(ConfigIssue(f"model.parameters.{name}",
+                                                  f"the trainer shares {name} with the frozen PA",
+                                                  f"set {name} to the PA value {pa_params[name]} or choose another PA"))
 
     selection = SELECTION_METRIC[config.task]
     requested = config.evaluation.checkpoint_selection_metric
@@ -166,6 +171,9 @@ def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = No
     if config.training.epochs <= SMOKE_EPOCH_LIMIT and config.task in (TaskType.train_pa, TaskType.train_dpd) and not least_squares:
         warn.append(ConfigIssue("training.epochs",
                                 f"{config.training.epochs} epochs is a smoke/demo run, not a benchmark result"))
+    if not config.training.eval_val and config.task in (TaskType.train_pa, TaskType.train_dpd) and not least_squares:
+        issues.append(ConfigIssue("training.eval_val", "gradient training selects its checkpoint on the validation split",
+                                  "set training.eval_val to true"))
     budget = config.training.train_samples
     if budget is not None and budget < config.training.frame_length and not least_squares:
         issues.append(ConfigIssue("training.train_samples", f"a budget of {budget} samples is shorter than one frame "
@@ -185,10 +193,13 @@ def resolve(config: ExperimentConfig, warnings: Optional[List[ConfigIssue]] = No
         warn.append(ConfigIssue("quantization", "software fake quantization: FP32 feature extraction and simulation arithmetic remain; this is not a fully integer hardware implementation"))
     if quant and quant.pretrained_run_id and not quant.enabled:
         issues.append(ConfigIssue("quantization.pretrained_run_id", "pretrained_run_id requires enabled QAT", "remove the unused reference or enable QAT"))
-    if model is not None and config.execution.device not in model.devices_tested:
+    tested = model_info(model)["devices_tested"] if model is not None else [config.execution.device]
+    if least_squares and config.execution.device != "cpu":
+        warn.append(ConfigIssue("execution.device", least_squares_device_note(config.model.key, config.execution.device)))
+    elif config.execution.device not in tested:
         warn.append(ConfigIssue("execution.device",
                                 f"model '{config.model.key}' has no recorded test evidence on "
-                                f"{config.execution.device} (tested: {', '.join(model.devices_tested)})"))
+                                f"{config.execution.device} (tested: {', '.join(tested)})"))
 
     if issues:
         raise ConfigError(issues)

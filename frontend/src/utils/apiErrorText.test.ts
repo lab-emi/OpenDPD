@@ -1,5 +1,6 @@
 import { ApiConnectionError, ApiError } from '@/api/client'
-import { BATCH_SAMPLE_LIMIT, describeApiError, explainGenerateError, plainMessage } from './apiErrorText'
+import { plainMessage } from '@/i18n'
+import { BATCH_SAMPLE_LIMIT, describeApiError, explainGenerateError } from './apiErrorText'
 
 // Envelopes as the local API answered POST /signal-generator/batches for 5 x 983,040 samples and for the same configuration twice.
 const tooMany = new ApiError(422, 'invalid_request', 'request validation failed', [{ field: '', message: 'Value error, Select at most 4,000,000 samples across all presets.' }])

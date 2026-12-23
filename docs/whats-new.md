@@ -1,5 +1,7 @@
 # What's new
 
+Changes on `main` that are not released yet: [since 2.4.3](releases/unreleased.md).
+
 ## 2.4.3 · Jeffrey’s Test Signals
 
 Studio’s Signal Generator can load 16 published PA benchmark waveforms, including 5G NR, Wi-Fi 6 and 7, and single-carrier QAM. The installed package also provides Python and CLI access to the original I/Q samples. [Release notes](releases/2.4.3.md)

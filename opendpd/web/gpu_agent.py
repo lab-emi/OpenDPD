@@ -270,7 +270,7 @@ def main():
     filesystem = subprocess.run(["findmnt", "-n", "-o", "FSTYPE", "--target", str(root)], check=True, capture_output=True, text=True).stdout.strip()
     if filesystem != "tmpfs":
         raise ValueError("GPU workspace must be on tmpfs; user data must not enter persistent storage")
-    agent = Agent(root, Path(os.environ["OPENDPD_GPU_TOKEN_FILE"]).read_text().strip(), os.environ["OPENDPD_GPU_IMAGE"],
+    agent = Agent(root, Path(os.environ["OPENDPD_GPU_TOKEN_FILE"]).read_text(encoding="utf-8").strip(), os.environ["OPENDPD_GPU_IMAGE"],
                   int(os.environ.get("OPENDPD_GPU_PORT", "18765")))
     def stop(*_):
         global stopping

@@ -58,7 +58,11 @@ def test_all_calibrations_use_one_shared_pa_and_complete_independent_symbols():
                 assert all(first+200 <= pos and pos+32768 <= last-200 for pos in carrier['fft_starts'])
 
 
-def test_long_pa_preserves_state_and_lookahead_across_internal_chunks():
+def test_long_pa_preserves_state_and_lookahead_across_internal_chunks(request):
+    # Leaking a different intra-op budget into later training changes float32
+    # reduction order relative to the CLI subprocess on PyTorch 2.13.
+    previous = torch.get_num_threads()
+    request.addfinalizer(lambda: torch.set_num_threads(previous))
     torch.set_num_threads(4)
     torch.manual_seed(6)
     model = engine.build_model('tres_gru', dict(hidden_size=7, num_layers=1)).eval()

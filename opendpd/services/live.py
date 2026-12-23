@@ -27,7 +27,7 @@ POLICY = {"mode": "epoch", "every_batches": None, "progress_seconds": 0.5,
 
 def load_live(ws, run_id):
     path = ws.run_dir(run_id) / LIVE_FILE
-    return json.loads(path.read_text()) if path.exists() else {"version": "live-v1", "policy": POLICY,
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"version": "live-v1", "policy": POLICY,
                                                             "geometry": None, "preview": None}
 
 
@@ -288,7 +288,7 @@ class LiveMonitor:
         for kind in ("time", "spectrum"):
             path = self.ws.run_dir(self.run_id) / "plots" / f"{kind}.json"
             if path.exists():
-                plots[kind] = json.loads(path.read_text())
+                plots[kind] = json.loads(path.read_text(encoding="utf-8"))
         self.revision += 1
         values = {m.name: m.value for m in result.metrics if m.value is not None}
         self.state["preview"] = {"revision": self.revision, "updated_at": datetime.now(timezone.utc).isoformat(),

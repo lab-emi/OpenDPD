@@ -44,9 +44,9 @@ fi
 PA_backbone=dgru
 PA_hidden_size=8
 PA_num_layers=1
-DPD_backbone=(dgru fcn gru lstm)
-DPD_hidden_size=(8 20 11 9)
-DPD_num_layers=(1 2 1 1)
+DPD_backbone=(dgru gru lstm)
+DPD_hidden_size=(8 11 9)
+DPD_num_layers=(1 1 1)
 
 run_step() {
   local step=$1
@@ -77,6 +77,7 @@ run_step() {
 }
 
 for i_seed in "${seed_values[@]}"; do
+  i=0; run_step train_pa   # the DPD steps look up this PA by seed
   for ((i=0; i<${#DPD_backbone[@]}; i++)); do
     run_step train_dpd
     run_step run_dpd

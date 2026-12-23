@@ -170,14 +170,18 @@ def settings_put(body: WorkspaceSettings, request: Request):
 def capabilities(request: Request):
     detected = getattr(request.app.state, "device_detector", capabilities_service.detect_devices)()
     models = list_models()
+    tested = {m.key: capabilities_service.model_info(m)["devices_tested"] for m in models}
     devices = [DeviceInfo(device="cpu", detected=True, count=1,
-                          tested_models=[m.key for m in models if "cpu" in m.devices_tested])]
+                          tested_models=[key for key, on in tested.items() if "cpu" in on],
+                          recommended_models=[m.key for m in models])]
     for dev in ("cuda", "mps"):
         d = detected.get(dev, {})
         devices.append(DeviceInfo(device=dev, detected=bool(d.get("detected")), name=d.get("name"),
                                   count=int(d.get("count", 1 if d.get("detected") else 0)),
                                   instances=d.get("instances", []),
-                                  tested_models=[m.key for m in models if dev in m.devices_tested]))
+                                  tested_models=[key for key, on in tested.items() if dev in on],
+                                  recommended_models=[m.key for m in models
+                                                      if capabilities_service.runs_well_on(dev, m.key)]))
     return Capabilities(version=__version__, devices=devices,
                         workspace=getattr(request.app.state, "workspace_label", None) or str(request.app.state.ws.root),
                         custom_dataset_imports=request.app.state.allow_custom_datasets,
@@ -193,7 +197,7 @@ def capabilities(request: Request):
 
 @router.get("/models", response_model=List[ModelInfo], tags=["system"], dependencies=[Depends(require_session)])
 def models():
-    return [m.to_dict() for m in list_models()]
+    return [capabilities_service.model_info(m) for m in list_models()]
 
 
 @router.get("/recipes", response_model=List[RecipeInfo], tags=["system"], dependencies=[Depends(require_session)])
@@ -298,7 +302,7 @@ async def dataset_upload(request: Request, file: BinaryUpload):
     except CsvUploadRejected as err:
         raise _error(422, 'csv_rejected', str(err))
     return UploadResult(root_id="imports", path=path.relative_to(ws.imports_dir).as_posix(),
-                        size_bytes=path.stat().st_size, validation=json.loads(path.with_suffix('.json').read_text()))
+                        size_bytes=path.stat().st_size, validation=json.loads(path.with_suffix('.json').read_text(encoding="utf-8")))
 
 
 @router.post("/datasets/csv/preview", response_model=CsvInspection, tags=["datasets"],
@@ -388,18 +392,19 @@ def experiments_validate(body: ValidateRequest, request: Request) -> Dict[str, A
 
 
 
-def _view(record: RunRecord) -> RunView:
-    return RunView(**record.model_dump(), heartbeat_stale=heartbeat_is_stale(record, utcnow(), HEARTBEAT_TIMEOUT))
+def _view(request: Request, record: RunRecord) -> RunView:
+    return RunView(**record.model_dump(), heartbeat_stale=heartbeat_is_stale(record, utcnow(), HEARTBEAT_TIMEOUT),
+                   is_mock=experiments.is_mock_run(_ws(request), record))
 
 
 
 
 @router.get("/runs", response_model=List[RunView], tags=["runs"], dependencies=[Depends(require_session)])
 def runs_list(request: Request, status: Optional[RunStatus] = None, limit: int = Query(50, ge=1, le=500),
-              offset: int = Query(0, ge=0), q: Optional[str] = Query(None, max_length=200)):
+              offset: int = Query(0, ge=0, le=2 ** 53 - 1), q: Optional[str] = Query(None, max_length=200)):
     """One page of runs, newest first; ``q`` is a case-insensitive substring search over id, name, dataset and model."""
     request.app.state.supervisor.index_workspace()       # runs made by the CLI / Python API meanwhile
-    return [_view(r) for r in request.app.state.store.list_runs(status=status, limit=limit, offset=offset, q=q)]
+    return [_view(request, r) for r in request.app.state.store.list_runs(status=status, limit=limit, offset=offset, q=q)]
 
 
 @router.get("/runs/count", response_model=RunCount, tags=["runs"], dependencies=[Depends(require_session)])
@@ -415,13 +420,16 @@ def runs_submit(body: SubmitRunRequest, request: Request, response: Response):
     if body.idempotency_key:
         existing = request.app.state.store.find_idempotent(body.idempotency_key)
         if existing is not None:
+            experiments.require_same_config(_ws(request), existing, body.config)
             response.status_code = 200
-            return _view(existing)
+            return _view(request, existing)
     try:
         record = sup.submit(body.config, name=body.name, idempotency_key=body.idempotency_key)
+    except WorkspaceError:
+        raise                       # also a RuntimeError; it carries its own status and code (404, 409, 422)
     except RuntimeError as err:
         raise _error(503, "shutting_down", str(err))
-    return _view(record)
+    return _view(request, record)
 
 
 def _get_run(request: Request, run_id: str) -> RunRecord:
@@ -435,7 +443,7 @@ def _get_run(request: Request, run_id: str) -> RunRecord:
 
 @router.get("/runs/{run_id}", response_model=RunView, tags=["runs"], dependencies=[Depends(require_session)])
 def runs_get(run_id: str, request: Request):
-    return _view(_get_run(request, run_id))
+    return _view(request, _get_run(request, run_id))
 
 
 
@@ -447,11 +455,11 @@ def run_checkpoint(run_id: str, request: Request):
     snapshot = read_model(_ws(request).run_dir(run_id))
     final = record.status == RunStatus.succeeded
     if snapshot is None:
-        if final:
+        if record.status in TERMINAL_STATUSES:       # a stopped run keeps the best checkpoint of its finished epochs
             manifest = experiments.load_artifacts(_ws(request), run_id)
             checkpoint = next((a for a in (manifest.artifacts if manifest else []) if a.kind.value == 'checkpoint'), None)
             if checkpoint:
-                return ModelDownloadInfo(available=True, final=True, sha256=checkpoint.file.sha256,
+                return ModelDownloadInfo(available=True, final=final, sha256=checkpoint.file.sha256,
                                          size_bytes=checkpoint.file.size_bytes,
                                          download_url=f'/api/v1/artifacts/{run_id}/{checkpoint.artifact_id}')
         return ModelDownloadInfo(available=False, final=final)
@@ -477,7 +485,7 @@ def run_checkpoint_download(run_id: str, request: Request):
 @router.post("/runs/{run_id}/cancel", response_model=RunView, tags=["runs"], dependencies=[Depends(require_csrf)])
 def runs_cancel(run_id: str, request: Request):
     _get_run(request, run_id)
-    return _view(request.app.state.supervisor.cancel(run_id))
+    return _view(request, request.app.state.supervisor.cancel(run_id))
 
 
 @router.post("/runs/{run_id}/retry", response_model=RunView, status_code=201, tags=["runs"],
@@ -486,7 +494,7 @@ def runs_retry(run_id: str, request: Request):
     record = _get_run(request, run_id)
     if record.status not in TERMINAL_STATUSES:
         raise _error(409, "run_not_finished", "only finished runs can be retried")
-    return _view(request.app.state.supervisor.retry(run_id))
+    return _view(request, request.app.state.supervisor.retry(run_id))
 
 
 @router.get("/runs/{run_id}/config", response_model=ResolvedExperimentConfig, tags=["runs"],
@@ -835,23 +843,27 @@ def events_list(run_id: str, request: Request, after: int = Query(0, ge=0), limi
 @router.get("/runs/{run_id}/events", tags=["events"], dependencies=[Depends(require_session)])
 async def events_stream(run_id: str, request: Request, after: int = Query(0, ge=0)):
     """Server-Sent Events: ``id`` is the event seq; ``event: end`` closes a finished run."""
-    _check_cursor(request, run_id, after)
     store = request.app.state.store
     last_event_id = request.headers.get("last-event-id")
-    cursor = int(last_event_id) if last_event_id and last_event_id.isdigit() else after
+    # 20 digits are far beyond any event already, and int() refuses very long strings
+    cursor = int(last_event_id[:20]) if last_event_id and last_event_id.isdecimal() else after
+    _check_cursor(request, run_id, cursor)
 
     async def generate():
         nonlocal cursor
         idle = 0.0
+        stopping = getattr(request.app.state, "stopping", lambda: False)    # set by the server that owns the app
         while True:
-            if await request.is_disconnected():
+            if stopping() or await request.is_disconnected():
                 return
             events = await asyncio.to_thread(store.events_after, run_id, cursor, 500)
             for e in events:
                 cursor = e.seq
                 yield f"id: {e.seq}\nevent: {e.type.value}\ndata: {e.model_dump_json()}\n\n"
             record = await asyncio.to_thread(store.get_run, run_id)
-            if record is not None and record.status in TERMINAL_STATUSES and not await asyncio.to_thread(store.events_after, run_id, cursor, 1):
+            if record is None:                  # deleted meanwhile; the client's next request says so
+                return
+            if record.status in TERMINAL_STATUSES and not await asyncio.to_thread(store.events_after, run_id, cursor, 1):
                 yield f"event: end\ndata: {json.dumps({'status': record.status.value, 'last_seq': cursor})}\n\n"
                 return
             if events:

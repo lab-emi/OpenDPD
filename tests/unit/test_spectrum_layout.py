@@ -2,7 +2,7 @@ import numpy as np
 
 from opendpd.core.plots import spectrum
 from opendpd.core.spectrum_layout import spectrum_groups, spectrum_legend
-from opendpd.services.figure_render import split_spectrum_panels
+from opendpd.services.figure_render import split_spectrum_panels, trace_label
 
 
 def test_dpd_positions_preserve_the_output_comparisons_and_the_actual_bins():
@@ -31,4 +31,6 @@ def test_pa_only_and_synthetic_legacy_labels_are_not_claimed_as_dpd_or_measured(
               dict(name='PA model output', role='primary', stage='y')]
     assert [node for node, _ in spectrum_groups(traces)] == ['pa_input', 'pa_output']
     assert spectrum_legend(traces[1]) == 'Dataset output · synthetic'
+    assert trace_label(traces[1], spectrum=False) == 'Dataset output · synthetic'
+    assert trace_label({**traces[1], 'source': 'measured dataset'}, spectrum=False) == 'measured PA output'
     assert spectrum_groups([dict(name='Unlabelled probe')])[0][0] == 'unknown'

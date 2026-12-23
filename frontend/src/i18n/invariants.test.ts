@@ -36,6 +36,24 @@ describe('frontend i18n and architecture invariants', () => {
     expect(offenders).toEqual([])
   })
 
+  it('finds every text that the source asks for in the English and in the Chinese catalogue', () => {
+    const read = (path: string) => JSON.parse(readFileSync(path, 'utf-8')) as Record<string, string>
+    const locales = resolve(FRONTEND_ROOT, '..', 'opendpd', 'studio', 'locales')
+    const english = read(join(SRC_ROOT, 'i18n', 'en.json')), missing: string[] = []
+    for (const code of ['en', 'zh']) {
+      const ui = read(join(SRC_ROOT, 'i18n', `${code}.json`)), prose = read(join(locales, `${code}.json`))
+      const spoken = new Set([...Object.keys(prose), ...Object.keys(ui).map((key) => english[key])])
+      for (const file of walkTs(SRC_ROOT)) {
+        const rel = relative(SRC_ROOT, file).replace(/\\/g, '/')
+        if (rel.startsWith('vendor/') || /\.test\.tsx?$/.test(rel)) continue
+        const text = readFileSync(file, 'utf-8')
+        for (const [, key] of text.matchAll(/(?<![\w.])t\(\s*'([^'\n]+)'/g)) if (!ui[key!]) missing.push(`${code}: ${rel}: t(${key})`)
+        for (const [, , source] of text.matchAll(/(?<![\w.])message\(\s*(['"])((?:(?!\1).)+)\1\s*\)/g)) if (!spoken.has(source)) missing.push(`${code}: ${rel}: message(${source})`)
+      }
+    }
+    expect(missing).toEqual([])
+  })
+
   it('uses bundled flag SVGs with license notice and zero Unicode emoji flags', () => {
     const flagsDir = join(SRC_ROOT, 'assets', 'flags')
     expect(existsSync(join(flagsDir, 'LICENSE-flag-icons.txt'))).toBe(true)

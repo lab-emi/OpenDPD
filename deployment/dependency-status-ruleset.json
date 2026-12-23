@@ -47,11 +47,11 @@
             "integration_id": 15368
           },
           {
-            "context": "Release dependency readiness",
+            "context": "Lowest declared versions (Python 3.11)",
             "integration_id": 15368
           },
           {
-            "context": "Tests (Python 3.10)",
+            "context": "Release dependency readiness",
             "integration_id": 15368
           },
           {
@@ -64,6 +64,14 @@
           },
           {
             "context": "Tests (Python 3.13)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Tests (Python 3.14)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Tests (Python 3.15)",
             "integration_id": 15368
           },
           {

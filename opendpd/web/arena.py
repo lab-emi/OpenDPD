@@ -15,7 +15,7 @@ import time
 from opendpd.schemas import RunStatus, TERMINAL_STATUSES
 from opendpd.runtime.arena_limits import ARENA_MAX_RUNTIME_SECONDS
 from opendpd.schemas.arena import ArenaProgress, ArenaRow
-from opendpd.services.arena import ArenaController
+from opendpd.services.arena import CANCELLED, ArenaController
 from opendpd.services.workspace import Conflict, InvalidInput, read_json, write_json_atomic
 from opendpd.web.gpu_archive import read_regular
 from opendpd.web.gpu_broker import ARENA_OUTPUTS
@@ -121,6 +121,15 @@ class ArenaQueue:
             record.ready.set()
             self.manager.scheduler_wake.set()
 
+    def cancel(self, identifier):
+        """Leave the queue or stop the container. What the evaluation was charged stays spent."""
+        with self.manager.budget_lock:
+            record = self.records.get(identifier)
+            if record is not None and record.status not in TERMINAL_STATUSES:
+                record.error = CANCELLED
+                self.finish(identifier, RunStatus.cancelled)
+                self.manager.gpu.cancel_owner(self)
+
     def stop(self):
         with self.manager.budget_lock:
             self._accepting = False
@@ -193,6 +202,9 @@ class HostedArenaController(ArenaController):
             self.manager.ip_runs[self.supervisor.ip_key] = used + units
             self.manager.total_runs += units
             return submission
+
+    def _withdraw(self, submission_id):
+        self.queue.cancel(submission_id)
 
     def _wait_for_dispatch(self, identifier):
         with self.manager.budget_lock:

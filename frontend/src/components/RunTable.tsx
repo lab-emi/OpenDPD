@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import { Link as RouterLink } from 'react-router'
 import type { RunView } from '@/api/types'
 import { formatDateTime, t } from '@/i18n'
+import { DatasetName } from './DatasetName'
 import { StatusChip } from './StatusChip'
 import { taskLabel } from './ExperimentTasks'
 
@@ -51,7 +52,7 @@ export function RunTable({ runs }: { runs: RunView[] }) {
               </TableCell>
               <TableCell>{taskLabel(r.task)}</TableCell>
               <TableCell>{r.model_key ?? t('common.na')}</TableCell>
-              <TableCell>{r.dataset_id ?? t('common.na')}</TableCell>
+              <TableCell><DatasetName id={r.dataset_id} /></TableCell>
               <TableCell>
                 <StatusChip status={r.status} stale={r.heartbeat_stale} />
               </TableCell>

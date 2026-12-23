@@ -97,6 +97,21 @@ def test_budget_cap_and_restart_are_visible_and_do_not_duplicate_runs(board):
     assert controller.get(r.sweep_id).status == "interrupted"
 
 
+def test_a_deleted_run_is_noted_once_in_a_finished_sweep(board):
+    """The controller ticks four times a second for as long as Studio is open."""
+    ws, sup, controller = board
+    record = controller.create(draft(seeds=[0]))
+    record.status, record.cells[0].status, record.cells[0].run_id = "complete", "succeeded", "run-deleted"
+    controller._save(record)
+    controller.tick()
+    cell = controller.get(record.sweep_id).cells[0]
+    assert (cell.status, cell.reason) == ("interrupted", "run record missing")
+    path = controller.root / f"{record.sweep_id}.json"
+    written = path.stat().st_ino, path.stat().st_mtime_ns
+    controller.tick()
+    assert (path.stat().st_ino, path.stat().st_mtime_ns) == written
+
+
 def test_source_change_requires_a_new_preview(board, monkeypatch):
     ws, sup, controller = board
     r = controller.create(draft(seeds=[0]))

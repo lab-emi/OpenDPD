@@ -3,7 +3,10 @@
 import copy
 import json
 import os
+import sys
 import threading
+import time
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
@@ -12,9 +15,10 @@ from opendpd.core import arena as scoring, arena_ops
 from opendpd.core.backbone_template import DEFAULT_DEFINITION, TEMPLATE
 from opendpd.schemas.arena import (ArenaBackbone, ArenaBoard, ArenaBudgetResult, ArenaMetricSummary,
     ArenaProtocol, ArenaRankEntry, ArenaRanking, ArenaRow, ArenaRule, ArenaSubmission, ArenaSubmissionRequest)
+from opendpd.runtime.procs import process_identity
 from opendpd.services.arena import ArenaController
 from opendpd.services.user_backbones import BackboneController
-from opendpd.services.workspace import (Conflict, InvalidInput, Workspace, WorkspaceError,
+from opendpd.services.workspace import (Conflict, InvalidInput, NotFound, Workspace, WorkspaceError,
     read_json, write_json_atomic)
 
 CONDITIONS = ["nominal", "compressed"]
@@ -191,6 +195,117 @@ def test_only_one_evaluation_can_run_and_stopping_rejects_new_work(tmp_path, pro
     assert arena.get(submission.submission_id).status == "interrupted"
     with pytest.raises(Conflict, match="stopping"):
         arena.submit(request(protocol))
+
+
+def test_an_evaluation_counts_as_a_job_until_it_ends(tmp_path, protocol):
+    from opendpd.services.server_status import ResourceSampler, local_status
+    from opendpd.studio.launcher import _active_run_count
+
+    dispatch, entered, release = threading.Event(), threading.Event(), threading.Event()
+
+    def evaluate(_directory):
+        entered.set()
+        release.wait(5)
+        return result(protocol)
+
+    arena = controller(tmp_path, protocol, evaluator=evaluate)
+    arena._wait_for_dispatch = lambda _identifier: dispatch.wait(5)
+    runs = SimpleNamespace(count_runs=lambda status=None: int(status == "running"))
+    app = SimpleNamespace(state=SimpleNamespace(store=runs, arena=arena, resources=ResourceSampler()))
+
+    def jobs():
+        status = local_status(app)
+        return status.running_jobs, status.queued_jobs, _active_run_count(app)
+
+    assert jobs() == (1, 0, 1)
+    submission = arena.submit(request(protocol))
+    try:
+        assert jobs() == (1, 1, 2)
+        dispatch.set()
+        assert entered.wait(5) and jobs() == (2, 0, 2)
+        (arena.directory(submission.submission_id) / "submission.json").rename(tmp_path / "moved.json")
+        assert jobs() == (2, 0, 2)
+        (tmp_path / "moved.json").rename(arena.directory(submission.submission_id) / "submission.json")
+    finally:
+        dispatch.set()
+        release.set()
+        arena.thread.join(5)
+    assert arena.get(submission.submission_id).status == "succeeded" and jobs() == (1, 0, 1)
+
+
+def test_cancel_stops_the_worker_and_the_next_evaluation_can_be_submitted(tmp_path, protocol):
+    arena = controller(tmp_path, protocol)
+    child = "import subprocess, sys, time; print(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']).pid, flush=True); time.sleep(60)"
+    arena.worker_command = lambda directory: [sys.executable, "-c", child]
+    submitted = arena.submit(request(protocol))
+    log = arena.directory(submitted.submission_id) / "worker.log"
+    deadline = time.monotonic() + 20
+    while not (log.exists() and log.read_text().strip()) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    process, grandchild = arena.process, int(log.read_text())
+    assert arena.get(submitted.submission_id).status == "running" and process.poll() is None
+
+    requested = time.monotonic()
+    cancelled = arena.cancel(submitted.submission_id)
+    assert time.monotonic() - requested < 5
+    # The frozen schema has no cancelled state: the record is interrupted, and it says who stopped it.
+    assert cancelled.status == "interrupted" and cancelled.error.startswith("Cancelled by the user")
+    assert cancelled.result is None and arena.get(submitted.submission_id) == cancelled
+    assert process.poll() is not None and process_identity(grandchild) is None
+    assert arena.cancel(submitted.submission_id) == cancelled                       # idempotent, nothing is rewritten
+
+    arena.evaluator = lambda _: result(protocol, score=1.)
+    again = arena.submit(request(protocol))
+    arena.thread.join(5)
+    finished = arena.get(again.submission_id)
+    assert finished.status == "succeeded" and arena.cancel(again.submission_id) == finished
+    with pytest.raises(NotFound):
+        arena.cancel("arena-" + "f" * 32)
+
+
+def test_ctrl_c_that_ends_the_worker_before_studio_is_an_interruption_without_a_traceback(tmp_path, protocol, caplog):
+    # A terminal sends Ctrl+C to the worker too, and the server only stops its controllers after the open responses.
+    arena = controller(tmp_path, protocol)
+    arena.worker_command = lambda directory: [sys.executable, "-c", "raise KeyboardInterrupt"]
+    submitted = arena.submit(request(protocol))
+    deadline = time.monotonic() + 20
+    while arena.process is None and arena.thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    arena.process.wait(timeout=20)
+    time.sleep(0.6)
+    arena.stop()
+    record = arena.get(submitted.submission_id)
+    assert record.status == "interrupted" and record.error.startswith("Studio stopped")
+    assert not caplog.records
+
+
+def test_a_result_that_arrives_after_the_cancel_request_is_not_recorded(tmp_path, protocol):
+    entered, release = threading.Event(), threading.Event()
+
+    def evaluate(_directory):
+        entered.set()
+        release.wait(5)
+        return result(protocol)
+
+    arena = controller(tmp_path, protocol, evaluator=evaluate)
+    submission = arena.submit(request(protocol))
+    assert entered.wait(5)
+    threading.Timer(0.2, release.set).start()
+    assert arena.cancel(submission.submission_id).status == "interrupted"
+    assert arena.leaderboard("dpa-160mhz").rows[0].rank is None
+
+
+def test_cancel_before_the_evaluation_starts_never_launches_a_worker(tmp_path, protocol):
+    started = []
+    arena = controller(tmp_path, protocol, evaluator=started.append)
+    withdrawn = threading.Event()
+    arena._wait_for_dispatch = lambda identifier: withdrawn.wait(5)
+    arena._withdraw = lambda identifier: withdrawn.set()
+    submission = arena.submit(request(protocol))
+    assert arena.get(submission.submission_id).status == "queued"
+    cancelled = arena.cancel(submission.submission_id)
+    assert cancelled.status == "interrupted" and cancelled.error.startswith("Cancelled by the user")
+    assert not started
 
 
 def _nothing_available(row):
@@ -984,6 +1099,8 @@ def test_public_arena_surface_is_read_only():
     # The explicit route is guarded by opt-in configuration and a matching
     # isolated-worker capability; integration tests exercise those gates.
     assert allowed("POST", "/arena/submissions")
+    assert allowed("POST", "/arena/submissions/arena-" + "a" * 32 + "/cancel")
+    assert not allowed("POST", "/arena/submissions/other/cancel")
     assert not allowed("GET", "/arena/boards/../runs")
 
 

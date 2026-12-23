@@ -31,6 +31,38 @@ def test_batched_loader_preserves_samples_tail_and_global_rng(shuffle, batch_siz
         assert all(torch.equal(a, b) for a, b in zip(expected, actual))
 
 
+@pytest.mark.parametrize("shuffle", [False, True])
+@pytest.mark.parametrize("batch_size", [1, 7, 64, 500])
+def test_resident_loader_yields_the_same_batches_and_moves_the_rng_alike(shuffle, batch_size):
+    """Drawing the order before the DataLoader's base seed once changed every trained model without an error."""
+    from modules.batched_loader import _ResidentLoader, iq_loader
+    data = np.arange(240, dtype=np.float64).reshape(120, 2) / 100
+    dataset = IQFrameDataset(data, -data, 20, stride=3)
+    states, epochs = [], []
+    for loader in (iq_loader(dataset, batch_size=batch_size, shuffle=shuffle, pin_memory=False),
+                   _ResidentLoader(dataset, batch_size=batch_size, shuffle=shuffle, device=torch.device("cpu"))):
+        torch.manual_seed(42)
+        epochs.append([batch for _ in range(2) for batch in loader])
+        states.append(torch.get_rng_state())
+        assert len(loader) * 2 == len(epochs[-1])
+    assert torch.equal(*states)
+    for expected, actual in zip(*epochs):
+        assert all(torch.equal(a, b) for a, b in zip(expected, actual))
+
+
+def test_only_mps_keeps_the_training_set_on_the_device_and_only_when_it_fits(monkeypatch):
+    from modules import batched_loader
+    dataset = IQFrameDataset(np.zeros((120, 2)), np.zeros((120, 2)), 20, stride=1)
+    size = 2 * dataset.features.numel() * 4
+    options = dict(batch_size=4, shuffle=True, pin_memory=False)
+    monkeypatch.setattr(torch.mps, "recommended_max_memory", lambda: 4 * size)
+    kinds = [type(batched_loader.iq_loader(dataset, device=device, **options)).__name__
+             for device in (None, torch.device("cpu"), torch.device("cuda"), torch.device("mps"))]
+    assert kinds == ["DataLoader"] * 3 + ["_ResidentLoader"]
+    monkeypatch.setattr(torch.mps, "recommended_max_memory", lambda: 4 * size - 1)
+    assert isinstance(batched_loader.iq_loader(dataset, device=torch.device("mps"), **options), DataLoader)
+
+
 def _reference_frames(sequence, frame_length, stride):
     num_frames = (len(sequence) - frame_length) // stride + 1
     return np.stack([

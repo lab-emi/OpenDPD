@@ -64,6 +64,7 @@ nav:
   - Core workflow:
       - PA and DPD training: training.md
       - Studio CUDA performance: performance/studio-2.2.1.md
+      - Apple silicon: performance/apple-silicon.md
       - Signal tools validation: performance/studio-2.2.9.md
       - Datasets: datasets.md
       - Visualization: visualization.md

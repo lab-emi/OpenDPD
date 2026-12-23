@@ -39,13 +39,14 @@ def train_pa(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder (e.g., 'DPA_200MHz')
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         PA_backbone: Type of neural network backbone ('gru', 'lstm', 'dgru', 'deltagru', etc.)
         PA_hidden_size: Hidden size of the PA model
         n_epochs: Number of training epochs
         batch_size: Batch size for training
         lr: Learning rate
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         frame_length: Length of signal frames
         seed: Random seed for reproducibility
         plot: Enable plot generation during training
@@ -117,7 +118,8 @@ def train_dpd(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         DPD_backbone: Type of DPD neural network backbone
         DPD_hidden_size: Hidden size of the DPD model
         PA_backbone: Type of PA backbone (must match the pre-trained PA model)
@@ -125,7 +127,7 @@ def train_dpd(
         n_epochs: Number of training epochs
         batch_size: Batch size for training
         lr: Learning rate
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         frame_length: Length of signal frames
         seed: Random seed for reproducibility
         thx: Threshold for input deltas (for delta-based models)
@@ -184,6 +186,8 @@ def run_dpd(
     DPD_hidden_size: int = 15,
     accelerator: str = 'cpu',
     plot: bool = False,
+    PA_backbone: str = 'gru',
+    PA_hidden_size: int = 23,
     **kwargs: Any
 ) -> Dict[str, Any]:
     """
@@ -191,15 +195,18 @@ def run_dpd(
 
     Args:
         dataset_name: Name of the dataset in the `datasets/` folder
-        dataset_path: Deprecated. Specify `dataset_name` after importing the dataset.
+        dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+            under the folder name unless `dataset_name` is given too.
         DPD_backbone: Type of DPD backbone (must match trained model)
         DPD_hidden_size: Hidden size of DPD model (must match trained model)
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         plot: Enable plot generation
-        **kwargs: Additional arguments
+        PA_backbone: Type of PA backbone the DPD was trained with
+        PA_hidden_size: Hidden size of the PA model the DPD was trained with
+        **kwargs: Additional arguments; `frame_length`, `seed`, `thx` and `thh` must also match the trained model
 
     Returns:
-        Dictionary containing output paths and results
+        Dictionary whose `output_path` is the CSV with the input (I, Q) and predistorted (I_dpd, Q_dpd) signal
 
     Examples:
         >>> import opendpd
@@ -212,6 +219,8 @@ def run_dpd(
         'dataset_path': dataset_path,
         'DPD_backbone': DPD_backbone,
         'DPD_hidden_size': DPD_hidden_size,
+        'PA_backbone': PA_backbone,
+        'PA_hidden_size': PA_hidden_size,
         'accelerator': accelerator,
         'plot': plot,
         **kwargs,
@@ -222,7 +231,7 @@ def run_dpd(
 
     return {
         'status': 'completed',
-        'output_path': f'dpd_out/{dataset_name}' if dataset_name else 'dpd_out/',
+        'output_path': proj.path_dpd_out,
     }
 
 
@@ -248,7 +257,7 @@ def plot_dpd(
         PA_hidden_size: Hidden size of PA model (must match the pre-trained PA model)
         DPD_backbone: Type of DPD backbone (must match trained model)
         DPD_hidden_size: Hidden size of DPD model (must match trained model)
-        accelerator: Device to use ('cpu', 'cuda', or 'mps')
+        accelerator: Device to use ('cpu', 'cuda', 'mps' or 'auto')
         **kwargs: Additional arguments
 
     Returns:
@@ -275,7 +284,7 @@ def plot_dpd(
 
     return {
         'status': 'completed',
-        'plot_dir': f'plots/{dataset_name}/compare/',
+        'plot_dir': proj.path_plots,
     }
 
 
@@ -455,14 +464,15 @@ class OpenDPDTrainer:
     Advanced trainer class for OpenDPD with more control over the training process.
     
     This class provides a more object-oriented interface for advanced users who need
-    fine-grained control over the training process.
+    fine-grained control over the training process. Options given here apply to every step; options given
+    to one step apply to that step only, so repeat a non-default model in the steps that use it.
     
     Examples:
         >>> import opendpd
         >>> trainer = opendpd.OpenDPDTrainer(dataset_name='DPA_200MHz')
         >>> trainer.train_pa(n_epochs=50)
         >>> trainer.train_dpd(n_epochs=50)
-        >>> trainer.evaluate()
+        >>> trainer.run()
     """
     
     def __init__(self, dataset_name: Optional[str] = None, dataset_path: Optional[str] = None, **kwargs: Any):
@@ -471,7 +481,8 @@ class OpenDPDTrainer:
         
         Args:
             dataset_name: Name of the dataset
-            dataset_path: Path to custom dataset
+            dataset_path: Folder made by `create_dataset`, used instead of a built-in dataset. Results are stored
+                under the folder name unless `dataset_name` is given too.
             **kwargs: Additional configuration parameters
         """
         self.dataset_name = dataset_name
@@ -482,11 +493,7 @@ class OpenDPDTrainer:
         
     def train_pa(self, **kwargs):
         """Train PA model"""
-        config = {**self.config, **kwargs}
-        if self.dataset_name:
-            config['dataset_name'] = self.dataset_name
-        elif self.dataset_path:
-            config['dataset_path'] = self.dataset_path
+        config = {'dataset_name': self.dataset_name, 'dataset_path': self.dataset_path, **self.config, **kwargs}
         
         result = train_pa(**config)
         self.pa_trained = True
@@ -498,11 +505,7 @@ class OpenDPDTrainer:
             print("Warning: PA model not trained yet. Training PA model first...")
             self.train_pa()
         
-        config = {**self.config, **kwargs}
-        if self.dataset_name:
-            config['dataset_name'] = self.dataset_name
-        elif self.dataset_path:
-            config['dataset_path'] = self.dataset_path
+        config = {'dataset_name': self.dataset_name, 'dataset_path': self.dataset_path, **self.config, **kwargs}
         
         result = train_dpd(**config)
         self.dpd_trained = True
@@ -513,10 +516,6 @@ class OpenDPDTrainer:
         if not self.dpd_trained:
             raise RuntimeError("DPD model not trained yet. Call train_dpd() first.")
         
-        config = {**self.config, **kwargs}
-        if self.dataset_name:
-            config['dataset_name'] = self.dataset_name
-        elif self.dataset_path:
-            config['dataset_path'] = self.dataset_path
+        config = {'dataset_name': self.dataset_name, 'dataset_path': self.dataset_path, **self.config, **kwargs}
         
         return run_dpd(**config)

@@ -135,7 +135,7 @@ class Interlock:
         if peak > self.limits.max_peak_abs:
             raise SafetyViolation(f"peak |signal| {peak:.4g} exceeds the limit {self.limits.max_peak_abs:g}; nothing sent")
         ceiling = self.limits.max_output_power_dbm
-        if ceiling is not None and requested_power_dbm is not None and requested_power_dbm > ceiling:
+        if ceiling is not None and requested_power_dbm is not None and not requested_power_dbm <= ceiling:   # also NaN
             raise SafetyViolation(f"requested {requested_power_dbm:g} dBm exceeds the ceiling {ceiling:g} dBm; nothing sent")
         self._guard("play", lambda: self.instrument.play(z, sample_rate_hz))
 

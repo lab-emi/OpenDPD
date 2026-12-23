@@ -55,7 +55,8 @@ opendpd adaptation plan card.sealed.json --workspace ws --pa-recipe pa-gru-smoke
 
 The plan fixes the entries, the tasks (`zero_update`, `few_shot` per budget,
 `full_retrain`), the seeds, the profile and the target rule, and is sealed by
-its hash. Every cell's run is keyed by that hash. Use three or more seeds for a
+its hash. A profile, device, recipe or target metric that does not exist is
+refused before the plan is sealed. Every cell's run is keyed by that hash. Use three or more seeds for a
 report whose seed spread means something; the smoke recipes here are for the
 flow, not for numbers.
 
@@ -72,6 +73,12 @@ samples of the target's train split (`few_shot`), and trained from scratch
 (`full_retrain`). A refused cell (a budget below the recipe's frame length,
 a failed dependency) is recorded with its reason and the command exits 1;
 running the plan again reuses finished runs and only fills gaps.
+
+Ctrl+C stops the plan at the current cell (exit code 130). Run the same command
+again to continue: a cancelled or interrupted cell gets a new attempt, linked to
+the old run, which stays in the workspace. A failed cell is not repeated on its
+own; `--retry-failed` gives failed cells a new attempt. `opendpd benchmark run`
+works the same way.
 
 ## 5. Read the report
 

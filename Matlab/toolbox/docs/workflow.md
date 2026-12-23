@@ -75,7 +75,7 @@ report = opendpd.result(dpd);
 
 `ModelParameters` and `Training` use the existing OpenDPD schema, for example
 `struct('hidden_size', 8)` and `struct('epochs', 5)`. `Device="auto"` is the default: the
-first detected of `cuda`, `mps`, `cpu` (least-squares models stay on `cpu`), which is also
+first detected of `cuda`, `mps`, `cpu` that suits every model of the run (least-squares models stay on `cpu`), which is also
 Studio's default. Pass `Device="cpu"` for a small reproducible run. A complete experiment
 configuration can be sent with `opendpd.submit(p, config)`.
 Training remains in Python/PyTorch and uses the model registry and validation

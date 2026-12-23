@@ -44,6 +44,17 @@ test.each(LANGUAGES.map((l) => l.code))('%s translates generated diagnostics, pl
   expect(message('opendpd run --config my.json')).toBe('opendpd run --config my.json')
 })
 
+test('a reason inside another reason is translated too, and the class name of a pydantic error is dropped', async () => {
+  const stopped = 'service shut down while the run was in progress: stopped before training batch 1135 of 1437; the best checkpoint so far is kept as artifact checkpoint-best'
+  expect(message(stopped)).toBe(stopped)
+  expect(message('Value error, train_dpd requires pa_reference (a compatible PA surrogate run)')).toBe('train_dpd requires pa_reference (a compatible PA surrogate run)')
+  expect(message('Value error, not in the catalogue')).toBe('not in the catalogue')
+  await setLanguage('zh')
+  expect(message(stopped)).toBe('服务在实验运行期间关闭：在第 1135 / 1437 个训练批次之前停止；目前最佳的检查点保存为 artifact checkpoint-best')
+  expect(message('with_dpd capture: the capture holds 100 samples, the played signal 38400: capture at least one full period')).toBe('有 DPD 的采集：采集含有 100 个样本，而播放信号有 38400 个：请至少采集一个完整周期')
+  expect(message('Value error, train_dpd requires pa_reference (a compatible PA surrogate run)')).toMatch(/^train_dpd 任务需要/)
+})
+
 test('a newer selection wins even when multiple language loads overlap', async () => {
   await Promise.all([setLanguage('nl'), setLanguage('it'), setLanguage('zh')])
   expect(document.documentElement.lang).toBe('zh-CN')

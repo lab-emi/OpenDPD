@@ -1,5 +1,6 @@
 import { loadSession } from './client'
-import { getLanguage } from '@/i18n'
+import { useRef } from 'react'
+import { datasetLabel, getLanguage, t } from '@/i18n'
 /**
  * Server state lives in TanStack Query; URL state in the router; only
  * transient interaction state is kept in components. Nothing here caches a
@@ -78,6 +79,14 @@ export function useUpdateSettings() {
 export const useModels = () => useQuery({ queryKey: keys.models, queryFn: ({ signal }: { signal: AbortSignal }) => api.get<ModelInfo[]>('/models', signal), staleTime: Infinity })
 export const useRecipes = () => useQuery({ queryKey: keys.recipes, queryFn: ({ signal }: { signal: AbortSignal }) => api.get<RecipeInfo[]>('/recipes', signal), staleTime: Infinity })
 export const useDatasets = () => useQuery({ queryKey: keys.datasets, queryFn: ({ signal }: { signal: AbortSignal }) => api.get<DatasetManifest[]>('/datasets', signal) })
+/** Name of a dataset by its internal id; an id that is no longer registered is shown as it is. */
+export function useDatasetName() {
+  const { data } = useDatasets()
+  return (id: string | null | undefined) => {
+    const dataset = data?.find((d) => d.dataset_id === id)
+    return dataset ? datasetLabel(dataset) : id || t('common.na')
+  }
+}
 export const useDataset = (id: string) =>
   useQuery({ queryKey: keys.dataset(id), queryFn: ({ signal }: { signal: AbortSignal }) => api.get<DatasetManifest>(`/datasets/${encodeURIComponent(id)}`, signal) })
 
@@ -101,6 +110,22 @@ export const useRuns = (status?: RunStatus, page: RunPage = {}) =>
     queryKey: keys.runs(status, page),
     queryFn: ({ signal }: { signal: AbortSignal }) => api.get<RunView[]>(`/runs?${runParams(status, page)}`, signal),
     refetchInterval: query => WEB_MODE ? (query.state.data?.some(run => !isTerminal(run.status)) ? 10_000 : 30_000) : 5_000,
+    placeholderData: keepPreviousData,
+  })
+
+/**
+ * Every run that occupies a worker: running, or asked to stop and not finished yet. One query, `running` first, so a run that changes
+ * state between the two requests is seen twice (the later answer wins) instead of not at all.
+ */
+export const useActiveRuns = () =>
+  useQuery({
+    queryKey: ['runs', 'active'],
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const running = await api.get<RunView[]>(`/runs?${runParams('running')}`, signal)
+      const stopping = await api.get<RunView[]>(`/runs?${runParams('cancel_requested')}`, signal)
+      return [...new Map([...running, ...stopping].map(run => [run.run_id, run])).values()]
+    },
+    refetchInterval: query => WEB_MODE ? (query.state.data?.length ? 10_000 : 30_000) : 5_000,
     placeholderData: keepPreviousData,
   })
 
@@ -179,10 +204,18 @@ export interface SubmitRunInput {
   idempotency_key: string
 }
 
+/** A form keeps one key so that a repeated submission finds its run. The service refuses a key that returns with another
+ * configuration, so a form that was edited after a failed attempt gets a new key; the unchanged form keeps its own. */
 export function useSubmitRun() {
   const qc = useQueryClient()
+  const issued = useRef(new Map<string, string>())
   return useMutation({
-    mutationFn: (input: SubmitRunInput) => api.post<RunView>('/runs', input),
+    mutationFn: (input: SubmitRunInput) => {
+      const config = JSON.stringify(input.config)
+      const key = issued.current.get(config) ?? (issued.current.size ? crypto.randomUUID() : input.idempotency_key)
+      issued.current.set(config, key)
+      return api.post<RunView>('/runs', { ...input, idempotency_key: key })
+    },
     onSuccess: (run) => {
       qc.setQueryData(keys.run(run.run_id), run)
       void qc.invalidateQueries({ queryKey: ['runs'] })

@@ -86,6 +86,32 @@ test('mapping changes immediately clear file confirmation and require revalidati
   expect(screen.queryByTestId('step-0-complete')).not.toBeInTheDocument()
 })
 
+test('choosing the last column role validates the file again, and a refused file leaves no name behind', async () => {
+  const { calls } = setup((body) => {
+    const mapping = (body.options as typeof options).mapping
+    return Object.keys(mapping).length === 2 ? { ...good, options: { ...options, mapping } } : { ...good, valid: false, data_valid: false, columns: ['a', 'b'], options: { ...options, mapping: {} },
+      issue_count: 1, issues: [{ code: 'mapping', line: null, column: null, message: 'The column names do not say which column is the input.', fix: 'Choose the columns.' }] }
+  })
+  const user = userEvent.setup({ applyAccept: false })
+  renderWithProviders(<CreateDatasetDialog onClose={() => {}} onImported={() => {}} />)
+  await user.upload(await screen.findByLabelText('Choose CSV file'), new File(['a,b'], 'odd.csv', { type: 'text/csv' }))
+  await screen.findByText(/The column names do not say/)
+  const previews = () => calls.filter((c) => c.path === '/api/v1/datasets/csv/preview')
+  await user.click(screen.getByLabelText('input'))
+  await user.click(screen.getByRole('option', { name: '1. a' }))
+  expect(previews()).toHaveLength(1)
+  await user.click(screen.getByLabelText('output'))
+  await user.click(screen.getByRole('option', { name: '2. b' }))
+  await screen.findByText(/All 4,096 sample rows passed/)
+  expect(previews()).toHaveLength(2)
+  expect(previews()[1]!.body).toMatchObject({ options: { mapping: { input: 0, output: 1 } } })
+  expect(screen.queryByText(/The column names do not say/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
+  await user.upload(screen.getByLabelText('Choose CSV file'), new File(['text'], 'notes.txt', { type: 'text/plain' }))
+  expect(screen.queryByText('odd.csv')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+})
+
 test('reset discards the CSV draft only after confirmation and never creates a dataset', async () => {
   const { calls } = setup()
   renderWithProviders(<CreateDatasetDialog onClose={() => {}} onImported={() => {}} />)

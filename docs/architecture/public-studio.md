@@ -120,7 +120,7 @@ Cloudflare response header for `/studio/` because a meta CSP cannot enforce it.
 | Trial inactivity | 2 hours per creation-IP group; foreground activity only; hard scheduled expiry still applies |
 | Waiting room | 1,024 pending tickets; 16/network; three-minute heartbeat lease; five-second browser polling |
 | HTTP requests | 120/minute per session, 3,600/minute per IP; preflight has a separate 3,600/minute bucket; 32 concurrent globally, 3/session; Uvicorn connection ceiling 128 |
-| JSON request body | 64 KiB, 10-second receive deadline; no multipart |
+| JSON request body | 64 KiB, at most 512 nested levels, 10-second receive deadline; no multipart |
 | Jobs | 8/session, 96/network and 512 globally per budget interval; 2 pending/session, 128 pending globally |
 | Heavy API work | 2 concurrent analyses/generations/exports globally; one workspace mutation at a time; cancellation is exempt |
 | Concurrent training/inference | 1 globally across every session, oldest queued experiment first |

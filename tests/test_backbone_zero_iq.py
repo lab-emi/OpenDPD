@@ -67,7 +67,8 @@ def test_nonzero_model_outputs_and_weight_gradients_are_bitwise_unchanged(key, m
     if hasattr(module, "phase_denominator"):
         monkeypatch.setattr(module, "phase_denominator", lambda magnitude: magnitude)
     if hasattr(module, "phase"):
-        monkeypatch.setattr(module, "phase", lambda i, q: torch.atan2(q, i))
+        # torch.where in the guarded phase returns contiguous tensors, and torch rounds atan2 of strided views differently.
+        monkeypatch.setattr(module, "phase", lambda i, q: torch.atan2(q.contiguous(), i.contiguous()))
     expected, expected_gradients = run()
     assert torch.equal(actual, expected)
     assert len(actual_gradients) == len(expected_gradients)

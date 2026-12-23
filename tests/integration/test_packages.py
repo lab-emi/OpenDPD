@@ -265,6 +265,22 @@ def test_dataset_conflicts_are_refused_not_merged(ws, pa_run, tmp_path):
     assert info.value.code == "dataset_conflict" and not ws5.run_dir(pa_run.run_id).exists()
 
 
+@pytest.mark.parametrize("member", ["package.json", "dataset/manifest.json"])
+def test_metadata_nested_past_the_limit_is_an_invalid_package_not_a_crash(ws, pa_run, tmp_path, member):
+    """Up to Python 3.13 json.loads answers such a member with a RecursionError, which no caller expects."""
+    original, bad = tmp_path / "original.zip", tmp_path / "bad.zip"
+    export_run(ws, pa_run.run_id, original, kind="share")
+    nested = b'{"package_version":' + b"[" * 30_000 + b"]" * 30_000 + b"}"
+    if member == "package.json":
+        with zipfile.ZipFile(bad, "w") as archive:
+            archive.writestr(member, nested)
+    else:
+        _rewrite_package(original, bad, lambda members: members.update({member: nested}))
+    with pytest.raises(PackageError) as info:
+        inspect_package(bad)
+    assert info.value.code == "manifest_invalid"
+
+
 @pytest.mark.parametrize("damage", ["tamper", "delete", "version", "not_zip", "unlisted"])
 def test_damaged_packages_are_refused_with_a_specific_diagnostic(ws, pa_run, tmp_path, damage):
     out = tmp_path / "pa-share.zip"
@@ -309,6 +325,8 @@ def test_reports_are_bound_to_the_stored_result(ws, dpd_run, tmp_path):
         assert "Nothing is recomputed" in text and "opendpd evaluate" in text
         assert "simulated" in text
     assert "data:image/png;base64," in html
+    # epochs are stored from 0 and shown from 1, as in the training progress
+    assert result.selected_epoch is not None and f"{result.selected_epoch + 1}" in next(line for line in md.splitlines() if "Selected epoch" in line)
     assert "config_sha256" in md and result.models[0].weights_sha256 in md
 
 

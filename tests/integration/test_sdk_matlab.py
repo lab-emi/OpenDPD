@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -122,6 +123,15 @@ def test_apply_matches_existing_python_evaluator(project, trained, index):
     assert meta["execution"] == "offline_segmented" and meta["segment_samples"] == 128
     assert meta["output_role"] == ("modeled_pa_output" if index == 1 else "predistorted_pa_input")
     assert Path.cwd() == cwd
+
+
+def test_the_default_device_suits_the_pa_a_dpd_trains_through(project, trained, monkeypatch):
+    monkeypatch.setattr(project, "_request", lambda *args, **kwargs: {"devices": [
+        {"device": "cpu", "detected": True, "recommended_models": ["gru", "pgjanet"]},
+        {"device": "mps", "detected": True, "recommended_models": ["gru"]}]})
+    job = SimpleNamespace(config=lambda: {"model": {"key": "pgjanet"}})
+    monkeypatch.setattr(project, "job", lambda run_id: job)
+    assert bridge.default_device(project, "gru") == "mps" and bridge.default_device(project, "gru", "run-1") == "cpu"
 
 
 def test_the_bridge_asks_for_auto_unless_told_otherwise(trained):

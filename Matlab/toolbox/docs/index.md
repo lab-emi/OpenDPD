@@ -32,8 +32,19 @@ integration was exercised on Linux with MATLAB R2026a and Python 3.13.14 using
 CPU. MATLINK adds a new browser-to-MATLAB path; see the development validation
 record for its current checks. R2024b is the candidate minimum. Other releases,
 operating systems and CUDA bridge workflows need their own execution checks.
-Consult the [MathWorks Python compatibility table](https://www.mathworks.com/support/requirements/python-compatibility.html)
-for your MATLAB release.
+
+OpenDPD needs Python 3.11 or newer. MATLAB supports only the Python versions
+MathWorks lists for its release:
+
+| MATLAB | Python for OpenDPD |
+| --- | --- |
+| R2026b | 3.11, 3.12, 3.13, 3.14 |
+| R2026a | 3.11, 3.12, 3.13 |
+| R2024b, R2025a, R2025b | 3.11, 3.12 |
+
+This is the state of December 2026; the [MathWorks Python compatibility table](https://www.mathworks.com/support/requirements/python-compatibility.html)
+is authoritative. No release lists Python 3.15. `opendpd.fit` starts Python as a
+separate process and does not depend on the table.
 
 Install the `.mltbx` by opening it in MATLAB, or:
 

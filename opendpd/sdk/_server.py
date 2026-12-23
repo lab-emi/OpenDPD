@@ -21,18 +21,15 @@ def main():
 
     from opendpd.runtime.procs import process_identity
     from opendpd.services.workspace import write_json_atomic
-    from opendpd.studio.launcher import HOST, launch
+    from opendpd.studio.launcher import HOST, http_server, launch
 
     def serve(app, host, port):
-        import uvicorn
-
         pid, created = process_identity(os.getpid())
         stop_name = f".sdk-stop-{uuid.uuid4().hex}"
         stop_file = workspace / stop_name
         meta_file = workspace / SERVICE_FILE
         write_json_atomic(meta_file, {"pid": pid, "create_time": created, "stop_file": stop_name})
-        server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning",
-                                             timeout_graceful_shutdown=1))
+        server = http_server(app, host, port)
         done = threading.Event()
 
         def watch():
@@ -50,7 +47,7 @@ def main():
             watcher.join()
             stop_file.unlink(missing_ok=True)
             try:
-                if json.loads(meta_file.read_text())["pid"] == pid:
+                if json.loads(meta_file.read_text(encoding="utf-8"))["pid"] == pid:
                     meta_file.unlink()
             except (OSError, ValueError, KeyError):
                 pass

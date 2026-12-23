@@ -97,6 +97,7 @@ def test_private_gpu_lease_stream_replay_and_cross_tenant_cancel(tmp_path, monke
         assert client.post("/_gpu/poll", json={"name": "CUDA test device"}).status_code == 403
         assert client.post("/_gpu/poll", json={"name": "CUDA test device"}, headers={**private, **public}).status_code == 403
         assert client.post("/_gpu/poll", json={"name": "CUDA test device"}, headers=private).json() == {"job": None}
+        assert client.post("/_gpu/poll", content=b"[" * 4000, headers=private).status_code == 409     # not a 500, on any Python
         auth = []
         for _ in range(2):
             session = client.post("/api/v1/web/sessions", json={}, headers=public)

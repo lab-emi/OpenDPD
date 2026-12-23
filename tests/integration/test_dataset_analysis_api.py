@@ -235,3 +235,24 @@ def test_cp_dataset_uses_its_receiver_and_rejects_an_unknown_carrier_phase_origi
     c = analyze_dataset(ws, manifest.dataset_id, "cropped-v1").constellation
     assert c.status == "unavailable" and "carrier phase" in c.reason
     assert not c.traces
+
+
+def test_cp_constellation_equals_the_demodulators_own_and_does_not_use_its_slow_search(tmp_path, monkeypatch):
+    from datasets.demodulator import OFDMCPDemodulator
+    from opendpd.services import dataset_constellation as service
+
+    ws = Workspace.open_or_create(tmp_path / "workspace")
+    manifest = ws.register_builtin_dataset("APA_200MHz_b")
+    x, y, _ = datasets.load_version_arrays(ws, manifest.dataset_id, "raw-v1")
+    x, y = x[:60000], y[:60000]                                  # the original needs a second per 40,000 starts and carrier
+
+    def slow(self, clean):
+        raise AssertionError("the sample-by-sample search was used")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(OFDMCPDemodulator, "_cp_sync", slow)
+        fast = service.dataset_constellation(manifest, "raw-v1", x, y)
+    monkeypatch.setattr(service, "find_peaks", None)             # leaves the demodulator as it is
+    original = service.dataset_constellation(manifest, "raw-v1", x, y)
+    assert original.status == "ok" and original.traces[0].n_symbols > 1000
+    assert fast == original

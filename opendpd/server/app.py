@@ -46,7 +46,7 @@ def static_status(static_dir: Path = STATIC_DIR) -> dict:
     version = None
     if info_path.is_file():
         try:
-            version = json.loads(info_path.read_text()).get("opendpd_version")
+            version = json.loads(info_path.read_text(encoding="utf-8")).get("opendpd_version")
         except (OSError, ValueError):
             version = None
     problem = None
@@ -56,7 +56,7 @@ def static_status(static_dir: Path = STATIC_DIR) -> dict:
 
 
 def create_app(workspace_root: Path, *, bootstrap_token: Optional[str] = None, static_dir: Path = STATIC_DIR,
-               supervisor_kwargs: Optional[dict] = None, shutdown_timeout: float = 10.0,
+               supervisor_kwargs: Optional[dict] = None, shutdown_timeout: float = 6.0,
                allow_custom_datasets: bool = True, allow_dataset_publications: bool = True, allow_backbone_publications: bool = True,
                supervisor_factory=Supervisor,
                monitor_resources: bool = True, start_sweeps: bool = True,

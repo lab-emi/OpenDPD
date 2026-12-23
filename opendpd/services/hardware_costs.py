@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from opendpd.core.json_limits import loads_limited
 from opendpd.core.metric_profiles import get_profile
 from opendpd.schemas import ArtifactKind, ProfileValidation
 from opendpd.schemas.common import FileRef, MetricStatus
@@ -118,8 +119,7 @@ def attachment(ws, filename, data):
             if '\x00' in text:
                 raise ValueError()
             if suffix == '.json':
-                import json
-                json.loads(text)
+                loads_limited(data)
         except (ValueError, UnicodeError):
             raise WorkspaceError('The report must contain valid UTF-8 text or JSON.') from None
     digest = sha256_bytes(data)

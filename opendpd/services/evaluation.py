@@ -14,12 +14,13 @@ split. Nothing is normalised separately.
 
 from __future__ import annotations
 
+import math
 import os
 from opendpd.services.csv_safety import SafeWriter
 from opendpd.safe_paths import contained_path
 
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 import numpy as np
 
@@ -53,7 +54,14 @@ from opendpd.services.experiments import (
     load_run,
 )
 from opendpd.services.streaming import is_streaming, segments, stream_outputs
-from opendpd.services.legacy_adapter import build_namespace, load_checkpoint, run_in_directory
+from opendpd.services.legacy_adapter import (
+    CancellableLoader,
+    RunCancelled,
+    build_namespace,
+    load_checkpoint,
+    run_in_directory,
+)
+from opendpd.runtime.device_adapters import adapt
 from opendpd.services.workspace import Workspace, WorkspaceError, sha256_file, write_json_atomic
 
 class Predictions:
@@ -93,6 +101,12 @@ def _stats(segments: np.ndarray, n_valid: int):
     return float(np.max(amp)) if amp.size else 0.0, float(np.sqrt(np.mean(amp ** 2))) if amp.size else 0.0
 
 
+def _level_change_db(rms: float, reference_rms: float) -> Optional[float]:
+    """None when a side is silent or not finite: the change is then unknown, not infinite."""
+    ratio = rms / reference_rms if reference_rms > 0 else 0.0
+    return 20 * math.log10(ratio) if 0 < ratio < math.inf else None
+
+
 def _n_test_samples(ws: Workspace, resolved: ResolvedExperimentConfig) -> Optional[int]:
     manifest = ws.get_dataset(resolved.dataset.id)
     version = manifest.version(resolved.dataset.preprocessing_version)
@@ -130,8 +144,6 @@ def _build_net(proj, resolved: ResolvedExperimentConfig, input_size: int):
     from utils.util import count_net_params
     from opendpd.services.polynomial import is_least_squares, polynomial_module
 
-    proj.studio_strict_quantization = bool(resolved.quantization and resolved.quantization.enabled)
-
     def core(hidden: int, layers: int, backbone: str, role="PA"):
         return model.CoreModel(input_size=input_size, hidden_size=hidden, num_layers=layers, backbone_type=backbone,
                                user_definition=getattr(proj, f'{role}_user_definition', None),
@@ -153,19 +165,23 @@ def _checkpoint_path(ws: Workspace, run_id: str, resolved: ResolvedExperimentCon
     """The weights under evaluation: this run's best checkpoint, or the referenced run's for run_dpd (the DPD)
     and evaluate_pa (the PA), hash verified."""
     if resolved.task not in (TaskType.run_dpd, TaskType.evaluate_pa):
-        return contained_path(ws.run_dir(run_id), manifest.by_kind(ArtifactKind.checkpoint)[0].file.path)
+        path = contained_path(ws.run_dir(run_id), manifest.by_kind(ArtifactKind.checkpoint)[0].file.path)
+        if not path.is_file():
+            raise WorkspaceError(f"the checkpoint of run '{run_id}' is missing: {path}; restore the file or train the model again")
+        return path
     ref = resolved.dpd_reference if resolved.task == TaskType.run_dpd else resolved.pa_reference
     ref_manifest = load_artifacts(ws, ref.run_id)
     artifact = next((a for a in (ref_manifest.artifacts if ref_manifest else [])
                      if a.artifact_id == ref.checkpoint_artifact_id), None)
     path = contained_path(ws.run_dir(ref.run_id), artifact.file.path) if artifact else None
     if path is None or not path.exists() or sha256_file(path) != ref.checkpoint_sha256:
-        raise FileNotFoundError(f"checkpoint of run {ref.run_id} is missing or its hash changed")
+        raise FileNotFoundError(f"checkpoint of run {ref.run_id} is missing or its hash changed; "
+                                "restore the file or train the model again")
     return path
 
 
-def predict_test_split(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
-                       manifest: ArtifactManifest, observer=None) -> Predictions:
+def predict_test_split(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest,
+                       observer=None, should_cancel: Optional[Callable[[], bool]] = None) -> Predictions:
     import torch
     from modules.data_collector import IQSegmentDataset, load_dataset
     from modules.train_funcs import net_eval
@@ -185,10 +201,12 @@ def predict_test_split(ws: Workspace, run_id: str, resolved: ResolvedExperimentC
         proj = Project(args=ns)
         proj.set_device()
         (_, _, test_loader), input_size = proj.build_dataloaders()
+        if should_cancel is not None:
+            test_loader = CancellableLoader(test_loader, should_cancel, "evaluation")
         net = _build_net(proj, resolved, input_size)
         state = load_checkpoint(checkpoint)
         (net.dpd_model if dpd_task else net).load_state_dict(state)
-        net = net.to(proj.device)
+        net = adapt(net.to(proj.device), proj.device)
         observed_loader, handle = observer.evaluation_loader(test_loader, net, proj) if observer else (test_loader, None)
         try:
             _, prediction, ground_truth = net_eval(log={}, net=net, dataloader=observed_loader,
@@ -261,7 +279,7 @@ class TrainedModel:
 
 
 def trained_model(ws: Workspace, run_id: str) -> TrainedModel:
-    """Rebuild the network of a succeeded run from its resolved configuration and checkpoint (hash verified)."""
+    """Rebuild the network of a run with a registered checkpoint from its resolved configuration and checkpoint (hash verified)."""
     import torch  # noqa: F401  (the legacy modules need it imported first)
     from modules.data_collector import load_dataset
     from project import Project
@@ -275,6 +293,7 @@ def trained_model(ws: Workspace, run_id: str) -> TrainedModel:
     ns = build_namespace(resolved, dataset_dir=ws.dataset_version_dir(dataset.dataset_id, resolved.dataset.preprocessing_version),
                          dataset_name=dataset.dataset_id)
     ns.plot = False
+    ns.accelerator = "cpu"              # the network is built on the CPU and moved by its callers; the training device may be absent
     checkpoint = _checkpoint_path(ws, run_id, resolved, manifest)
     dpd_task = resolved.task in (TaskType.train_dpd, TaskType.run_dpd)
     with run_in_directory(run_dir):
@@ -287,7 +306,7 @@ def trained_model(ws: Workspace, run_id: str) -> TrainedModel:
         (net.dpd_model if dpd_task else net).load_state_dict(load_checkpoint(checkpoint))
         x_test, y_test = load_dataset(dataset_path=ns.dataset_path)[4:6]
     gain = getattr(proj, "target_gain", None)
-    return TrainedModel(net.eval(), resolved, dataset, np.asarray(x_test, dtype=np.float32), np.asarray(y_test, dtype=np.float32),
+    return TrainedModel(adapt(net.eval(), "cpu"), resolved, dataset, np.asarray(x_test, dtype=np.float32), np.asarray(y_test, dtype=np.float32),
                         float(gain) if gain is not None else None, int(proj.args.nperseg))
 
 
@@ -324,7 +343,8 @@ def _surrogate_evidence(ws: Workspace, run_id: str, resolved: ResolvedExperiment
                                   "linear target reference_gain * x",
                       metrics=score(profile_id, predictions.surrogate_without_dpd, reference, dataset.signal, valid_samples=n)),
         BaselineScore(kind="measured_without_dpd",
-                      description="measured PA output of the test split (no DPD), scored against the same linear target",
+                      description=("synthetic" if dataset.origin.value == "synthetic" else "measured")
+                      + " PA output of the test split (no DPD), scored against the same linear target",
                       metrics=score(profile_id, predictions.measured, reference, dataset.signal, valid_samples=n)),
     ]
     if predictions.ilc_output is not None:
@@ -344,7 +364,8 @@ def _surrogate_evidence(ws: Workspace, run_id: str, resolved: ResolvedExperiment
     coverage = SurrogateCoverage(fitted_peak_abs=fitted, u_peak_abs=u_peak, fraction_above_fitted_peak=above, note=note)
     scaling = ScalingInfo(amplitude_units=dataset.signal.amplitude_units, input_scaling=_input_scaling(dataset, version),
                           reference_gain=predictions.target_gain, physical_calibration=False)
-    return dict(signal_chain=chain, baselines=baselines, surrogate_coverage=coverage, scaling=scaling, ilc=predictions.ilc_evidence)
+    return dict(signal_chain=chain, baselines=baselines, surrogate_coverage=coverage, scaling=scaling, ilc=predictions.ilc_evidence,
+                output_power_change_db=_level_change_db(y_rms, _stats(predictions.surrogate_without_dpd, n)[1]))
 
 
 def result_for(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest,
@@ -412,14 +433,18 @@ def write_plots(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, 
     return written
 
 
-def evaluate_all(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig,
-                 manifest: ArtifactManifest, observer=None) -> Dict[str, EvaluationResult]:
-    """Score every registered profile from one prediction pass; the configured profile is the primary result."""
-    predictions = predict_test_split(ws, run_id, resolved, manifest, observer=observer)
+def evaluate_all(ws: Workspace, run_id: str, resolved: ResolvedExperimentConfig, manifest: ArtifactManifest,
+                 observer=None, should_cancel: Optional[Callable[[], bool]] = None) -> Dict[str, EvaluationResult]:
+    """Score every registered profile from one prediction pass; the configured profile is the primary result.
+    A cancelled evaluation raises ``RunCancelled`` and stores nothing: a result covers the whole test split."""
+    predictions = predict_test_split(ws, run_id, resolved, manifest, observer=observer, should_cancel=should_cancel)
     if observer:
         observer.stage("score")
-    results = {p.profile_id: result_for(ws, run_id, resolved, manifest, predictions, p.profile_id)
-               for p in list_profiles()}
+    results = {}
+    for profile in list_profiles():
+        if should_cancel is not None and should_cancel():
+            raise RunCancelled("stopped while the test split was being scored")
+        results[profile.profile_id] = result_for(ws, run_id, resolved, manifest, predictions, profile.profile_id)
     store_results(ws.run_dir(run_id), results, resolved.evaluation.profile_id)
     write_plots(ws, run_id, resolved, predictions)
     return results
@@ -500,7 +525,8 @@ def comparison_csv(report: ComparisonReport, reference_id: Optional[str] = None,
 
 
 def evaluate_run(ws: Workspace, run_id: str, profile_id: str) -> EvaluationResult:
-    """Re-score a succeeded run under ``profile_id`` from its stored checkpoint (nothing is written)."""
+    """Re-score a succeeded run under ``profile_id`` from its stored checkpoint (nothing is written). A machine
+    without the run's accelerator scores it on the CPU, and the result says so."""
     record = load_run(ws, run_id)
     if record.status != RunStatus.succeeded:
         raise WorkspaceError(f"run '{run_id}' has no evaluable result (status {record.status.value})")
@@ -514,8 +540,17 @@ def evaluate_run(ws: Workspace, run_id: str, profile_id: str) -> EvaluationResul
 
         signals = measurements.load_signals(ws, run_id, resolved)
         return measurements.result_for_measured(ws, run_id, resolved, manifest, signals, profile_id)
+    from opendpd.services.capabilities import device_available
+
+    recorded = resolved.execution.device_spec
+    absent = not device_available(recorded)
+    if absent:
+        resolved = resolved.model_copy(update={"execution": resolved.execution.model_copy(update={"device": "cpu", "device_index": 0})})
     predictions = predict_test_split(ws, run_id, resolved, manifest)
-    return result_for(ws, run_id, resolved, manifest, predictions, profile_id)
+    result = result_for(ws, run_id, resolved, manifest, predictions, profile_id)
+    if absent:
+        result.limitations.append(f"re-scored on cpu: the run's device '{recorded}' is not available on this machine")
+    return result
 
 
 def available_profiles(ws: Workspace, run_id: str) -> List[str]:
@@ -523,7 +558,7 @@ def available_profiles(ws: Workspace, run_id: str) -> List[str]:
     run_dir = ws.run_dir(run_id)
     primary: List[str] = []
     if (run_dir / RESULT_FILE).exists():
-        primary.append(EvaluationResult.model_validate_json((run_dir / RESULT_FILE).read_text()).metric_profile_id)
+        primary.append(EvaluationResult.model_validate_json((run_dir / RESULT_FILE).read_text(encoding="utf-8")).metric_profile_id)
     others = sorted(p.stem for p in (run_dir / RESULTS_DIR).glob("*.json")) if (run_dir / RESULTS_DIR).exists() else []
     return primary + [o for o in others if o not in primary]
 

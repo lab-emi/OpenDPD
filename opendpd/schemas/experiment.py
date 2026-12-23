@@ -11,12 +11,13 @@ from datetime import datetime
 from enum import Enum
 from typing import Dict, Literal, Optional, Union
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from .measurement import MeasurementConfig
 from .common import SCHEMA_VERSION, EvidenceType, Sha256, Slug, StrictModel, utcnow
 
 ParamValue = Union[int, float, str, bool]
+FINITE = ConfigDict(allow_inf_nan=False)             # JSON stores inf and NaN as null, which cannot be read back
 
 
 class TaskType(str, Enum):
@@ -34,6 +35,7 @@ class DatasetRef(StrictModel):
 
 
 class ModelSpec(StrictModel):
+    model_config = FINITE
     key: Slug                                          # registry key, e.g. "gru"
     parameters: Dict[str, ParamValue] = Field(default_factory=dict)
 
@@ -42,6 +44,7 @@ class TrainingConfig(StrictModel):
     """Defaults mirror the Studio full-training preset (arguments.py); they are the
     single source of defaults for every entry point."""
 
+    model_config = FINITE
     epochs: int = Field(default=150, ge=1)
     batch_size: int = Field(default=16, ge=1)
     batch_size_eval: int = Field(default=16, ge=1)

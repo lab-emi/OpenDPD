@@ -217,7 +217,7 @@ def test_only_main_catalog_data_is_loaded_atomically_and_invalid_updates_keep_pr
     name=f'demo_{manifest["source_sha256"][:16]}'
     commit='a'*40
     calls=[]
-    source=SOURCE
+    source,listing=SOURCE,json.dumps(manifest).encode()
     def get(path):
         calls.append(path)
         if path=='git/ref/heads/main': return {'object':{'sha':commit}}
@@ -226,13 +226,17 @@ def test_only_main_catalog_data_is_loaded_atomically_and_invalid_updates_keep_pr
             return [{'name':name,'type':'dir','sha':'c'*40}]
         if path.startswith('git/trees/'):
             return {'truncated':False,'tree':[{'path':n,'type':'blob','mode':'100644','sha':s*40} for n,s in [('backbone.py','d'),('manifest.json','e')]]}
-        data=source if path.endswith('d'*40) else json.dumps(manifest).encode()
+        data=source if path.endswith('d'*40) else listing
         return {'sha':path.split('/')[-1],'size':len(data),'encoding':'base64','content':base64.b64encode(data).decode()}
     catalog=controller.refresh_catalog(get)
     assert len(catalog.entries)==1 and catalog.entries[0].origin=='community'
     assert catalog.entries[0].source_commit==commit
     assert all('pulls/' not in path for path in calls)
     source=SOURCE+b'\nprint("malicious")\n'
+    controller.last_catalog_refresh=0
+    refused=controller.refresh_catalog(get)
+    assert refused.warning and refused.entries==catalog.entries
+    source,listing=SOURCE,b'['*16000+b']'*16000        # within the size limit, past the JSON nesting limit
     controller.last_catalog_refresh=0
     refused=controller.refresh_catalog(get)
     assert refused.warning and refused.entries==catalog.entries

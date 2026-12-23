@@ -110,6 +110,16 @@ def test_whole_file_errors_report_line_column_and_fix_and_never_create(env, bad,
     assert response.status_code == 409 and not ws.dataset_dir("invalid").exists()
 
 
+def test_the_documented_capture_columns_i_and_q_are_a_header(env):
+    client, ws = env
+    text = "\n".join(["I,Q", *(f"{i / 100},{-i / 100}" for i in range(20))])
+    upload = client.post("/api/v1/datasets/upload", files={"file": ("capture.csv", text.encode(), "text/csv")})
+    assert upload.status_code == 201, upload.text
+    assert upload.json()["validation"]["n_samples"] == 20
+    from opendpd.services.csv_import import _is_header
+    assert not _is_header(["i", "j"]) and not _is_header(["i", "0.5"]) and not _is_header(["Q", "nan"])
+
+
 def test_header_mapping_encoding_split_and_changed_source_guidance(env):
     client, ws = env
     path = ws.imports_dir / "validation.csv"
@@ -131,6 +141,46 @@ def test_header_mapping_encoding_split_and_changed_source_guidance(env):
     assert short.data_valid and not short.valid and short.issues[0].code == "split"
     path.write_text("input;output\n0.1+0.2j;0.3-0.4j\n")
     assert inspect_csv(path)[0].issues[0].code == "columns"
+
+
+@pytest.mark.parametrize("header,row,roles", [("a,b,c,d", "0.3,0.4,0.1,0.2", ("I_in", "Q_in", "I_out", "Q_out")),
+                                              ("first,second", "0.3+0.4j,0.1+0.2j", ("input", "output"))])
+def test_unknown_column_names_are_never_mapped_by_position(env, header, row, roles, capsys):
+    """The capture's output comes first: a guess by position would swap the PA input and output without a word."""
+    client, ws = env
+    path = ws.imports_dir / "unnamed.csv"
+    path.write_text(f"{header}\n" + f"{row}\n" * 1024)
+    report = client.post("/api/v1/datasets/csv/preview", json={"source": {"root_id": "imports", "path": path.name}}).json()
+    assert not report["valid"] and not report["data_valid"] and report["options"]["mapping"] == {}
+    assert report["issues"][0]["code"] == "mapping" and header.replace(",", ", ") in report["issues"][0]["message"]
+    capsys.readouterr()
+    args = ["datasets", "import", str(path), "--workspace", str(ws.root), "--id", f"mapped-{len(roles)}"]
+    assert main([*args, "--inspect-csv"]) == 1
+    capsys.readouterr()
+    assert main([*args, "--csv-format", "auto"]) == 2
+    assert f"--csv-map {roles[0]}=INDEX" in capsys.readouterr().err and not ws.dataset_dir(args[-1]).exists()
+    half = len(roles) // 2
+    chosen = [part for i, role in enumerate(roles) for part in ("--csv-map", f"{role}={(i + half) % len(roles)}")]
+    assert main([*args, *chosen]) == 0
+    x, y, _ = load_version_arrays(ws, args[-1])
+    np.testing.assert_allclose(x[0], [0.1, 0.2], rtol=1e-6)
+    np.testing.assert_allclose(y[0], [0.3, 0.4], rtol=1e-6)
+
+
+def test_cli_import_and_inspection_agree_or_say_which_option_is_missing(env, capsys):
+    _, ws = env
+    path = ws.imports_dir / "headerless.csv"
+    path.write_text("0.1,0.2,0.3,0.4\n" * 1024)
+    args = ["datasets", "import", str(path), "--workspace", str(ws.root), "--id", "headerless"]
+    assert main([*args, "--inspect-csv"]) == 0
+    assert json.loads(capsys.readouterr().out)["valid"]
+    assert main(args) == 2 and "--csv-format auto" in capsys.readouterr().err
+    # any CSV option selects the inspected parser, so none of them is ignored
+    assert main([*args, "--csv-header", "absent"]) == 0
+    assert ws.get_dataset("headerless").n_samples == 1024
+    capsys.readouterr()
+    assert main([*args, "--csv-map", "I_in"]) == 2 and "ROLE=INDEX" in capsys.readouterr().err
+    assert main([*args, "--csv-map", "I_in=0", "--map", "I_in=a"]) == 2 and "--map cannot be combined" in capsys.readouterr().err
 
 
 def test_cli_uses_the_same_csv_validation_and_materialisation(env):

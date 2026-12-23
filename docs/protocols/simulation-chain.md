@@ -22,9 +22,11 @@ simulated, and a `dpd_measured` result whose `y` stage is.
 
 ## Generating a signal is not verifying linearisation
 
-`run_dpd` exports `u` for the test split as `dpd_out/<model id>.csv` with the
+`run_dpd` exports `u` for the test split as
+`dpd_out/<dataset>/<PA model>/<DPD model id>.csv` (with the quantization label
+as one more folder for a quantized DPD) with the
 columns `I, Q, I_dpd, Q_dpd` (x then u) in the original sample order, float32
-values, plus a sidecar `<model id>.meta.json` (artifact `dpd-output-meta`)
+values, plus a sidecar `<DPD model id>.meta.json` (artifact `dpd-output-meta`)
 stating: the signal role (`pa_input_predistorted`), the column meaning, the
 dtype, the sample order and split, the execution semantics (one pass over
 the whole split with state carried), the amplitude units and input scaling,

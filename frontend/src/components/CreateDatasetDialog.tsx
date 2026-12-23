@@ -93,11 +93,19 @@ export function CreateDatasetDialog({ onClose, onImported, guided = false, onSki
     },
   })
   const busy = upload.isPending || scan.isPending || create.isPending
-  const validate = (review = false) => {
-    if (source && defaults.data) scan.mutate({ body: { source, options, split: numbersValid ? split : defaults.data, signal: signalSpecFrom(signal) }, review })
+  const validate = (review = false, chosen = options) => {
+    if (source && defaults.data) scan.mutate({ body: { source, options: chosen, split: numbersValid ? split : defaults.data, signal: signalSpecFrom(signal) }, review })
+  }
+  const roles = options.format === 'complex_pair' ? ['input', 'output'] : ['I_in', 'Q_in', 'I_out', 'Q_out']
+  const chooseColumn = (role: string, column: number) => {
+    const chosen = { ...options, mapping: { ...options.mapping, [role]: column } }
+    setOptions(chosen)
+    // the last role completes the answer to the question about the columns; a column used twice waits for the next choice
+    if (new Set(roles.flatMap((key) => chosen.mapping[key] ?? [])).size === roles.length) validate(false, chosen)
   }
   const chooseFile = (file: File) => {
     setFileError('')
+    setFilename('')
     setReport(null)
     setSource(null)
     setOptions(INITIAL_OPTIONS)
@@ -154,7 +162,7 @@ export function CreateDatasetDialog({ onClose, onImported, guided = false, onSki
                 </TextField></Grid>
               </Grid>
               {!!report?.columns.length && <Grid container spacing={1}>
-                {(options.format === 'complex_pair' ? ['input', 'output'] : ['I_in', 'Q_in', 'I_out', 'Q_out']).map((role) => <Grid key={role} size={{ xs: 6, sm: 3 }}><TextField select fullWidth size="small" label={role} disabled={busy} value={options.mapping?.[role] ?? ''} onChange={(e) => setOptions({ ...options, mapping: { ...options.mapping, [role]: Number(e.target.value) } })}>
+                {roles.map((role) => <Grid key={role} size={{ xs: 6, sm: 3 }}><TextField select fullWidth size="small" label={role} disabled={busy} value={options.mapping?.[role] ?? ''} onChange={(e) => chooseColumn(role, Number(e.target.value))}>
                   {report.columns.map((column, index) => <MenuItem key={index} value={index}>{index + 1}. {column}</MenuItem>)}
                 </TextField></Grid>)}
               </Grid>}

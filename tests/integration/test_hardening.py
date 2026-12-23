@@ -86,6 +86,36 @@ def test_every_response_carries_the_security_headers(client):
     assert "script-src 'self'" in CONTENT_SECURITY_POLICY and "'unsafe-eval'" not in CONTENT_SECURITY_POLICY
 
 
+def test_an_unexpected_failure_is_a_json_500_with_the_security_headers(client, monkeypatch):
+    monkeypatch.setattr(client.app.state.store, "list_runs", lambda **_: 1 / 0)
+    # not a context manager: the application of the fixture keeps running
+    quiet = TestClient(client.app, base_url="http://127.0.0.1:8765", raise_server_exceptions=False, cookies=client.cookies)
+    response = quiet.get("/api/v1/runs")
+    assert response.status_code == 500 and response.json()["error"]["code"] == "internal_error"
+    assert "ZeroDivisionError" not in response.text
+    healthy = client.get("/api/v1/session")
+    for name in ("content-security-policy", "x-content-type-options", "referrer-policy"):
+        assert response.headers[name] == healthy.headers[name]
+    assert response.headers["cache-control"] == "no-store"
+    with pytest.raises(ZeroDivisionError):                             # the server still logs the traceback
+        client.get("/api/v1/runs")
+
+
+def test_paging_values_beyond_the_store_are_refused_not_a_server_error(client, pa_run):
+    events = f"/api/v1/runs/{pa_run['run_id']}/events"
+    assert client.get("/api/v1/runs", params={"offset": 2 ** 53 - 1}).json() == []
+    for offset in (2 ** 53, 2 ** 63, 10 ** 30):
+        assert client.get("/api/v1/runs", params={"offset": offset}).status_code == 422
+    last = client.get(events + "/list").json()["last_seq"]
+    for value in (str(last + 1), str(2 ** 63), "9" * 5000):
+        refused = client.get(events, headers={"Last-Event-ID": value})
+        assert refused.status_code == 409 and refused.json()["error"]["code"] == "cursor_out_of_range"
+    resumed = client.get(events, headers={"Last-Event-ID": str(last)})
+    assert resumed.status_code == 200 and resumed.text.startswith("event: end")
+    for value in ("not a number", "-1", b"\xb2"):                      # superscript two is a digit to str.isdigit()
+        assert client.get(events, headers={"Last-Event-ID": value}).text.startswith("id: 1\n")
+
+
 def test_diagnostic_pages_escape_their_text():
     page = _diagnostic_page("<script>alert(1)</script>", "x & <b>y</b>")
     assert "<script>" not in page and "&lt;script&gt;" in page and "&amp; &lt;b&gt;" in page
@@ -125,6 +155,25 @@ def test_chunked_bodies_without_content_length_are_capped(client):
 
     r = client.post("/api/v1/runs", content=chunks(), headers={"content-type": "application/json"})
     assert r.status_code == 413 and r.json()["error"]["code"] == "payload_too_large", r.text
+
+
+def test_nested_json_is_refused_at_an_explicit_depth_for_every_way_a_body_can_arrive(client):
+    """The answer must not depend on how deep the interpreter's own parser reads (Python 3.15 reads 100,000 levels)."""
+    deep = b'{"parameters":' + b"[" * 600 + b"]" * 600 + b"}"
+
+    def chunks():
+        yield deep[:300]
+        yield deep[300:]
+    for content, media in ((deep, "application/json"), (deep, "Application/JSON; charset=utf-8"), (deep, "application/merge-patch+json"),
+                           (chunks(), "application/json"), (deep.decode().encode("utf-16"), "application/json")):
+        r = client.post("/api/v1/experiments/validate", content=content, headers={"content-type": media})
+        assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_json", (media, r.text[:200])
+        assert "content-security-policy" in r.headers
+    allowed = b'{"parameters":' + b"[" * 500 + b"]" * 500 + b"}"
+    assert client.post("/api/v1/experiments/validate", content=allowed, headers={"content-type": "application/json"}).status_code == 422
+    # A file is not JSON text: its bytes are not looked at here.
+    r = client.post("/api/v1/hardware/reports/upload", files={"file": ("notes.txt", b"[" * 5000, "application/json")})
+    assert r.status_code == 200, r.text
 
 
 def test_oversized_uploads_are_413_and_leave_no_file(client, ws, share_package, monkeypatch):
@@ -392,7 +441,7 @@ def test_network_clients_are_centralized_without_telemetry():
     for path in (root / "opendpd").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         relative = path.relative_to(root).as_posix()
-        for needle in ("urlopen(", "requests.get(", "requests.post(", "httpx.", "http.client.", "create_connection("):
+        for needle in ("urlopen(", "requests.get(", "requests.post(", "httpx.", "httpx2", "http.client.", "create_connection("):
             if needle in text and needle not in allowed.get(relative, set()):
                 offenders.append(f"{path.relative_to(root)}: {needle}")
     for path in FRONTEND_SRC.rglob("*.ts*"):

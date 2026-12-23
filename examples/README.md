@@ -54,10 +54,12 @@ I_in,Q_in,I_out,Q_out
 ...
 ```
 
-Then use it:
+A CSV carries no sample rate or channel plan, so turn it into a dataset folder first:
 ```python
 import opendpd
-opendpd.train_pa(dataset_path='my_measurements.csv', n_epochs=100)
+folder = opendpd.create_dataset(csv_path='my_measurements.csv', output_dir='custom_datasets', dataset_name='MyPA',
+                                input_signal_fs=800e6, bw_main_ch=200e6)
+opendpd.train_pa(dataset_path=folder, n_epochs=100)
 ```
 
 ### Split CSV Format
@@ -98,7 +100,9 @@ opendpd.train_dpd(dataset_name='DPA_200MHz', n_epochs=50)
 ### Custom Dataset
 ```python
 import opendpd
-opendpd.train_pa(dataset_path='my_data.csv', n_epochs=50)
+folder = opendpd.create_dataset(csv_path='my_data.csv', output_dir='custom_datasets', dataset_name='MyData',
+                                input_signal_fs=800e6, bw_main_ch=200e6)
+opendpd.train_pa(dataset_path=folder, n_epochs=50)   # results go to save/MyData/ and log/MyData/
 ```
 
 ## Interactive tutorial

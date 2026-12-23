@@ -1,5 +1,6 @@
 """Repository hygiene invariants migrated from .github/CODEOWNERS and ADR-0000."""
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -153,3 +154,17 @@ def test_non_mkdocs_readmes_have_no_broken_relative_links():
             if not target.exists():
                 broken.append(f"{src.relative_to(ROOT)} -> {raw_target}")
     assert not broken, f"broken relative Markdown links outside docs/: {broken}"
+
+
+def test_text_files_are_read_as_utf8_whatever_the_locale():
+    """Stored files are UTF-8. Without an encoding, Windows read them in its code page up to Python 3.14 and as UTF-8 from 3.15,
+    so a run named in Chinese was retried under a garbled name. Arena's frozen files read bundled ASCII assets only."""
+    from opendpd.core import arena
+    unnamed = []
+    for path in sorted((ROOT / "opendpd").rglob("*.py")):
+        name = path.relative_to(ROOT).as_posix()
+        if name not in arena.SOURCE_FILES:
+            unnamed += [f"{name}:{node.lineno}" for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+                        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "read_text"
+                        and not node.args and "encoding" not in {k.arg for k in node.keywords}]
+    assert not unnamed, f"read_text() without an encoding: {unnamed}"

@@ -89,15 +89,13 @@ def run_guarded(command, log_path, timeout, env=None):
 
 def foreign_worker(unit):
     """True while another process is already training this sweep unit."""
+    import psutil                                # /proc exists on Linux only
+
     wanted = ["--prefetch", *unit]
-    for entry in Path("/proc").iterdir():
-        if entry.name.isdigit() and int(entry.name) != os.getpid():
-            try:
-                argv = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
-            except OSError:
-                continue
-            if any(argv[i:i + 4] == wanted for i in range(len(argv))):
-                return True
+    for process in psutil.process_iter(["pid", "cmdline"]):
+        argv = process.info["cmdline"] or []     # None: the process ended or belongs to someone else
+        if process.info["pid"] != os.getpid() and any(argv[i:i + 4] == wanted for i in range(len(argv))):
+            return True
     return False
 
 

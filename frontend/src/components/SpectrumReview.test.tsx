@@ -79,3 +79,11 @@ test('comparing DPD results keeps the input panels visible and saves the full si
   const request = calls.find(c => c.method === 'POST')!.body as FigureSpec
   expect(request.panels.map(p => p.signal_node)).toEqual(['dpd_input', 'pa_input', 'pa_output'])
 })
+
+test('the cursor table calls the reference trace a reference, not a full training', async () => {
+  mockApi({ 'GET /api/v1/artifacts/run-pa-0001/plot-spectrum': () => data, 'GET /api/v1/figures': () => [] })
+  renderWithProviders(<SpectrumReview results={[result]} referenceRunId="run-pa-0001" />)
+  fireEvent.change(await screen.findByLabelText('Frequency cursor (MHz)'), { target: { value: '9' } })
+  expect(await screen.findByRole('cell', { name: 'run-pa-0001 · Input · Reference' })).toBeVisible()
+  expect(document.body).not.toHaveTextContent('Full training')
+})

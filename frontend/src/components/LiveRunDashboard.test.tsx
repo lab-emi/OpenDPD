@@ -46,6 +46,26 @@ test('epoch completion stays stable when validation starts a new batch counter',
   expect(screen.getByRole('progressbar', { name: 'Batch progress' })).toHaveAttribute('aria-valuenow', '10')
 })
 
+test('remaining time and speed come from the measured epochs, and only while the run is followed live', async () => {
+  mockApi({})
+  const record = { ...run, progress_epoch: 2, progress_total_epochs: 10 }
+  const at = new Date('2026-12-01T10:02:15Z')
+  const timing = { epoch: 2, startedAt: Date.parse('2026-12-01T10:02:00Z'), epochs: [60_000, 60_000], first: null, last: null, speed: 12.345 }
+  const measured = { ...stream, lastUpdate: at, timing, batchProgress: { phase: 'train', epoch: 2, batch: 25, total_batches: 100 } }
+  const { rerender } = renderWithProviders(<LiveRunDashboard run={record} stream={measured} metrics={[]} />)
+  // 8 epochs of a minute, less the 15 s that passed in this one
+  expect(screen.getByTestId('time-remaining')).toHaveTextContent('About 8 min of training left · 60 sec per epoch · 12.3 batches/s')
+  rerender(<LiveRunDashboard run={record} stream={{ ...measured, timing: { ...timing, epochs: [], speed: null } }} metrics={[]} />)
+  expect(screen.getByTestId('time-remaining')).toHaveTextContent('The remaining time appears once this run has been measured for a few batches.')
+  expect(screen.getByTestId('time-remaining')).not.toHaveTextContent(/\d/)
+  rerender(<LiveRunDashboard run={record} stream={{ ...measured, timing: { ...timing, epoch: 0, epochs: [], speed: 5, last: { batch: 25, at: 0 } } }} metrics={[]} />)
+  expect(screen.getByTestId('time-remaining')).toHaveTextContent('At least 3 min of training left. Validation time is added once the first epoch is complete. · 5 batches/s')
+  for (const [status, connection] of [['running', 'disconnected'], ['cancel_requested', 'live'], ['succeeded', 'ended']] as const) {
+    rerender(<LiveRunDashboard run={{ ...record, status }} stream={{ ...measured, connection }} metrics={[]} />)
+    expect(screen.queryByTestId('time-remaining')).not.toBeInTheDocument()
+  }
+})
+
 test('completion events do not replace the last saved batch with an empty counter', async () => {
   mockApi({ [`GET /api/v1/runs/${run.run_id}/live`]: () => ({
     geometry: null, preview: null, last_batch: { phase: 'evaluate', batch: 6, total_batches: 6, sequences: 6, sequence_samples: 2560 },
